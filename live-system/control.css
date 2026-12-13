@@ -1,5 +1,6 @@
-/* HOM.LEAGUE 4th Season */
-/* Control Panel CSS v1.0 */
+
+// HOM.LEAGUE 4th Season
+/* Control Panel v2.1 */
 
 :root {
   --bg: #101e36;
@@ -25,35 +26,24 @@ body {
   padding: 24px;
   background: var(--bg);
   color: var(--white);
-  font-family: "Noto Sans JP",
-               "Yu Gothic",
-               sans-serif;
-  font-size: 16px;
-  line-height: 1.6;
+  font-family: sans-serif;
 }
 
-/* ヘッダー */
-
 .header {
-  max-width: 1100px;
-  margin: 0 auto 24px;
-  padding-bottom: 16px;
-  border-bottom: 2px solid var(--gold);
+  text-align: center;
+  margin-bottom: 24px;
 }
 
 .header h1 {
   margin: 0;
   color: var(--gold);
   font-size: 32px;
-  font-weight: 900;
   letter-spacing: 2px;
 }
 
 .header p {
-  margin: 4px 0 0;
+  margin: 6px 0;
   color: var(--muted);
-  font-size: 13px;
-  letter-spacing: 1px;
 }
 
 main {
@@ -67,12 +57,9 @@ h2 {
 }
 
 h3 {
-  margin: 20px 0 10px;
+  margin: 16px 0 10px;
   font-size: 16px;
-  color: var(--gold);
 }
-
-/* パネル */
 
 .panel {
   background: var(--panel);
@@ -84,29 +71,26 @@ h3 {
 
 #login-panel {
   max-width: 460px;
-  margin: 40px auto;
+  margin: 0 auto 16px;
 }
-
-/* 入力項目 */
 
 label {
   display: block;
   margin: 12px 0 6px;
-  font-size: 14px;
-  font-weight: bold;
   color: var(--muted);
+  font-size: 14px;
 }
 
 input,
 select {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
+  min-width: 0;
+  padding: 12px;
   background: var(--bg);
   color: var(--white);
   border: 1px solid var(--border);
   border-radius: 6px;
-  font: inherit;
+  font-size: 16px;
 }
 
 input:focus,
@@ -115,59 +99,58 @@ select:focus {
   outline-offset: 1px;
 }
 
-/* ボタン */
-
 button {
-  min-height: 44px;
-  padding: 10px 16px;
-  background: var(--gold);
-  color: var(--bg);
-  border: 1px solid transparent;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
   border-radius: 8px;
-  font: inherit;
+  background: var(--panel);
+  color: var(--white);
+  font-size: 15px;
   font-weight: bold;
   cursor: pointer;
-  transition: 0.15s;
+  touch-action: manipulation;
+  transition: background 0.12s,
+              border-color 0.12s;
 }
 
 button:hover:not(:disabled) {
-  filter: brightness(1.12);
-}
-
-button:active:not(:disabled) {
-  transform: scale(0.98);
+  border-color: var(--gold);
 }
 
 button:focus-visible {
-  outline: 2px solid var(--white);
+  outline: 2px solid var(--gold);
   outline-offset: 3px;
 }
 
 button:disabled {
-  opacity: 0.35;
+  opacity: 0.3;
   cursor: not-allowed;
+}
+
+#login-btn,
+#start-btn,
+#new-match-btn,
+#win-confirm,
+#draw-confirm,
+#correct-confirm {
+  background: var(--gold);
+  color: var(--bg);
+  border-color: var(--gold);
 }
 
 #login-btn,
 #start-btn,
 #new-match-btn {
   width: 100%;
-  margin-top: 20px;
+  margin-top: 16px;
 }
 
-/* 卓選択 */
+/* 卓切り替え */
 
 .table-selector {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, 1fr);
   gap: 12px;
-}
-
-.table-selector button {
-  background: var(--bg);
-  color: var(--white);
-  border: 1px solid var(--border);
-  font-size: 20px;
 }
 
 .table-selector button.active {
@@ -180,60 +163,59 @@ button:disabled {
 
 #setup-players {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-top: 16px;
 }
 
 .setup-player {
+  padding: 16px;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 16px;
 }
 
 .setup-player h3 {
-  margin: 0 0 12px;
+  margin-top: 0;
+  color: var(--gold);
 }
 
 /* 局・本場・供託 */
 
 .round-panel {
   text-align: center;
-  border: 2px solid var(--gold);
-  padding: 24px;
+  border-color: var(--gold);
 }
 
 #round-name {
+  font-size: 30px;
+  font-weight: bold;
   color: var(--gold);
-  font-size: 36px;
-  font-weight: 900;
 }
 
 #kyotaku-display {
-  font-size: 18px;
-  margin-top: 4px;
+  margin-top: 8px;
+  color: var(--muted);
 }
 
 /* 選手カード */
 
 #player-cards {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
 
 .player-card {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 12px;
   padding: 16px;
-  min-width: 0;
+  background: var(--panel);
+  border: 2px solid var(--border);
+  border-radius: 10px;
 }
 
 .player-card.dealer {
-  border: 2px solid var(--gold);
+  border-color: var(--gold);
 }
 
 .player-card.riichi {
@@ -247,17 +229,9 @@ button:disabled {
 }
 
 .player-seat {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 44px;
-  height: 44px;
-  flex-shrink: 0;
-  background: var(--bg);
-  color: var(--gold);
-  border-radius: 8px;
-  font-size: 24px;
+  font-size: 28px;
   font-weight: bold;
+  color: var(--gold);
 }
 
 .player-name {
@@ -267,16 +241,17 @@ button:disabled {
 }
 
 .player-team {
+  margin-top: 4px;
   color: var(--muted);
   font-size: 12px;
 }
 
 .player-score {
+  margin: 16px 0;
+  font-size: 34px;
+  font-weight: bold;
   text-align: right;
-  font-size: 36px;
-  font-weight: 900;
   font-variant-numeric: tabular-nums;
-  margin: 12px 0;
 }
 
 .player-score.negative {
@@ -285,67 +260,54 @@ button:disabled {
 
 .player-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
-}
-
-.player-actions button {
-  background: var(--bg);
-  color: var(--white);
-  border: 1px solid var(--border);
 }
 
 .riichi-btn.active {
   background: var(--red);
-  color: var(--white);
   border-color: var(--red);
+  color: var(--white);
 }
 
 .open-btn.active {
   background: var(--green);
-  color: var(--bg);
   border-color: var(--green);
+  color: var(--bg);
 }
 
-/* 対局結果ボタン */
+/* 対局結果・操作 */
 
 .result-buttons {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
+  gap: 10px;
 }
 
 .result-buttons button {
-  min-height: 64px;
-  font-size: 22px;
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--bg);
 }
 
 #draw-btn {
-  background: #536985;
+  background: var(--border);
+  border-color: var(--border);
   color: var(--white);
 }
-
-/* 操作ボタン */
 
 .operation-buttons {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.operation-buttons button,
-#logout-btn {
-  background: var(--bg);
-  color: var(--white);
-  border: 1px solid var(--border);
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
 }
 
 #total-score,
 #correct-total {
-  color: var(--green);
+  margin-top: 16px;
   text-align: center;
+  color: var(--green);
   font-weight: bold;
-  margin: 16px 0 0;
 }
 
 #total-score.error,
@@ -356,14 +318,15 @@ button:disabled {
 /* ダイアログ */
 
 dialog {
-  width: min(760px, 94vw);
+  width: 94vw;
+  max-width: 760px;
   max-height: 90dvh;
   overflow-y: auto;
   padding: 24px;
-  background: var(--panel);
+  background: var(--bg);
   color: var(--white);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 14px;
 }
 
 dialog::backdrop {
@@ -372,87 +335,166 @@ dialog::backdrop {
 
 dialog h2 {
   color: var(--gold);
-  font-size: 24px;
 }
 
 .dialog-buttons {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, 1fr);
   gap: 12px;
-  margin-top: 24px;
+  margin-top: 20px;
 }
 
-#win-cancel,
-#draw-cancel,
-#correct-cancel {
-  background: var(--bg);
+/* 和了者・放銃者選択 */
+
+.player-select-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.player-select-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 80px;
+  padding: 12px;
+  background: var(--panel);
+  border: 2px solid var(--border);
+  border-radius: 10px;
+}
+
+.select-seat {
+  font-size: 20px;
+  font-weight: bold;
+  color: var(--gold);
+}
+
+.select-name {
+  font-size: 16px;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.select-label {
+  font-size: 12px;
+}
+
+/* 和了者：ゴールド */
+
+#winner-buttons .player-select-btn.active,
+#winner-buttons .player-select-btn.selected {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--bg);
+}
+
+#winner-buttons .active .select-seat,
+#winner-buttons .selected .select-seat {
+  color: var(--bg);
+}
+
+/* 放銃者：レッド */
+
+#loser-buttons .player-select-btn.active,
+#loser-buttons .player-select-btn.selected {
+  background: var(--red);
+  border-color: var(--red);
   color: var(--white);
+}
+
+#loser-buttons .active .select-seat,
+#loser-buttons .selected .select-seat {
+  color: var(--white);
+}
+
+.player-select-btn:disabled {
+  opacity: 0.25;
+}
+
+/* 選択状況 */
+
+#selection-summary {
+  padding: 12px;
+  margin: 12px 0;
+  background: var(--panel);
   border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--gold);
+  font-weight: bold;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 #win-context {
-  padding: 12px;
-  margin-top: 12px;
-  background: var(--bg);
-  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 16px;
   color: var(--muted);
+  text-align: center;
+  font-size: 14px;
 }
 
-/* 手役・役満ボタン */
+/* 手役ボタン */
 
 .yaku-grid {
   display: grid;
   grid-template-columns:
     repeat(auto-fit, minmax(120px, 1fr));
   gap: 8px;
+  margin-bottom: 16px;
 }
 
 .yaku-grid button {
-  min-height: 48px;
-  padding: 8px;
-  background: var(--bg);
-  color: var(--white);
-  border: 1px solid var(--border);
-  font-size: 14px;
+  min-height: 44px;
+  padding: 10px 6px;
+  font-size: 13px;
 }
 
 .yaku-grid button.active,
 .yaku-grid button.selected {
   background: var(--gold);
-  color: var(--bg);
   border-color: var(--gold);
+  color: var(--bg);
 }
 
 .yaku-grid button:disabled {
   opacity: 0.25;
 }
 
+/* 自動選択された手役は強調を維持 */
+
+.yaku-grid button.active:disabled,
+.yaku-grid button.selected:disabled {
+  opacity: 1;
+}
+
 #yakuman-buttons button {
-  border-color: #775b39;
+  border-color: #805b38;
 }
 
 /* ドラ入力 */
 
 .dora-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .dora-grid input {
   text-align: center;
-  font-size: 22px;
-  font-weight: bold;
 }
 
-/* 点数計算プレビュー */
+/* 点数プレビュー */
 
 .preview-panel {
+  padding: 16px;
   margin-top: 20px;
-  padding: 20px;
-  background: var(--bg);
+  background: var(--panel);
   border: 1px solid var(--gold);
-  border-radius: 12px;
+  border-radius: 10px;
   text-align: center;
 }
 
@@ -461,51 +503,42 @@ dialog h2 {
 }
 
 #han-preview {
-  color: var(--gold);
-  font-size: 22px;
+  font-size: 24px;
   font-weight: bold;
+  color: var(--gold);
 }
 
 #point-preview {
-  font-size: 32px;
-  font-weight: 900;
-  overflow-wrap: anywhere;
+  margin-top: 8px;
+  font-size: 18px;
+  font-weight: bold;
 }
 
-/* 流局入力 */
+/* 流局 */
 
 #tenpai-buttons {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-#tenpai-buttons button {
-  background: var(--bg);
-  color: var(--white);
-  border: 1px solid var(--border);
-  min-height: 64px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 #tenpai-buttons button.active,
 #tenpai-buttons button.selected {
   background: var(--green);
+  border-color: var(--green);
   color: var(--bg);
+  opacity: 1;
 }
 
 #draw-preview {
   margin-top: 16px;
-  padding: 12px;
-  background: var(--bg);
+  padding: 16px;
+  background: var(--panel);
   border-radius: 8px;
+  line-height: 1.8;
 }
 
 /* 対局履歴 */
-
-#last-hand,
-#hand-history {
-  font-size: 14px;
-}
 
 #hand-history {
   max-height: 360px;
@@ -514,66 +547,72 @@ dialog h2 {
 
 .hand-record {
   padding: 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.hand-record:last-child {
-  border-bottom: none;
+  margin-bottom: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 .hand-round {
   color: var(--gold);
   font-weight: bold;
+  font-size: 16px;
 }
 
 /* 終局結果 */
 
 #finish-panel {
-  border: 2px solid var(--gold);
+  border-color: var(--gold);
 }
 
 #finish-panel h2 {
-  text-align: center;
   color: var(--gold);
-  font-size: 28px;
 }
 
 .final-row {
   display: grid;
-  grid-template-columns: 48px 1fr auto;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 16px 8px;
-  border-bottom: 1px solid var(--border);
+  padding: 16px;
+  margin-bottom: 8px;
+  background: var(--bg);
+  border-radius: 8px;
 }
 
 .final-rank {
-  color: var(--gold);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: bold;
+  color: var(--gold);
 }
 
 .final-point {
   font-size: 24px;
   font-weight: bold;
-  font-variant-numeric: tabular-nums;
 }
 
-.positive {
+.final-point.positive {
   color: var(--green);
 }
 
-.negative {
+.final-point.negative {
   color: var(--red);
 }
 
-/* ステータス表示 */
+/* ステータス */
+
+#logout-btn {
+  display: block;
+  margin: 20px auto;
+}
 
 #status {
-  max-width: 1100px;
-  margin: 16px auto;
+  padding: 12px;
+  text-align: center;
   color: var(--muted);
-  font-size: 14px;
   overflow-wrap: anywhere;
 }
 
@@ -588,50 +627,49 @@ dialog h2 {
 /* スマートフォン対応 */
 
 @media (max-width: 600px) {
+
   body {
     padding: 12px;
-  }
-
-  .header h1 {
-    font-size: 26px;
   }
 
   .panel {
     padding: 14px;
   }
 
-  #player-cards,
-  #setup-players {
+  #setup-players,
+  #player-cards {
     grid-template-columns: 1fr;
-  }
-
-  #round-name {
-    font-size: 28px;
   }
 
   .player-score {
     font-size: 30px;
   }
 
-  .result-buttons {
-    gap: 8px;
-  }
-
-  .result-buttons button {
-    font-size: 18px;
-    padding: 8px;
-  }
-
   dialog {
     padding: 16px;
+  }
+
+  .player-select-btn {
+    min-height: 72px;
+    padding: 10px;
+  }
+
+  .select-name {
+    font-size: 14px;
   }
 
   .yaku-grid {
     grid-template-columns:
       repeat(auto-fit, minmax(90px, 1fr));
+    gap: 6px;
   }
 
-  #point-preview {
-    font-size: 24px;
+  .yaku-grid button {
+    font-size: 12px;
   }
+
+  .final-point {
+    font-size: 20px;
+  }
+
 }
