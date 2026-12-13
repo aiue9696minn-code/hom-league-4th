@@ -1,5 +1,5 @@
 // HOM.LEAGUE 4th Season
-// Firebase Sync v1.0
+// Firebase Sync v1.1
 
 import { db, auth } from "./firebase-config.js";
 
@@ -103,10 +103,11 @@ export async function saveMatch(table, match) {
       table,
       savedAt: serverTimestamp()
     };
+  } else {
+    updates[`matches/${match.matchId}`] = null;
   }
 
   await update(ref(db), updates);
-}
 
 // ====================
 // 試合データの取得
