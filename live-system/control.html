@@ -5,72 +5,339 @@
   <meta name="viewport"
         content="width=device-width, initial-scale=1.0">
 
-  <title>HOM.LEAGUE LIVE CONTROL</title>
+  <title>HOM.LEAGUE 4th Season CONTROL</title>
 
-  <link rel="stylesheet" href="./live-system.css">
+  <link rel="stylesheet" href="./control.css">
 </head>
 
-<body data-page="control">
+<body>
 
-  <h1>HOM.LEAGUE LIVE CONTROL</h1>
-  <p>4th Season | 運営専用操作パネル</p>
+  <header class="header">
+    <h1>HOM.LEAGUE</h1>
+    <p>4th Season / CONTROL PANEL</p>
+  </header>
 
-  <!-- ログイン画面 -->
-  <section id="login-panel">
+  <!-- ログイン -->
+  <section id="login-panel" class="panel">
 
-    <h2>運営者ログイン</h2>
+    <h2>運営ログイン</h2>
 
     <label for="email">メールアドレス</label>
-    <input id="email"
-           type="email"
+    <input id="email" type="email"
            autocomplete="username">
 
     <label for="password">パスワード</label>
-    <input id="password"
-           type="password"
+    <input id="password" type="password"
            autocomplete="current-password">
 
-    <button id="login-btn">
-      ログイン
-    </button>
+    <button id="login-btn">ログイン</button>
 
   </section>
 
-  <!-- 運営操作画面 -->
-  <section id="control-panel" hidden>
+  <!-- メイン操作画面 -->
+  <main id="control-panel" hidden>
 
-    <h2>試合情報</h2>
+    <!-- 卓選択 -->
+    <section class="panel">
 
-    <label for="table">対象卓</label>
-    <select id="table">
-      <option value="A">A卓</option>
-      <option value="B">B卓</option>
-    </select>
+      <h2>操作する卓</h2>
 
-    <label for="round-input">局情報</label>
-    <input id="round-input"
-           type="text"
-           value="東1局 0本場">
+      <div class="table-selector">
+        <button id="table-a" class="active">
+          A卓
+        </button>
 
-    <h2>選手情報・持ち点</h2>
+        <button id="table-b">
+          B卓
+        </button>
+      </div>
 
-    <div id="player-inputs"></div>
+    </section>
 
-    <button id="save-btn" disabled>
-      ライブ情報を更新
-    </button>
+    <!-- 試合設定 -->
+    <section id="setup-panel" class="panel">
+
+      <h2>試合設定</h2>
+
+      <label for="match-id">試合ID</label>
+      <input id="match-id" type="text">
+
+      <div id="setup-players"></div>
+
+      <button id="start-btn">
+        試合開始
+      </button>
+
+    </section>
+
+    <!-- 試合進行 -->
+    <section id="match-panel" hidden>
+
+      <div class="panel round-panel">
+
+        <div id="round-name">
+          東1局 0本場
+        </div>
+
+        <div id="kyotaku-display">
+          供託：0本
+        </div>
+
+      </div>
+
+      <!-- 選手情報 -->
+      <div id="player-cards"></div>
+
+      <!-- 対局結果 -->
+      <section class="panel">
+
+        <h2>対局結果</h2>
+
+        <div class="result-buttons">
+
+          <button id="ron-btn">ロン</button>
+
+          <button id="tsumo-btn">ツモ</button>
+
+          <button id="draw-btn">流局</button>
+
+        </div>
+
+      </section>
+
+      <!-- 操作 -->
+      <section class="panel">
+
+        <h2>操作</h2>
+
+        <div class="operation-buttons">
+
+          <button id="undo-btn">
+            取り消し
+          </button>
+
+          <button id="correct-btn">
+            手動訂正
+          </button>
+
+        </div>
+
+        <p id="total-score">
+          持ち点＋供託：100,000点
+        </p>
+
+      </section>
+
+      <!-- 直近の対局結果 -->
+      <section class="panel">
+
+        <h2>直近の対局結果</h2>
+
+        <div id="last-hand">
+          まだ記録がありません
+        </div>
+
+      </section>
+
+      <!-- 対局履歴 -->
+      <section class="panel">
+
+        <h2>対局履歴</h2>
+
+        <div id="hand-history"></div>
+
+      </section>
+
+    </section>
+
+    <!-- 和了入力画面 -->
+    <dialog id="win-dialog">
+
+      <h2 id="win-title">和了入力</h2>
+
+      <label for="winner">和了者</label>
+      <select id="winner"></select>
+
+      <div id="loser-field">
+
+        <label for="loser">放銃者</label>
+        <select id="loser"></select>
+
+      </div>
+
+      <div id="win-context"></div>
+
+      <h3>手役</h3>
+
+      <div id="yaku-buttons"
+           class="yaku-grid"></div>
+
+      <h3>役満</h3>
+
+      <div id="yakuman-buttons"
+           class="yaku-grid"></div>
+
+      <h3>ドラ</h3>
+
+      <div class="dora-grid">
+
+        <div>
+          <label for="dora">ドラ</label>
+          <input id="dora" type="number"
+                 min="0" step="1" value="0">
+        </div>
+
+        <div>
+          <label for="aka">赤ドラ</label>
+          <input id="aka" type="number"
+                 min="0" step="1" value="0">
+        </div>
+
+        <div>
+          <label for="ura">裏ドラ</label>
+          <input id="ura" type="number"
+                 min="0" step="1" value="0">
+        </div>
+
+      </div>
+
+      <label for="fu">符数</label>
+
+      <select id="fu">
+        <option value="20">20符</option>
+        <option value="25">25符</option>
+        <option value="30" selected>30符</option>
+        <option value="40">40符</option>
+        <option value="50">50符</option>
+        <option value="60">60符</option>
+        <option value="70">70符</option>
+        <option value="80">80符</option>
+        <option value="90">90符</option>
+        <option value="100">100符</option>
+        <option value="110">110符</option>
+      </select>
+
+      <section class="preview-panel">
+
+        <h3>計算結果</h3>
+
+        <div id="han-preview">0翻</div>
+
+        <div id="point-preview">―</div>
+
+      </section>
+
+      <div class="dialog-buttons">
+
+        <button id="win-confirm">
+          確定
+        </button>
+
+        <button id="win-cancel">
+          キャンセル
+        </button>
+
+      </div>
+
+    </dialog>
+
+    <!-- 流局入力画面 -->
+    <dialog id="draw-dialog">
+
+      <h2>流局入力</h2>
+
+      <p>聴牌している選手を選択</p>
+
+      <div id="tenpai-buttons"></div>
+
+      <div id="draw-preview"></div>
+
+      <div class="dialog-buttons">
+
+        <button id="draw-confirm">
+          確定
+        </button>
+
+        <button id="draw-cancel">
+          キャンセル
+        </button>
+
+      </div>
+
+    </dialog>
+
+    <!-- 手動訂正画面 -->
+    <dialog id="correct-dialog">
+
+      <h2>手動訂正</h2>
+
+      <label for="correct-kyoku">局</label>
+
+      <select id="correct-kyoku">
+        <option value="0">東1局</option>
+        <option value="1">東2局</option>
+        <option value="2">東3局</option>
+        <option value="3">東4局</option>
+        <option value="4">南1局</option>
+        <option value="5">南2局</option>
+        <option value="6">南3局</option>
+        <option value="7">南4局</option>
+      </select>
+
+      <label for="correct-honba">本場</label>
+
+      <input id="correct-honba"
+             type="number" min="0" step="1">
+
+      <label for="correct-kyotaku">供託</label>
+
+      <input id="correct-kyotaku"
+             type="number" min="0" step="1">
+
+      <div id="correct-scores"></div>
+
+      <div id="correct-total"></div>
+
+      <div class="dialog-buttons">
+
+        <button id="correct-confirm">
+          訂正を確定
+        </button>
+
+        <button id="correct-cancel">
+          キャンセル
+        </button>
+
+      </div>
+
+    </dialog>
+
+    <!-- 終局結果 -->
+    <section id="finish-panel"
+             class="panel" hidden>
+
+      <h2>試合終了</h2>
+
+      <div id="final-results"></div>
+
+      <button id="new-match-btn">
+        次の試合を設定
+      </button>
+
+    </section>
 
     <button id="logout-btn">
       ログアウト
     </button>
 
-  </section>
+  </main>
 
-  <!-- システム状態 -->
-  <p id="status" role="status">接続中...</p>
+  <div id="status" role="status"></div>
 
   <script type="module"
-          src="./live-system.js"></script>
+          src="./control.js"></script>
 
+</body>
+</html>
 </body>
 </html>
