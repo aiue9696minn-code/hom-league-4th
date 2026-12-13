@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+  <title>HOM.LEAGUE LIVE CONTROL</title>
+
+  <link rel="stylesheet" href="./live-system.css">
+</head>
+
+<body data-page="control">
+
+  <h1>HOM.LEAGUE LIVE CONTROL</h1>
+  <p>4th Season | 運営専用操作パネル</p>
+
+  <!-- ログイン画面 -->
+  <section id="login-panel">
+
+    <h2>運営者ログイン</h2>
+
+    <label for="email">メールアドレス</label>
+    <input id="email"
+           type="email"
+           autocomplete="username">
+
+    <label for="password">パスワード</label>
+    <input id="password"
+           type="password"
+           autocomplete="current-password">
+
+    <button id="login-btn">
+      ログイン
+    </button>
+
+  </section>
+
+  <!-- 運営操作画面 -->
+  <section id="control-panel" hidden>
+
+    <h2>試合情報</h2>
+
+    <label for="table">対象卓</label>
+    <select id="table">
+      <option value="A">A卓</option>
+      <option value="B">B卓</option>
+    </select>
+
+    <label for="round-input">局情報</label>
+    <input id="round-input"
+           type="text"
+           value="東1局 0本場">
+
+    <h2>選手情報・持ち点</h2>
+
+    <div id="player-inputs"></div>
+
+    <button id="save-btn" disabled>
+      ライブ情報を更新
+    </button>
+
+    <button id="logout-btn">
+      ログアウト
+    </button>
+
+  </section>
+
+  <!-- システム状態 -->
+  <p id="status" role="status">接続中...</p>
+
+  <script type="module"
+          src="./live-system.js"></script>
+
+</body>
+</html>
