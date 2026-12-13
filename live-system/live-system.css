@@ -1,0 +1,110 @@
+:root {
+  --navy: #101e36;
+  --gold: #ffc519;
+  --white: #ffffff;
+  --panel: #1b2c48;
+  --border: #354761;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 24px;
+  background: var(--navy);
+  color: var(--white);
+  font-family: "Noto Sans JP", sans-serif;
+}
+
+h1 {
+  color: var(--gold);
+  font-size: 24px;
+  margin: 0 0 20px;
+}
+
+h2 {
+  font-size: 18px;
+}
+
+section, .panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+label {
+  display: block;
+  margin: 12px 0 6px;
+}
+
+input, select {
+  width: 100%;
+  padding: 12px;
+  background: var(--navy);
+  color: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 16px;
+}
+
+button {
+  background: var(--gold);
+  color: var(--navy);
+  border: none;
+  border-radius: 6px;
+  padding: 12px 20px;
+  margin-top: 12px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.player-row {
+  display: grid;
+  grid-template-columns: 48px 1fr 120px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  margin-bottom: 8px;
+  background: var(--navy);
+  border-radius: 6px;
+}
+
+.seat {
+  color: var(--gold);
+  font-weight: bold;
+}
+
+.score {
+  text-align: right;
+  font-size: 24px;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+}
+
+#round {
+  color: var(--gold);
+  font-weight: bold;
+}
+
+#status {
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+body.overlay {
+  background: transparent;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
