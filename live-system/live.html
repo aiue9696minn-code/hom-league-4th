@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+  <title>HOM.LEAGUE LIVE SCORE</title>
+
+  <link rel="stylesheet" href="./live-system.css">
+</head>
+
+<body data-page="display">
+
+  <h1>HOM.LEAGUE LIVE SCORE</h1>
+  <p>4th Season | リアルタイム速報</p>
+
+  <nav>
+    <a href="?table=A" style="color:#ffc519;">A卓</a>
+    <span> | </span>
+    <a href="?table=B" style="color:#ffc519;">B卓</a>
+  </nav>
+
+  <section>
+
+    <h2 id="table-name">A卓</h2>
+
+    <p id="round">接続中...</p>
+
+    <div id="players"></div>
+
+    <p id="status" role="status">接続中...</p>
+
+  </section>
+
+  <script type="module"
+          src="./live-system.js"></script>
+
+</body>
+</html>
