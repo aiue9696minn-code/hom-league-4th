@@ -1,5 +1,5 @@
 // HOM.LEAGUE 4th Season
-// Control Panel v2.0
+// Control Panel v2.1
 
 import { auth } from "./firebase-config.js";
 
@@ -47,6 +47,8 @@ const matches = {
 };
 
 let winMethod = "ron";
+let selectedWinner = -1;
+let selectedLoser = -1;
 let selectedYaku = [];
 let selectedYakuman = [];
 let tenpai = [false, false, false, false];
@@ -352,33 +354,191 @@ function renderPlayers(match) {
 }
 
 // ====================
-// 和了入力
+// 和了者・放銃者選択
 // ====================
 
-function fillPlayerSelect(id) {
-  const select = $(id);
+function resetWinDetails() {
+  selectedYaku = [];
+  selectedYakuman = [];
 
-  select.replaceChildren();
+  $("dora").value = "0";
+  $("aka").value = "0";
+  $("ura").value = "0";
+  $("fu").value = "30";
+}
 
-  getMatch().players.forEach((player, i) => {
-    const option = element(
-      "option",
-      "",
-      `${player.seat}家 ${player.name}`
+function createPlayerSelectButton(
+  player,
+  index,
+  type
+) {
+  const isWinner = type === "winner";
+
+  const active = isWinner
+    ? selectedWinner === index
+    : selectedLoser === index;
+
+  const disabled = !isWinner && (
+    selectedWinner < 0 ||
+    selectedWinner === index
+  );
+
+  const button = element(
+    "button",
+    "player-select-btn"
+  );
+
+  button.type = "button";
+  button.disabled = disabled;
+
+  button.classList.toggle("active", active);
+
+  button.setAttribute(
+    "aria-pressed",
+    String(active)
+  );
+
+  button.appendChild(
+    element(
+      "span",
+      "select-seat",
+      `${player.seat}家`
+    )
+  );
+
+  button.appendChild(
+    element(
+      "span",
+      "select-name",
+      player.name
+    )
+  );
+
+  if (active) {
+    button.appendChild(
+      element(
+        "span",
+        "select-label",
+        isWinner ? "✓ 和了者" : "✓ 放銃者"
+      )
     );
 
-    option.value = i;
+  } else if (disabled && selectedWinner === index) {
+    button.appendChild(
+      element(
+        "span",
+        "select-label",
+        "選択不可"
+      )
+    );
+  }
 
-    select.appendChild(option);
-  });
+  button.onclick = () => {
+    if (isWinner) {
+
+      if (selectedWinner === index) {
+        selectedWinner = -1;
+        selectedLoser = -1;
+
+      } else {
+        selectedWinner = index;
+
+        if (selectedLoser === index) {
+          selectedLoser = -1;
+        }
+      }
+
+      resetWinDetails();
+      renderPlayerSelectButtons();
+      renderYakuButtons();
+
+    } else {
+
+      if (selectedWinner < 0 ||
+          selectedWinner === index) {
+        return;
+      }
+
+      selectedLoser =
+        selectedLoser === index ? -1 : index;
+
+      renderPlayerSelectButtons();
+      updateWinPreview();
+    }
+  };
+
+  return button;
 }
+
+function renderPlayerSelectButtons() {
+  const match = getMatch();
+
+  $("winner-buttons").replaceChildren();
+  $("loser-buttons").replaceChildren();
+
+  match.players.forEach((player, i) => {
+    $("winner-buttons").appendChild(
+      createPlayerSelectButton(
+        player, i, "winner"
+      )
+    );
+
+    $("loser-buttons").appendChild(
+      createPlayerSelectButton(
+        player, i, "loser"
+      )
+    );
+  });
+
+  updateSelectionSummary();
+}
+
+function updateSelectionSummary() {
+  const match = getMatch();
+
+  if (selectedWinner < 0) {
+    $("selection-summary").textContent =
+      "和了者を選択してください";
+
+    return;
+  }
+
+  const winner =
+    match.players[selectedWinner].name;
+
+  if (winMethod === "tsumo") {
+    $("selection-summary").textContent =
+      `${winner} ツモ`;
+
+    return;
+  }
+
+  if (selectedLoser < 0) {
+    $("selection-summary").textContent =
+      `${winner} 和了 ／ 放銃者を選択してください`;
+
+    return;
+  }
+
+  const loser =
+    match.players[selectedLoser].name;
+
+  $("selection-summary").textContent =
+    `${loser} → ${winner} ロン`;
+}
+
+// ====================
+// 和了入力画面
+// ====================
 
 function getWinContext() {
   const match = getMatch();
 
-  const winner = Number($("winner").value);
+  if (selectedWinner < 0) {
+    return null;
+  }
 
-  const player = match.players[winner];
+  const player = match.players[selectedWinner];
 
   return {
     open: player.open,
@@ -389,41 +549,28 @@ function getWinContext() {
   };
 }
 
-function updateLoserOptions() {
-  const winner = Number($("winner").value);
-
-  Array.from($("loser").options).forEach(option => {
-    option.disabled =
-      Number(option.value) === winner;
-  });
-
-  if (Number($("loser").value) === winner) {
-    $("loser").value = winner === 0 ? "1" : "0";
-  }
-}
-
 function openWinDialog(method) {
+  if (getMatch()?.status !== "playing") {
+    return;
+  }
+
   winMethod = method;
 
-  selectedYaku = [];
-  selectedYakuman = [];
+  selectedWinner = -1;
+  selectedLoser = -1;
+
+  resetWinDetails();
 
   $("win-title").textContent =
     method === "ron" ? "ロン入力" : "ツモ入力";
 
-  $("loser-field").hidden = method !== "ron";
+  $("loser-field").hidden =
+    method !== "ron";
 
-  fillPlayerSelect("winner");
-  fillPlayerSelect("loser");
+  $("winner").replaceChildren();
+  $("loser").replaceChildren();
 
-  $("winner").value = "0";
-  $("loser").value = "1";
-
-  $("dora").value = "0";
-  $("aka").value = "0";
-  $("ura").value = "0";
-  $("fu").value = "30";
-
+  renderPlayerSelectButtons();
   renderYakuButtons();
 
   $("win-dialog").showModal();
@@ -440,12 +587,25 @@ $("tsumo-btn").onclick = () => openWinDialog("tsumo");
 function renderYakuButtons() {
   const context = getWinContext();
 
-  selectedYaku = normalizeYaku(
-    selectedYaku,
-    context
-  );
+  const ready = context !== null;
 
-  const yakumanButtons = getYakumanButtons(context);
+  const displayContext = context || {
+    open: false,
+    riichi: false,
+    method: winMethod,
+    roundWind: getRoundWind(getMatch()),
+    seatWind: "東"
+  };
+
+  if (ready) {
+    selectedYaku = normalizeYaku(
+      selectedYaku,
+      context
+    );
+  }
+
+  const yakumanButtons =
+    getYakumanButtons(displayContext);
 
   selectedYakuman = selectedYakuman.filter(id =>
     yakumanButtons.some(
@@ -453,16 +613,18 @@ function renderYakuButtons() {
     )
   );
 
-  $("win-context").textContent = [
-    `${context.roundWind}場`,
-    `${context.seatWind}家`,
-    context.open ? "副露あり" : "門前",
-    context.riichi ? "立直中" : "立直なし"
-  ].join(" / ");
+  $("win-context").textContent = ready
+    ? [
+        `${context.roundWind}場`,
+        `${context.seatWind}家`,
+        context.open ? "副露あり" : "門前",
+        context.riichi ? "立直中" : "立直なし"
+      ].join(" / ")
+    : "和了者を選択すると手役を入力できます";
 
   $("yaku-buttons").replaceChildren();
 
-  getYakuButtons(context).forEach(yaku => {
+  getYakuButtons(displayContext).forEach(yaku => {
     const button = element(
       "button",
       "",
@@ -474,12 +636,14 @@ function renderYakuButtons() {
       yaku.id === "riichi";
 
     button.disabled =
+      !ready ||
       !yaku.available ||
       selectedYakuman.length > 0 ||
       automatic;
 
     button.classList.toggle(
       "active",
+      ready &&
       selectedYaku.includes(yaku.id) &&
       selectedYakuman.length === 0
     );
@@ -512,7 +676,8 @@ function renderYakuButtons() {
       yaku.name
     );
 
-    button.disabled = !yaku.available;
+    button.disabled =
+      !ready || !yaku.available;
 
     button.classList.toggle(
       "active",
@@ -534,19 +699,22 @@ function renderYakuButtons() {
     $("yakuman-buttons").appendChild(button);
   });
 
-  const hasYakuman = selectedYakuman.length > 0;
+  const hasYakuman =
+    selectedYakuman.length > 0;
 
-  $("dora").disabled = hasYakuman;
-  $("aka").disabled = hasYakuman;
+  $("dora").disabled =
+    !ready || hasYakuman;
+
+  $("aka").disabled =
+    !ready || hasYakuman;
 
   $("ura").disabled =
-    hasYakuman || !context.riichi;
+    !ready || hasYakuman || !context?.riichi;
 
-  if (!context.riichi) {
+  if (!context?.riichi) {
     $("ura").value = "0";
   }
 
-  updateLoserOptions();
   updateWinPreview();
 }
 
@@ -571,28 +739,66 @@ function readNumber(id) {
 function getWinInput() {
   const context = getWinContext();
 
+  if (!context) {
+    throw new Error("和了者を選択してください");
+  }
+
+  if (winMethod === "ron") {
+    if (selectedLoser < 0) {
+      throw new Error("放銃者を選択してください");
+    }
+
+    if (selectedWinner === selectedLoser) {
+      throw new Error(
+        "和了者と放銃者が重複しています"
+      );
+    }
+  }
+
+  const hasYakuman =
+    selectedYakuman.length > 0;
+
   const calculation = calculateYaku({
     selected: selectedYaku,
     yakuman: selectedYakuman,
-    dora: readNumber("dora"),
-    aka: readNumber("aka"),
-    ura: readNumber("ura"),
+
+    dora: hasYakuman ? 0 : readNumber("dora"),
+
+    aka: hasYakuman ? 0 : readNumber("aka"),
+
+    ura: hasYakuman || !context.riichi
+      ? 0
+      : readNumber("ura"),
+
     fu: Number($("fu").value)
+
   }, context);
 
   return {
     ...calculation,
     method: winMethod,
-    winner: Number($("winner").value),
-    loser: Number($("loser").value)
+    winner: selectedWinner,
+    loser: winMethod === "ron"
+      ? selectedLoser
+      : null
   };
 }
 
 function updateWinPreview() {
   const match = getMatch();
-  const context = getWinContext();
 
   $("win-confirm").disabled = true;
+
+  if (selectedWinner < 0) {
+    $("fu").disabled = true;
+
+    $("han-preview").textContent = "―";
+
+    $("point-preview").textContent =
+      "和了者を選択してください";
+
+    return;
+  }
 
   $("fu").disabled = false;
 
@@ -627,7 +833,9 @@ function updateWinPreview() {
 
     if (input.yakuman > 0) {
       $("han-preview").textContent =
-        `${input.yakuman}倍役満`;
+        input.yakuman === 1
+          ? "役満"
+          : `${input.yakuman}倍役満`;
 
       $("fu").disabled = true;
 
@@ -644,7 +852,8 @@ function updateWinPreview() {
     let description;
 
     if (winMethod === "ron") {
-      description = `${formatScore(points.ron)}点`;
+      description =
+        `${formatScore(points.ron)}点`;
 
     } else if (input.winner === getDealer(match)) {
       description =
@@ -670,15 +879,6 @@ function updateWinPreview() {
   }
 }
 
-$("winner").onchange = () => {
-  selectedYaku = [];
-  selectedYakuman = [];
-
-  renderYakuButtons();
-};
-
-$("loser").onchange = updateWinPreview;
-
 ["dora", "aka", "ura", "fu"].forEach(id => {
   $(id).oninput = updateWinPreview;
 });
@@ -689,6 +889,7 @@ $("win-confirm").onclick = () => {
 
     if (execute(match => applyWin(match, input))) {
       $("win-dialog").close();
+
     } else {
       $("point-preview").textContent =
         $("status").textContent;
@@ -774,6 +975,7 @@ $("draw-btn").onclick = () => {
 $("draw-confirm").onclick = () => {
   if (execute(match => applyDraw(match, tenpai))) {
     $("draw-dialog").close();
+
   } else {
     $("draw-preview").textContent =
       $("status").textContent;
@@ -856,6 +1058,8 @@ function updateCorrectTotal() {
       total === 100000 &&
       correction.honba >= 0 &&
       correction.kyotaku >= 0 &&
+      correction.kyoku >= 0 &&
+      correction.kyoku <= 7 &&
       correction.kyotaku >= getMatch().players
         .filter(p => p.riichi).length &&
       correction.scores.every(s => s % 100 === 0);
@@ -894,6 +1098,7 @@ $("correct-confirm").onclick = () => {
       )
     ) {
       $("correct-dialog").close();
+
     } else {
       $("correct-total").textContent =
         $("status").textContent;
@@ -973,7 +1178,11 @@ function createHistoryRow(hand) {
         "div",
         "",
         result.yakuman
-          ? `${result.yakuman}倍役満`
+          ? (
+              result.yakuman === 1
+                ? "役満"
+                : `${result.yakuman}倍役満`
+            )
           : `${result.han}翻` +
             (result.fu ? ` ${result.fu}符` : "") +
             ` ${result.limit || ""}`
@@ -1018,7 +1227,8 @@ function renderHistory(match) {
     return;
   }
 
-  const last = match.hands[match.hands.length - 1];
+  const last =
+    match.hands[match.hands.length - 1];
 
   $("last-hand").appendChild(
     createHistoryRow(last)
@@ -1151,7 +1361,9 @@ function render() {
   renderFinalResults(match);
 }
 
+// ====================
 // 初期化
+// ====================
 
 createSetupFields();
 render();
