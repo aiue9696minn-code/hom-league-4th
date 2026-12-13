@@ -4,9 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport"
         content="width=device-width, initial-scale=1.0">
-
   <title>HOM.LEAGUE 4th Season CONTROL</title>
-
   <link rel="stylesheet" href="./control.css">
 </head>
 
@@ -19,7 +17,6 @@
 
   <!-- ログイン -->
   <section id="login-panel" class="panel">
-
     <h2>運営ログイン</h2>
 
     <label for="email">メールアドレス</label>
@@ -31,32 +28,22 @@
            autocomplete="current-password">
 
     <button id="login-btn">ログイン</button>
-
   </section>
 
-  <!-- メイン操作画面 -->
   <main id="control-panel" hidden>
 
     <!-- 卓選択 -->
     <section class="panel">
-
       <h2>操作する卓</h2>
 
       <div class="table-selector">
-        <button id="table-a" class="active">
-          A卓
-        </button>
-
-        <button id="table-b">
-          B卓
-        </button>
+        <button id="table-a" class="active">A卓</button>
+        <button id="table-b">B卓</button>
       </div>
-
     </section>
 
     <!-- 試合設定 -->
     <section id="setup-panel" class="panel">
-
       <h2>試合設定</h2>
 
       <label for="match-id">試合ID</label>
@@ -64,88 +51,53 @@
 
       <div id="setup-players"></div>
 
-      <button id="start-btn">
-        試合開始
-      </button>
-
+      <button id="start-btn">試合開始</button>
     </section>
 
     <!-- 試合進行 -->
     <section id="match-panel" hidden>
 
       <div class="panel round-panel">
-
-        <div id="round-name">
-          東1局 0本場
-        </div>
-
-        <div id="kyotaku-display">
-          供託：0本
-        </div>
-
+        <div id="round-name">東1局 0本場</div>
+        <div id="kyotaku-display">供託：0本</div>
       </div>
 
-      <!-- 選手情報 -->
       <div id="player-cards"></div>
 
-      <!-- 対局結果 -->
       <section class="panel">
-
         <h2>対局結果</h2>
 
         <div class="result-buttons">
-
           <button id="ron-btn">ロン</button>
-
           <button id="tsumo-btn">ツモ</button>
-
           <button id="draw-btn">流局</button>
-
         </div>
-
       </section>
 
-      <!-- 操作 -->
       <section class="panel">
-
         <h2>操作</h2>
 
         <div class="operation-buttons">
-
-          <button id="undo-btn">
-            取り消し
-          </button>
-
-          <button id="correct-btn">
-            手動訂正
-          </button>
-
+          <button id="undo-btn">取り消し</button>
+          <button id="correct-btn">手動訂正</button>
         </div>
 
         <p id="total-score">
           持ち点＋供託：100,000点
         </p>
-
       </section>
 
-      <!-- 直近の対局結果 -->
       <section class="panel">
-
         <h2>直近の対局結果</h2>
 
         <div id="last-hand">
           まだ記録がありません
         </div>
-
       </section>
 
-      <!-- 対局履歴 -->
       <section class="panel">
-
         <h2>対局履歴</h2>
-
         <div id="hand-history"></div>
-
       </section>
 
     </section>
@@ -155,28 +107,56 @@
 
       <h2 id="win-title">和了入力</h2>
 
-      <label for="winner">和了者</label>
-      <select id="winner"></select>
+      <!-- 和了者ボタン -->
+      <h3>和了者</h3>
 
+      <div id="winner-buttons"
+           class="player-select-grid"
+           role="group"
+           aria-label="和了者">
+      </div>
+
+      <!-- 放銃者ボタン -->
       <div id="loser-field">
 
-        <label for="loser">放銃者</label>
-        <select id="loser"></select>
+        <h3>放銃者</h3>
+
+        <div id="loser-buttons"
+             class="player-select-grid"
+             role="group"
+             aria-label="放銃者">
+        </div>
 
       </div>
 
+      <!-- 選択状況 -->
+      <div id="selection-summary"
+           role="status">
+        和了者を選択してください
+      </div>
+
+      <!-- 内部処理用 -->
+      <select id="winner" hidden
+              aria-label="和了者"></select>
+
+      <select id="loser" hidden
+              aria-label="放銃者"></select>
+
       <div id="win-context"></div>
 
+      <!-- 手役 -->
       <h3>手役</h3>
 
       <div id="yaku-buttons"
            class="yaku-grid"></div>
 
+      <!-- 役満 -->
       <h3>役満</h3>
 
       <div id="yakuman-buttons"
            class="yaku-grid"></div>
 
+      <!-- ドラ -->
       <h3>ドラ</h3>
 
       <div class="dora-grid">
@@ -201,6 +181,7 @@
 
       </div>
 
+      <!-- 符数 -->
       <label for="fu">符数</label>
 
       <select id="fu">
@@ -217,26 +198,17 @@
         <option value="110">110符</option>
       </select>
 
+      <!-- 計算結果 -->
       <section class="preview-panel">
-
         <h3>計算結果</h3>
 
-        <div id="han-preview">0翻</div>
-
+        <div id="han-preview">―</div>
         <div id="point-preview">―</div>
-
       </section>
 
       <div class="dialog-buttons">
-
-        <button id="win-confirm">
-          確定
-        </button>
-
-        <button id="win-cancel">
-          キャンセル
-        </button>
-
+        <button id="win-confirm" disabled>確定</button>
+        <button id="win-cancel">キャンセル</button>
       </div>
 
     </dialog>
@@ -253,15 +225,8 @@
       <div id="draw-preview"></div>
 
       <div class="dialog-buttons">
-
-        <button id="draw-confirm">
-          確定
-        </button>
-
-        <button id="draw-cancel">
-          キャンセル
-        </button>
-
+        <button id="draw-confirm">確定</button>
+        <button id="draw-cancel">キャンセル</button>
       </div>
 
     </dialog>
@@ -299,15 +264,8 @@
       <div id="correct-total"></div>
 
       <div class="dialog-buttons">
-
-        <button id="correct-confirm">
-          訂正を確定
-        </button>
-
-        <button id="correct-cancel">
-          キャンセル
-        </button>
-
+        <button id="correct-confirm">訂正を確定</button>
+        <button id="correct-cancel">キャンセル</button>
       </div>
 
     </dialog>
@@ -326,9 +284,7 @@
 
     </section>
 
-    <button id="logout-btn">
-      ログアウト
-    </button>
+    <button id="logout-btn">ログアウト</button>
 
   </main>
 
@@ -337,7 +293,5 @@
   <script type="module"
           src="./control.js"></script>
 
-</body>
-</html>
 </body>
 </html>
