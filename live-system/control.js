@@ -1,6 +1,7 @@
 // HOM.LEAGUE 4th Season
-// Control Panel v2.1
+// Control Panel v3.0
 
+import { saveMatch, loadAllMatches, loadFinishedMatch, clearActiveMatch, subscribeConnection } from "./firebase-sync.js";
 import { auth } from "./firebase-config.js";
 
 import {
@@ -40,6 +41,22 @@ import {
 const $ = id => document.getElementById(id);
 
 let currentTable = "A";
+let busy = false, ready = false, connected = false;
+let stopConnection = null;
+let authGeneration = 0;
+const connectionLabel = document.createElement("p");
+connectionLabel.setAttribute("role", "status");
+$("control-panel").prepend(connectionLabel);
+function refreshLock() {
+  connectionLabel.textContent = !connected ? "Firebase：未接続" : busy ? "Firebase：処理中…" : ready ? "Firebase：接続中" : "Firebase：復元待ち";
+  $("control-panel").inert = busy;
+  document.querySelectorAll("dialog").forEach(d => { d.inert = busy; });
+}
+function requireReady() {
+  if (!auth.currentUser || !ready || !connected || busy) throw new Error("接続・復元完了を待ってください");
+}
+function setBusy(value) { busy = value; refreshLock(); }
+document.querySelectorAll("dialog").forEach(d => d.addEventListener("cancel", e => { if (busy) e.preventDefault(); }));
 
 const matches = {
   A: null,
@@ -98,7 +115,7 @@ $("login-btn").onclick = async () => {
     );
 
     $("password").value = "";
-    status("ログイン成功", "success");
+
 
   } catch (error) {
     status(error.message, "error");
@@ -117,16 +134,31 @@ $("logout-btn").onclick = async () => {
   }
 };
 
-onAuthStateChanged(auth, user => {
+onAuthStateChanged(auth, async user => {
+  const generation = ++authGeneration;
+  stopConnection?.();
+  ready = false;
+  connected = false;
+  matches.A = matches.B = null;
   $("login-panel").hidden = !!user;
   $("control-panel").hidden = !user;
-
-  if (!user) {
-    document.querySelectorAll("dialog[open]")
-      .forEach(dialog => dialog.close());
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  setBusy(false);
+  if (!user) return;
+  stopConnection = subscribeConnection(value => { connected = value; refreshLock(); });
+  setBusy(true);
+  try {
+    const loaded = await loadAllMatches();
+    if (generation !== authGeneration) return;
+    Object.assign(matches, loaded);
+    ready = true;
+    render();
+    status("試合データを復元しました", "success");
+  } catch (error) {
+    status("復元失敗：" + error.message + " ／ 再読み込みしてください", "error");
+  } finally {
+    if (generation === authGeneration) setBusy(false);
   }
-
-  if (user) render();
 });
 
 // ====================
@@ -177,12 +209,14 @@ function createSetupFields() {
   });
 }
 
-$("start-btn").onclick = () => {
+$("start-btn").onclick = async () => {
+  let locked = false;
   try {
     if (!auth.currentUser) {
       throw new Error("ログインしてください");
     }
 
+    requireReady();
     if (getMatch()) {
       throw new Error("試合が設定済みです");
     }
@@ -214,7 +248,13 @@ $("start-btn").onclick = () => {
     match.matchId = matchId;
     match.table = currentTable;
 
-    matches[currentTable] = match;
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(matchId)) throw new Error("試合IDは半角英数字・ハイフン・アンダースコアで入力してください");
+    setBusy(true); locked = true;
+    const table = currentTable;
+    const latest = await loadAllMatches();
+    if (latest[table] || Object.values(latest).some(m => m?.matchId === matchId) || await loadFinishedMatch(matchId)) throw new Error("試合ID重複または卓が設定済みです");
+    await saveMatch(table, match);
+    matches[table] = match;
 
     render();
 
@@ -225,15 +265,18 @@ $("start-btn").onclick = () => {
 
   } catch (error) {
     status(error.message, "error");
-  }
+  } finally { if (locked) setBusy(false); }
 };
 
 // ====================
 // 操作実行
 // ====================
 
-function execute(operation) {
+async function execute(operation) {
+  let locked = false;
+  const table = currentTable;
   try {
+    requireReady();
     if (!auth.currentUser) {
       throw new Error("ログインしてください");
     }
@@ -252,18 +295,20 @@ function execute(operation) {
       throw new Error("合計点数が一致しません");
     }
 
-    matches[currentTable] = next;
+    setBusy(true); locked = true;
+    await saveMatch(table, next);
+    matches[table] = next;
 
     render();
 
-    status("操作を反映しました", "success");
+    status("操作を反映・保存しました", "success");
 
     return true;
 
   } catch (error) {
     status(error.message, "error");
     return false;
-  }
+  } finally { if (locked) setBusy(false); }
 }
 
 // ====================
@@ -883,11 +928,11 @@ function updateWinPreview() {
   $(id).oninput = updateWinPreview;
 });
 
-$("win-confirm").onclick = () => {
+$("win-confirm").onclick = async () => {
   try {
     const input = getWinInput();
 
-    if (execute(match => applyWin(match, input))) {
+    if (await execute(match => applyWin(match, input))) {
       $("win-dialog").close();
 
     } else {
@@ -972,8 +1017,8 @@ $("draw-btn").onclick = () => {
   $("draw-dialog").showModal();
 };
 
-$("draw-confirm").onclick = () => {
-  if (execute(match => applyDraw(match, tenpai))) {
+$("draw-confirm").onclick = async () => {
+  if (await execute(match => applyDraw(match, tenpai))) {
     $("draw-dialog").close();
 
   } else {
@@ -1088,12 +1133,12 @@ function updateCorrectTotal() {
     $(id).oninput = updateCorrectTotal;
   });
 
-$("correct-confirm").onclick = () => {
+$("correct-confirm").onclick = async () => {
   try {
     const correction = readCorrection();
 
     if (
-      execute(match =>
+      await execute(match =>
         correctMatch(match, correction)
       )
     ) {
@@ -1294,25 +1339,22 @@ function renderFinalResults(match) {
   });
 }
 
-$("new-match-btn").onclick = () => {
+$("new-match-btn").onclick = async () => {
   if (getMatch()?.status !== "finished") return;
-
-  const confirmed = window.confirm(
-    "現在の試合記録はまだ永続保存されていません。" +
-    "記録を消して次の試合を設定しますか？"
-  );
-
-  if (!confirmed) return;
-
-  matches[currentTable] = null;
-
-  $("match-id").value = "";
-
-  createSetupFields();
-
-  render();
-
-  status("次の試合を設定してください");
+  if (!window.confirm("保存済みの試合記録を残して次の試合を設定しますか？")) return;
+  let locked = false;
+  try {
+    requireReady();
+    setBusy(true); locked = true;
+    const table = currentTable;
+    await clearActiveMatch(table);
+    matches[table] = null;
+    $("match-id").value = "";
+    createSetupFields();
+    render();
+    status("次の試合を設定してください", "success");
+  } catch (error) { status(error.message, "error"); }
+  finally { if (locked) setBusy(false); }
 };
 
 // ====================
