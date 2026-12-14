@@ -1,5 +1,6 @@
+
 // HOM.LEAGUE 4th Season
-// Yaku Database v1.1
+// Yaku Database v1.2
 
 export const YAKU = [
 
@@ -47,7 +48,10 @@ export const YAKU = [
 
 ];
 
+// ====================
 // 役満
+// ====================
+
 export const YAKUMAN = [
   { id: "kokushi", name: "国士無双", closedOnly: true },
   { id: "suuankou", name: "四暗刻", closedOnly: true },
@@ -63,7 +67,10 @@ export const YAKUMAN = [
   { id: "chiihou", name: "地和", closedOnly: true }
 ];
 
-// 同時選択できない役
+// ====================
+// 通常役の排他グループ
+// ====================
+
 export const EXCLUSIVE_GROUPS = [
   ["riichi", "double_riichi"],
   ["iipeikou", "ryanpeikou"],
@@ -75,7 +82,64 @@ export const EXCLUSIVE_GROUPS = [
   ["nan", "double_nan"]
 ];
 
+// ====================
+// 役満の排他グループ
+// ====================
+
+// 同じグループ内の役満は複合不可
+
+export const YAKUMAN_EXCLUSIVE_GROUPS = [
+
+  // 三元牌・風牌の構成
+  ["daisangen", "shousuushii", "daisuushii"],
+
+  // 使用牌の種類
+  ["tsuuiisou", "chinroutou", "ryuuiisou"],
+
+  // 大三元と数牌限定役満
+  ["daisangen", "chinroutou"],
+  ["daisangen", "ryuuiisou"],
+
+  // 小四喜と数牌限定役満
+  ["shousuushii", "chinroutou"],
+  ["shousuushii", "ryuuiisou"],
+
+  // 大四喜と数牌限定役満
+  ["daisuushii", "chinroutou"],
+  ["daisuushii", "ryuuiisou"],
+
+  // 国士無双
+  ["kokushi", "suuankou"],
+  ["kokushi", "daisangen"],
+  ["kokushi", "shousuushii"],
+  ["kokushi", "daisuushii"],
+  ["kokushi", "tsuuiisou"],
+  ["kokushi", "chinroutou"],
+  ["kokushi", "ryuuiisou"],
+  ["kokushi", "chuuren"],
+  ["kokushi", "suukantsu"],
+
+  // 九蓮宝燈
+  ["chuuren", "suuankou"],
+  ["chuuren", "daisangen"],
+  ["chuuren", "shousuushii"],
+  ["chuuren", "daisuushii"],
+  ["chuuren", "tsuuiisou"],
+  ["chuuren", "chinroutou"],
+  ["chuuren", "ryuuiisou"],
+  ["chuuren", "suukantsu"],
+
+  // 第一ツモ限定役満
+  ["tenhou", "chiihou"],
+  ["tenhou", "suukantsu"],
+  ["chiihou", "suukantsu"]
+
+];
+
+// ====================
 // ドラの種類
+// ====================
+
 export const DORA_TYPES = [
   { id: "dora", name: "ドラ" },
   { id: "aka", name: "赤ドラ" },
