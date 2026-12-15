@@ -1,0 +1,1285 @@
+
+/* ========================================
+   HOM.LEAGUE 4th Season
+   Live Score CSS v1.0
+======================================== */
+
+:root {
+
+  --bg: #101e36;
+  --panel: #1b2c48;
+  --border: #354761;
+
+  --gold: #ffc519;
+  --white: #ffffff;
+  --muted: #a8b7ce;
+
+  --red: #ff5555;
+  --green: #39c98a;
+
+  --team-color: #354761;
+
+}
+
+/* ========================================
+   基本設定
+======================================== */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+
+  margin: 0;
+
+  background: var(--bg);
+  color: var(--white);
+
+  font-family:
+    "Noto Sans JP",
+    "Hiragino Kaku Gothic ProN",
+    "Meiryo",
+    sans-serif;
+
+  line-height: 1.6;
+
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+/* ========================================
+   ヘッダー
+======================================== */
+
+.site-header {
+
+  padding: 30px 20px;
+
+  background: linear-gradient(
+    135deg,
+    #101e36,
+    #243d61
+  );
+
+  border-bottom: 2px solid var(--gold);
+
+  text-align: center;
+
+}
+
+.header-inner {
+
+  max-width: 1100px;
+  margin: 0 auto;
+
+}
+
+.site-header h1 {
+
+  color: var(--gold);
+
+  font-size: clamp(30px, 6vw, 48px);
+
+  font-weight: 900;
+  letter-spacing: 3px;
+
+}
+
+.season-label {
+
+  font-size: 15px;
+  font-weight: bold;
+
+  letter-spacing: 2px;
+
+}
+
+.header-description {
+
+  margin-top: 6px;
+
+  color: var(--muted);
+  font-size: 13px;
+
+}
+
+/* ========================================
+   メインコンテナ
+======================================== */
+
+.live-container {
+
+  width: 100%;
+  max-width: 1100px;
+
+  margin: 0 auto;
+  padding: 24px;
+
+}
+
+/* ========================================
+   卓切り替え
+======================================== */
+
+.table-selector {
+
+  display: grid;
+
+  grid-template-columns: repeat(2, 1fr);
+
+  gap: 12px;
+
+  margin-bottom: 20px;
+
+}
+
+.table-tab {
+
+  display: block;
+
+  padding: 14px;
+
+  background: var(--panel);
+  color: var(--white);
+
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  text-align: center;
+  text-decoration: none;
+
+  font-size: 18px;
+  font-weight: bold;
+
+  transition:
+    background 0.2s,
+    color 0.2s;
+
+}
+
+.table-tab:hover {
+
+  border-color: var(--gold);
+
+}
+
+.table-tab.active {
+
+  background: var(--gold);
+  color: var(--bg);
+
+  border-color: var(--gold);
+
+}
+
+/* ========================================
+   共通パネル
+======================================== */
+
+.panel {
+
+  margin-bottom: 20px;
+  padding: 20px;
+
+  background: var(--panel);
+
+  border: 1px solid var(--border);
+  border-radius: 12px;
+
+}
+
+.section-title {
+
+  margin-bottom: 16px;
+
+  padding-left: 10px;
+
+  border-left: 4px solid var(--gold);
+
+  color: var(--gold);
+
+  font-size: 20px;
+  font-weight: bold;
+
+}
+
+.section-description {
+
+  margin-bottom: 16px;
+
+  color: var(--muted);
+  font-size: 13px;
+
+}
+
+/* ========================================
+   試合情報
+======================================== */
+
+.match-info {
+
+  border-color: var(--gold);
+
+}
+
+.match-header {
+
+  display: flex;
+
+  justify-content: space-between;
+  align-items: center;
+
+  gap: 10px;
+
+}
+
+#table-name {
+
+  font-size: 24px;
+  font-weight: bold;
+
+}
+
+.match-id-row {
+
+  display: flex;
+
+  align-items: center;
+  gap: 10px;
+
+  margin-top: 10px;
+
+  font-size: 13px;
+
+}
+
+.info-label {
+
+  color: var(--muted);
+
+}
+
+#match-id {
+
+  overflow-wrap: anywhere;
+
+}
+
+/* ========================================
+   接続状態
+======================================== */
+
+.connection-status {
+
+  display: inline-flex;
+
+  align-items: center;
+
+  padding: 5px 12px;
+
+  background: var(--bg);
+
+  border-radius: 6px;
+
+  font-size: 12px;
+  font-weight: bold;
+
+  overflow-wrap: anywhere;
+
+}
+
+.connection-status.connected {
+
+  color: var(--green);
+
+}
+
+.connection-status.connected::before {
+
+  content: "";
+
+  width: 8px;
+  height: 8px;
+
+  margin-right: 6px;
+
+  background: var(--green);
+
+  border-radius: 50%;
+
+}
+
+.connection-status.disconnected {
+
+  color: var(--red);
+
+}
+
+.connection-status.waiting {
+
+  color: var(--muted);
+
+}
+
+.connection-status.finished {
+
+  color: var(--gold);
+
+}
+
+/* ========================================
+   局・供託
+======================================== */
+
+.round-info {
+
+  display: flex;
+
+  justify-content: space-between;
+  align-items: center;
+
+  flex-wrap: wrap;
+
+  gap: 12px;
+
+  margin-top: 16px;
+  padding: 18px;
+
+  background: var(--bg);
+
+  border-radius: 8px;
+
+}
+
+.round-name {
+
+  color: var(--gold);
+
+  font-size: clamp(24px, 5vw, 36px);
+  font-weight: 900;
+
+}
+
+.round-details {
+
+  display: flex;
+
+  align-items: center;
+
+  gap: 10px;
+
+}
+
+/*
+  roundに本場が含まれるため、
+  重複表示を防止する。
+*/
+
+#honba {
+  display: none;
+}
+
+.kyotaku-display {
+
+  padding: 6px 12px;
+
+  background: var(--panel);
+
+  border: 1px solid var(--border);
+  border-radius: 6px;
+
+  font-size: 15px;
+  font-weight: bold;
+
+}
+
+.update-info {
+
+  margin-top: 12px;
+
+  color: var(--muted);
+
+  text-align: right;
+
+  font-size: 12px;
+
+}
+
+/* ========================================
+   選手カード
+======================================== */
+
+.players-grid {
+
+  display: grid;
+
+  grid-template-columns: 1fr;
+
+  gap: 12px;
+
+}
+
+.player-card {
+
+  position: relative;
+
+  display: grid;
+
+  grid-template-columns:
+    48px
+    minmax(0, 1fr)
+    auto;
+
+  align-items: center;
+
+  gap: 16px;
+
+  min-height: 108px;
+
+  padding: 16px 20px;
+
+  background: var(--bg);
+
+  border: 1px solid var(--border);
+
+  border-left: 6px solid var(--team-color);
+
+  border-radius: 8px;
+
+}
+
+.player-card.dealer {
+
+  border-top-color: var(--gold);
+  border-right-color: var(--gold);
+  border-bottom-color: var(--gold);
+
+}
+
+.player-card.riichi {
+
+  border-top-color: var(--red);
+  border-right-color: var(--red);
+  border-bottom-color: var(--red);
+
+}
+
+.player-seat {
+
+  color: var(--gold);
+
+  text-align: center;
+
+  font-size: 30px;
+  font-weight: 900;
+
+}
+
+.player-info {
+
+  min-width: 0;
+
+  display: flex;
+
+  flex-direction: column;
+
+  gap: 4px;
+
+}
+
+.player-name {
+
+  font-size: 22px;
+  font-weight: bold;
+
+  overflow-wrap: anywhere;
+
+}
+
+.player-team {
+
+  color: var(--muted);
+
+  font-size: 13px;
+
+  overflow-wrap: anywhere;
+
+}
+
+.player-score {
+
+  color: var(--white);
+
+  text-align: right;
+
+  font-size: clamp(32px, 6vw, 48px);
+
+  font-weight: 900;
+
+  font-variant-numeric: tabular-nums;
+
+  line-height: 1.2;
+
+  white-space: nowrap;
+
+}
+
+/* ========================================
+   選手状態
+======================================== */
+
+.player-states {
+
+  display: flex;
+
+  flex-wrap: wrap;
+
+  gap: 6px;
+
+}
+
+.state-badge {
+
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  padding: 3px 8px;
+
+  border-radius: 4px;
+
+  font-size: 12px;
+  font-weight: bold;
+
+  white-space: nowrap;
+
+}
+
+.dealer-badge {
+
+  background: var(--gold);
+  color: var(--bg);
+
+}
+
+.riichi-badge {
+
+  background: #c8273d;
+  color: var(--white);
+
+}
+
+.open-badge {
+
+  background: #16734b;
+  color: var(--white);
+
+}
+
+/* ========================================
+   点数の色
+======================================== */
+
+.positive {
+
+  color: var(--green);
+
+}
+
+.negative {
+
+  color: var(--red);
+
+}
+
+/* ========================================
+   直近の対局結果
+======================================== */
+
+.hand-result {
+
+  padding: 18px;
+
+  background: var(--bg);
+
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+}
+
+.hand-round {
+
+  margin-bottom: 12px;
+
+  color: var(--gold);
+
+  font-size: 16px;
+  font-weight: bold;
+
+}
+
+.hand-winner {
+
+  font-size: 24px;
+  font-weight: 900;
+
+  overflow-wrap: anywhere;
+
+}
+
+.hand-loser {
+
+  margin-top: 4px;
+
+  color: var(--muted);
+
+  font-size: 14px;
+
+  overflow-wrap: anywhere;
+
+}
+
+.hand-yaku {
+
+  display: flex;
+
+  flex-wrap: wrap;
+
+  gap: 8px;
+
+  margin-top: 16px;
+  margin-bottom: 16px;
+
+}
+
+.yaku-tag {
+
+  display: inline-block;
+
+  padding: 5px 10px;
+
+  background: var(--panel);
+
+  border: 1px solid var(--border);
+  border-radius: 5px;
+
+  font-size: 14px;
+  font-weight: bold;
+
+}
+
+.hand-value {
+
+  color: var(--gold);
+
+  font-size: 18px;
+  font-weight: bold;
+
+}
+
+.hand-payment {
+
+  margin-top: 8px;
+
+  font-size: clamp(24px, 5vw, 36px);
+
+  font-weight: 900;
+
+}
+
+.hand-total {
+
+  margin-top: 6px;
+
+  color: var(--muted);
+
+  font-size: 14px;
+
+}
+
+/* ========================================
+   役満
+======================================== */
+
+.yakuman-result {
+
+  border: 2px solid var(--gold);
+
+}
+
+.yakuman-result .hand-value {
+
+  color: var(--gold);
+
+  font-size: 26px;
+
+}
+
+.yakuman-result .yaku-tag {
+
+  background: var(--gold);
+  color: var(--bg);
+
+  border-color: var(--gold);
+
+}
+
+/* ========================================
+   点数移動
+======================================== */
+
+.score-changes {
+
+  display: grid;
+
+  grid-template-columns: 1fr;
+
+  gap: 8px;
+
+  margin-top: 18px;
+  padding-top: 16px;
+
+  border-top: 1px solid var(--border);
+
+}
+
+.score-change-row {
+
+  display: flex;
+
+  justify-content: space-between;
+  align-items: center;
+
+  gap: 12px;
+
+  padding: 10px 12px;
+
+  background: var(--panel);
+
+  border-radius: 6px;
+
+}
+
+.change-name {
+
+  min-width: 0;
+
+  font-size: 15px;
+  font-weight: bold;
+
+  overflow-wrap: anywhere;
+
+}
+
+.change-point {
+
+  font-size: 18px;
+  font-weight: bold;
+
+  font-variant-numeric: tabular-nums;
+
+  white-space: nowrap;
+
+}
+
+/* ========================================
+   流局
+======================================== */
+
+.draw-title {
+
+  color: var(--gold);
+
+  font-size: 26px;
+  font-weight: 900;
+
+}
+
+.draw-tenpai {
+
+  display: grid;
+
+  grid-template-columns: repeat(2, 1fr);
+
+  gap: 10px;
+
+  margin-top: 16px;
+
+}
+
+.tenpai-row {
+
+  display: flex;
+
+  flex-direction: column;
+
+  gap: 4px;
+
+  padding: 12px;
+
+  background: var(--panel);
+
+  border: 1px solid var(--border);
+  border-radius: 6px;
+
+}
+
+.tenpai-row.tenpai {
+
+  border-color: var(--green);
+
+}
+
+.tenpai-name {
+
+  font-size: 15px;
+  font-weight: bold;
+
+  overflow-wrap: anywhere;
+
+}
+
+.tenpai-status {
+
+  color: var(--muted);
+
+  font-size: 13px;
+
+}
+
+.tenpai-row.tenpai .tenpai-status {
+
+  color: var(--green);
+
+  font-weight: bold;
+
+}
+
+.draw-description {
+
+  margin-top: 12px;
+
+  color: var(--muted);
+
+  font-size: 14px;
+
+}
+
+/* ========================================
+   最終結果
+======================================== */
+
+.final-panel {
+
+  border: 2px solid var(--gold);
+
+}
+
+.final-header {
+
+  display: grid;
+
+  grid-template-columns:
+    60px
+    minmax(0, 1fr)
+    110px;
+
+  gap: 12px;
+
+  padding: 0 12px 10px;
+
+  color: var(--muted);
+
+  font-size: 12px;
+
+}
+
+.final-header span:last-child {
+
+  text-align: right;
+
+}
+
+.final-results {
+
+  display: grid;
+
+  gap: 10px;
+
+}
+
+.final-row {
+
+  display: grid;
+
+  grid-template-columns:
+    60px
+    minmax(0, 1fr)
+    110px;
+
+  align-items: center;
+
+  gap: 12px;
+
+  padding: 14px 12px;
+
+  background: var(--bg);
+
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+}
+
+.final-rank {
+
+  color: var(--gold);
+
+  font-size: 24px;
+  font-weight: 900;
+
+  text-align: center;
+
+}
+
+.final-player {
+
+  min-width: 0;
+
+}
+
+.final-name {
+
+  font-size: 18px;
+  font-weight: bold;
+
+  overflow-wrap: anywhere;
+
+}
+
+.final-score {
+
+  color: var(--muted);
+
+  font-size: 14px;
+
+  font-variant-numeric: tabular-nums;
+
+}
+
+.final-point {
+
+  text-align: right;
+
+  font-size: 26px;
+  font-weight: 900;
+
+  font-variant-numeric: tabular-nums;
+
+  white-space: nowrap;
+
+}
+
+/* ========================================
+   データ待機
+======================================== */
+
+.empty-message {
+
+  padding: 20px;
+
+  color: var(--muted);
+
+  text-align: center;
+
+  font-size: 14px;
+
+}
+
+/* ========================================
+   表示説明
+======================================== */
+
+.legend-list {
+
+  display: flex;
+
+  flex-wrap: wrap;
+
+  gap: 16px;
+
+}
+
+.legend-item {
+
+  display: flex;
+
+  align-items: center;
+
+  gap: 8px;
+
+  font-size: 13px;
+
+}
+
+.live-note {
+
+  margin-top: 16px;
+
+  color: var(--muted);
+
+  font-size: 12px;
+
+}
+
+/* ========================================
+   フッター
+======================================== */
+
+.site-footer {
+
+  padding: 24px;
+
+  border-top: 1px solid var(--border);
+
+  text-align: center;
+
+}
+
+.footer-title {
+
+  color: var(--gold);
+
+  font-size: 15px;
+  font-weight: bold;
+
+}
+
+.footer-description {
+
+  margin-top: 4px;
+
+  color: var(--muted);
+
+  font-size: 11px;
+
+  letter-spacing: 2px;
+
+}
+
+/* ========================================
+   スマートフォン対応
+======================================== */
+
+@media (max-width: 600px) {
+
+  .site-header {
+
+    padding: 22px 12px;
+
+  }
+
+  .live-container {
+
+    padding: 12px;
+
+  }
+
+  .panel {
+
+    padding: 14px;
+
+    margin-bottom: 14px;
+
+  }
+
+  .section-title {
+
+    font-size: 17px;
+
+  }
+
+  .player-card {
+
+    grid-template-columns:
+      30px
+      minmax(0, 1fr)
+      auto;
+
+    gap: 8px;
+
+    min-height: 96px;
+
+    padding: 12px 10px;
+
+  }
+
+  .player-seat {
+
+    font-size: 24px;
+
+  }
+
+  .player-name {
+
+    font-size: 17px;
+
+  }
+
+  .player-team {
+
+    font-size: 11px;
+
+  }
+
+  .player-score {
+
+    font-size: 32px;
+
+  }
+
+  .state-badge {
+
+    font-size: 10px;
+
+    padding: 2px 6px;
+
+  }
+
+  .round-info {
+
+    padding: 12px;
+
+  }
+
+  .round-name {
+
+    font-size: 25px;
+
+  }
+
+  .kyotaku-display {
+
+    font-size: 13px;
+
+  }
+
+  .hand-result {
+
+    padding: 12px;
+
+  }
+
+  .hand-winner {
+
+    font-size: 20px;
+
+  }
+
+  .final-header,
+  .final-row {
+
+    grid-template-columns:
+      36px
+      minmax(0, 1fr)
+      78px;
+
+    gap: 8px;
+
+  }
+
+  .final-rank {
+
+    font-size: 20px;
+
+  }
+
+  .final-name {
+
+    font-size: 15px;
+
+  }
+
+  .final-point {
+
+    font-size: 21px;
+
+  }
+
+  .legend-list {
+
+    gap: 10px;
+
+  }
+
+}
+
+/* ========================================
+   小型スマートフォン対応
+======================================== */
+
+@media (max-width: 380px) {
+
+  .player-score {
+
+    font-size: 26px;
+
+  }
+
+  .player-name {
+
+    font-size: 15px;
+
+  }
+
+  .player-card {
+
+    gap: 6px;
+
+  }
+
+  .draw-tenpai {
+
+    grid-template-columns: 1fr;
+
+  }
+
+}
+
+/* ========================================
+   アクセシビリティ
+======================================== */
+
+a:focus-visible {
+
+  outline: 2px solid var(--gold);
+
+  outline-offset: 3px;
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  * {
+
+    animation: none !important;
+
+    transition: none !important;
+
+  }
+
+}
