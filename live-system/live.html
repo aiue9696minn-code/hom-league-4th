@@ -1,40 +1,352 @@
+
 <!DOCTYPE html>
 <html lang="ja">
+
 <head>
+
+  <!-- HOM.LEAGUE 4th Season -->
+  <!-- Live Score Page v2.0 -->
+
   <meta charset="UTF-8">
+
   <meta name="viewport"
         content="width=device-width, initial-scale=1.0">
 
+  <meta name="theme-color"
+        content="#101e36">
+
+  <meta name="description"
+        content="HOM.LEAGUE 4th Season リアルタイム対局速報">
+
   <title>HOM.LEAGUE LIVE SCORE</title>
 
-  <link rel="stylesheet" href="./live-system.css">
+  <link rel="stylesheet"
+        href="./live.css">
+
 </head>
 
 <body data-page="display">
 
-  <h1>HOM.LEAGUE LIVE SCORE</h1>
-  <p>4th Season | リアルタイム速報</p>
+  <!-- ==================== -->
+  <!-- ヘッダー -->
+  <!-- ==================== -->
 
-  <nav>
-    <a href="?table=A" style="color:#ffc519;">A卓</a>
-    <span> | </span>
-    <a href="?table=B" style="color:#ffc519;">B卓</a>
-  </nav>
+  <header class="site-header">
 
-  <section>
+    <div class="header-inner">
 
-    <h2 id="table-name">A卓</h2>
+      <h1>HOM.LEAGUE</h1>
 
-    <p id="round">接続中...</p>
+      <p class="season-label">
+        4th Season / LIVE SCORE
+      </p>
 
-    <div id="players"></div>
+      <p class="header-description">
+        リアルタイム対局速報
+      </p>
 
-    <p id="status" role="status">接続中...</p>
+    </div>
 
-  </section>
+  </header>
+
+  <!-- ==================== -->
+  <!-- メイン画面 -->
+  <!-- ==================== -->
+
+  <main class="live-container">
+
+    <!-- 卓切り替え -->
+
+    <nav class="table-selector"
+         aria-label="卓切り替え">
+
+      <a id="table-a"
+         class="table-tab"
+         href="?table=A">
+
+        A卓
+
+      </a>
+
+      <a id="table-b"
+         class="table-tab"
+         href="?table=B">
+
+        B卓
+
+      </a>
+
+    </nav>
+
+    <!-- ==================== -->
+    <!-- 試合情報 -->
+    <!-- ==================== -->
+
+    <section class="panel match-info">
+
+      <div class="match-header">
+
+        <h2 id="table-name">
+          A卓
+        </h2>
+
+        <span id="status"
+              class="connection-status waiting"
+              role="status">
+
+          接続中...
+
+        </span>
+
+      </div>
+
+      <div class="match-id-row">
+
+        <span class="info-label">
+          試合ID
+        </span>
+
+        <span id="match-id">
+          ―
+        </span>
+
+      </div>
+
+      <div class="round-info">
+
+        <div id="round"
+             class="round-name">
+
+          接続中...
+
+        </div>
+
+        <div class="round-details">
+
+          <span id="honba"
+                class="honba-display">
+
+            0本場
+
+          </span>
+
+          <span id="kyotaku"
+                class="kyotaku-display">
+
+            供託 0本
+
+          </span>
+
+        </div>
+
+      </div>
+
+      <div class="update-info">
+
+        最終更新：
+
+        <span id="updated-at">
+          ―
+        </span>
+
+      </div>
+
+    </section>
+
+    <!-- ==================== -->
+    <!-- 選手・持ち点 -->
+    <!-- ==================== -->
+
+    <section class="panel players-panel">
+
+      <h2 class="section-title">
+        現在の持ち点
+      </h2>
+
+      <div id="players"
+           class="players-grid">
+
+        <p class="empty-message">
+          選手データを取得しています...
+        </p>
+
+      </div>
+
+    </section>
+
+    <!-- ==================== -->
+    <!-- 最終結果 -->
+    <!-- ==================== -->
+
+    <section id="final-panel"
+             class="panel final-panel"
+             hidden>
+
+      <h2 class="section-title">
+        FINAL RESULT
+      </h2>
+
+      <p class="section-description">
+        最終順位・リーグポイント
+      </p>
+
+      <div class="final-header">
+
+        <span>順位</span>
+
+        <span>選手 / 最終持ち点</span>
+
+        <span>ポイント</span>
+
+      </div>
+
+      <div id="final-results"
+           class="final-results">
+
+      </div>
+
+    </section>
+
+    <!-- ==================== -->
+    <!-- 直近の対局結果 -->
+    <!-- ==================== -->
+
+    <section class="panel last-hand-panel">
+
+      <h2 class="section-title">
+        直近の対局結果
+      </h2>
+
+      <div id="last-hand">
+
+        <p class="empty-message">
+          まだ対局結果がありません
+        </p>
+
+      </div>
+
+    </section>
+
+    <!-- ==================== -->
+    <!-- 表示説明 -->
+    <!-- ==================== -->
+
+    <section class="panel legend-panel">
+
+      <h2 class="section-title">
+        表示について
+      </h2>
+
+      <div class="legend-list">
+
+        <div class="legend-item">
+
+          <span class="state-badge dealer-badge">
+            親
+          </span>
+
+          <span>現在の親</span>
+
+        </div>
+
+        <div class="legend-item">
+
+          <span class="state-badge riichi-badge">
+            立直
+          </span>
+
+          <span>立直宣言済み</span>
+
+        </div>
+
+        <div class="legend-item">
+
+          <span class="state-badge open-badge">
+            副露
+          </span>
+
+          <span>副露あり</span>
+
+        </div>
+
+      </div>
+
+      <p class="live-note">
+
+        対局情報は運営画面から
+        リアルタイムで更新されます。
+
+      </p>
+
+    </section>
+
+  </main>
+
+  <!-- ==================== -->
+  <!-- フッター -->
+  <!-- ==================== -->
+
+  <footer class="site-footer">
+
+    <p class="footer-title">
+      HOM.LEAGUE 4th Season
+    </p>
+
+    <p class="footer-description">
+      LIVE SCORE SYSTEM
+    </p>
+
+  </footer>
+
+  <!-- ==================== -->
+  <!-- 卓切り替え表示 -->
+  <!-- ==================== -->
+
+  <script>
+
+    const params = new URLSearchParams(
+      location.search
+    );
+
+    const currentTable =
+      params.get("table") === "B"
+        ? "B"
+        : "A";
+
+    const activeTab =
+      document.getElementById(
+        currentTable === "A"
+          ? "table-a"
+          : "table-b"
+      );
+
+    activeTab.classList.add("active");
+
+    activeTab.setAttribute(
+      "aria-current",
+      "page"
+    );
+
+    document.body.dataset.table =
+      currentTable;
+
+    document.getElementById(
+      "table-name"
+    ).textContent =
+      currentTable + "卓";
+
+    document.title =
+      `HOM.LEAGUE LIVE SCORE | ${currentTable}卓`;
+
+  </script>
+
+  <!-- ==================== -->
+  <!-- 共通表示エンジン -->
+  <!-- ==================== -->
 
   <script type="module"
-          src="./live-system.js"></script>
+          src="./display.js"></script>
 
 </body>
+
 </html>
