@@ -1,31 +1,247 @@
+
 <!DOCTYPE html>
 <html lang="ja">
+
 <head>
+
+  <!-- HOM.LEAGUE 4th Season -->
+  <!-- OBS Overlay v2.0 -->
+
   <meta charset="UTF-8">
+
   <meta name="viewport"
         content="width=device-width, initial-scale=1.0">
 
   <title>HOM.LEAGUE OBS OVERLAY</title>
 
-  <link rel="stylesheet" href="./live-system.css">
+  <link rel="stylesheet"
+        href="./overlay.css">
+
 </head>
 
-<body class="overlay" data-page="display">
+<body class="overlay"
+      data-page="display">
 
-  <section>
+  <main id="overlay-container"
+        class="overlay-container">
 
-    <h2 id="table-name">A卓</h2>
+    <!-- ==================== -->
+    <!-- SCORE BOARD -->
+    <!-- ==================== -->
 
-    <p id="round">接続中...</p>
+    <section id="score-panel"
+             class="overlay-panel score-panel"
+             data-part="score">
 
-    <div id="players"></div>
+      <header class="overlay-header">
 
-    <p id="status" role="status">接続中...</p>
+        <div class="overlay-brand">
 
-  </section>
+          <h1>HOM.LEAGUE</h1>
+
+          <span class="season-label">
+            4th Season
+          </span>
+
+        </div>
+
+        <div class="overlay-match">
+
+          <span id="table-name">
+            A卓
+          </span>
+
+          <span id="status"
+                class="connection-status waiting"
+                role="status">
+
+            接続中...
+
+          </span>
+
+        </div>
+
+      </header>
+
+      <div class="match-id-row">
+
+        <span class="info-label">
+          MATCH
+        </span>
+
+        <span id="match-id">
+          ―
+        </span>
+
+      </div>
+
+      <div id="players"
+           class="players-grid">
+
+        <p class="empty-message">
+          データ取得中...
+        </p>
+
+      </div>
+
+    </section>
+
+    <!-- ==================== -->
+    <!-- ROUND INFORMATION -->
+    <!-- ==================== -->
+
+    <section id="round-panel"
+             class="overlay-panel round-panel"
+             data-part="round">
+
+      <div class="round-info">
+
+        <div id="round"
+             class="round-name">
+
+          接続中...
+
+        </div>
+
+        <span id="honba"
+              class="honba-display"
+              hidden>
+
+          0本場
+
+        </span>
+
+        <div id="kyotaku"
+             class="kyotaku-display">
+
+          供託 0本
+
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- ==================== -->
+    <!-- LAST HAND RESULT -->
+    <!-- ==================== -->
+
+    <section id="hand-panel"
+             class="overlay-panel hand-panel"
+             data-part="hand">
+
+      <h2 class="overlay-section-title">
+        LAST HAND
+      </h2>
+
+      <div id="last-hand">
+
+        <p class="empty-message">
+          まだ対局結果がありません
+        </p>
+
+      </div>
+
+    </section>
+
+    <!-- ==================== -->
+    <!-- FINAL RESULT -->
+    <!-- ==================== -->
+
+    <section id="final-panel"
+             class="overlay-panel final-panel"
+             data-part="final"
+             hidden>
+
+      <h2 class="overlay-section-title">
+        FINAL RESULT
+      </h2>
+
+      <div class="final-header">
+
+        <span>順位</span>
+
+        <span>選手 / 最終持ち点</span>
+
+        <span>ポイント</span>
+
+      </div>
+
+      <div id="final-results"
+           class="final-results">
+
+      </div>
+
+    </section>
+
+    <!-- ==================== -->
+    <!-- UPDATE INFORMATION -->
+    <!-- ==================== -->
+
+    <footer class="overlay-footer"
+            data-part="footer">
+
+      <span>最終更新：</span>
+
+      <span id="updated-at">
+        ―
+      </span>
+
+    </footer>
+
+  </main>
+
+  <!-- ==================== -->
+  <!-- OVERLAY CONFIGURATION -->
+  <!-- ==================== -->
+
+  <script>
+
+    const params = new URLSearchParams(
+      location.search
+    );
+
+    const table =
+      params.get("table") === "B"
+        ? "B"
+        : "A";
+
+    const allowedParts = [
+      "all",
+      "score",
+      "round",
+      "hand",
+      "final"
+    ];
+
+    const requestedPart =
+      params.get("part") || "all";
+
+    const part =
+      allowedParts.includes(requestedPart)
+        ? requestedPart
+        : "all";
+
+    document.body.dataset.table = table;
+
+    document.body.dataset.part = part;
+
+    document.getElementById(
+      "table-name"
+    ).textContent = table + "卓";
+
+    document.title =
+      `HOM.LEAGUE OBS | ${table}卓 | ${part.toUpperCase()}`;
+
+  </script>
+
+  <!-- ==================== -->
+  <!-- COMMON DISPLAY ENGINE -->
+  <!-- ==================== -->
 
   <script type="module"
-          src="./live-system.js"></script>
+          src="./display.js"></script>
 
 </body>
+
 </html>
