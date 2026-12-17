@@ -1,6 +1,6 @@
 
 // HOM.LEAGUE 4th Season
-// Yaku Database v1.2
+// Yaku Database v1.3
 
 export const YAKU = [
 
@@ -68,6 +68,22 @@ export const YAKUMAN = [
 ];
 
 // ====================
+// 役牌一覧
+// ====================
+
+export const YAKUHAI_IDS = [
+  "haku",
+  "hatsu",
+  "chun",
+  "ton",
+  "nan",
+  "sha",
+  "pei",
+  "double_ton",
+  "double_nan"
+];
+
+// ====================
 // 通常役の排他グループ
 // ====================
 
@@ -81,6 +97,318 @@ export const EXCLUSIVE_GROUPS = [
   ["ton", "double_ton"],
   ["nan", "double_nan"]
 ];
+
+// ====================
+// 通常役の複合不可ペア
+// ====================
+
+const NORMAL_CONFLICT_RULES = [
+
+  // 平和
+  [
+    "pinfu",
+    [
+      ...YAKUHAI_IDS,
+      "chiitoitsu",
+      "toitoi",
+      "sanankou",
+      "sankantsu",
+      "sanshoku_doukou",
+      "shousangen",
+      "honroutou",
+      "rinshan"
+    ]
+  ],
+
+  // 断么九
+  [
+    "tanyao",
+    [
+      ...YAKUHAI_IDS,
+      "shousangen",
+      "honroutou",
+      "chanta",
+      "junchan"
+    ]
+  ],
+
+  // 一盃口
+  [
+    "iipeikou",
+    [
+      "chiitoitsu",
+      "toitoi",
+      "sanankou",
+      "sankantsu",
+      "sanshoku_doukou",
+      "honroutou",
+      "ittsu",
+      "sanshoku",
+      "ryanpeikou"
+    ].filter(id => id !== "sanshoku" && id !== "ittsu")
+  ],
+
+  // 七対子
+  [
+    "chiitoitsu",
+    [
+      ...YAKUHAI_IDS,
+      "pinfu",
+      "iipeikou",
+      "toitoi",
+      "sanankou",
+      "sankantsu",
+      "sanshoku_doukou",
+      "shousangen",
+      "sanshoku",
+      "ittsu",
+      "chanta",
+      "ryanpeikou",
+      "junchan",
+      "rinshan"
+    ]
+  ],
+
+  // 対々和
+  [
+    "toitoi",
+    [
+      "pinfu",
+      "iipeikou",
+      "chiitoitsu",
+      "sanshoku",
+      "ittsu",
+      "chanta",
+      "ryanpeikou",
+      "junchan"
+    ]
+  ],
+
+  // 三暗刻
+  [
+    "sanankou",
+    [
+      "pinfu",
+      "iipeikou",
+      "chiitoitsu",
+      "sanshoku",
+      "ittsu",
+      "ryanpeikou"
+    ]
+  ],
+
+  // 三槓子
+  [
+    "sankantsu",
+    [
+      "pinfu",
+      "iipeikou",
+      "chiitoitsu",
+      "sanshoku",
+      "ittsu",
+      "ryanpeikou"
+    ]
+  ],
+
+  // 三色同刻
+  [
+    "sanshoku_doukou",
+    [
+      "pinfu",
+      "iipeikou",
+      "chiitoitsu",
+      "shousangen",
+      "sanshoku",
+      "ittsu",
+      "ryanpeikou",
+      "honitsu",
+      "chinitsu"
+    ]
+  ],
+
+  // 小三元
+  [
+    "shousangen",
+    [
+      "pinfu",
+      "tanyao",
+      "chiitoitsu",
+      "sanshoku_doukou",
+      "sanshoku",
+      "ittsu",
+      "ryanpeikou",
+      "junchan",
+      "chinitsu"
+    ]
+  ],
+
+  // 混老頭
+  [
+    "honroutou",
+    [
+      "pinfu",
+      "tanyao",
+      "iipeikou",
+      "sanshoku",
+      "ittsu",
+      "chanta",
+      "ryanpeikou",
+      "junchan",
+      "chinitsu"
+    ]
+  ],
+
+  // 三色同順
+  [
+    "sanshoku",
+    [
+      "chiitoitsu",
+      "toitoi",
+      "sanankou",
+      "sankantsu",
+      "sanshoku_doukou",
+      "shousangen",
+      "honroutou",
+      "ittsu",
+      "ryanpeikou",
+      "honitsu",
+      "chinitsu"
+    ]
+  ],
+
+  // 一気通貫
+  [
+    "ittsu",
+    [
+      "tanyao",
+      "chiitoitsu",
+      "toitoi",
+      "sanankou",
+      "sankantsu",
+      "sanshoku_doukou",
+      "shousangen",
+      "honroutou",
+      "sanshoku",
+      "chanta",
+      "ryanpeikou",
+      "junchan"
+    ]
+  ],
+
+  // 混全帯么九
+  [
+    "chanta",
+    [
+      "tanyao",
+      "chiitoitsu",
+      "toitoi",
+      "honroutou",
+      "ittsu",
+      "junchan",
+      "chinitsu"
+    ]
+  ],
+
+  // 二盃口
+  [
+    "ryanpeikou",
+    [
+      ...YAKUHAI_IDS,
+      "iipeikou",
+      "chiitoitsu",
+      "toitoi",
+      "sanankou",
+      "sankantsu",
+      "sanshoku_doukou",
+      "shousangen",
+      "honroutou",
+      "sanshoku",
+      "ittsu",
+      "rinshan"
+    ]
+  ],
+
+  // 純全帯么九
+  [
+    "junchan",
+    [
+      ...YAKUHAI_IDS,
+      "tanyao",
+      "chiitoitsu",
+      "toitoi",
+      "shousangen",
+      "honroutou",
+      "ittsu",
+      "chanta",
+      "honitsu"
+    ]
+  ],
+
+  // 混一色
+  [
+    "honitsu",
+    [
+      "sanshoku",
+      "sanshoku_doukou",
+      "junchan",
+      "chinitsu"
+    ]
+  ],
+
+  // 清一色
+  [
+    "chinitsu",
+    [
+      ...YAKUHAI_IDS,
+      "sanshoku",
+      "sanshoku_doukou",
+      "shousangen",
+      "honroutou",
+      "chanta",
+      "honitsu"
+    ]
+  ],
+
+  // 一発と嶺上開花
+  [
+    "ippatsu",
+    [
+      "rinshan"
+    ]
+  ]
+
+];
+
+// ====================
+// 複合不可ペアの生成
+// ====================
+
+function createExclusivePairs(rules) {
+
+  const pairs = new Map();
+
+  for (const [id, conflicts] of rules) {
+
+    for (const otherId of conflicts) {
+
+      if (id === otherId) continue;
+
+      const pair = [id, otherId].sort();
+
+      const key = pair.join("|");
+
+      pairs.set(key, pair);
+
+    }
+
+  }
+
+  return [...pairs.values()];
+
+}
+
+export const YAKU_EXCLUSIVE_PAIRS =
+  createExclusivePairs(NORMAL_CONFLICT_RULES);
 
 // ====================
 // 役満の排他グループ
