@@ -1,6 +1,5 @@
-
 // HOM.LEAGUE 4th Season
-// Control Panel v3.2
+// Control Panel v3.3
 
 import {
   saveMatch,
@@ -11,6 +10,11 @@ import {
 } from "./firebase-sync.js";
 
 import { auth } from "./firebase-config.js";
+
+import {
+  createRosterFields,
+  readRosterPlayers
+} from "./control-roster.js";
 
 import {
   signInWithEmailAndPassword,
@@ -61,6 +65,10 @@ const connectionLabel = document.createElement("p");
 connectionLabel.setAttribute("role", "status");
 
 $("control-panel").prepend(connectionLabel);
+
+// ====================
+// 接続・操作制御
+// ====================
 
 function refreshLock() {
   connectionLabel.textContent =
@@ -200,7 +208,11 @@ onAuthStateChanged(auth, async user => {
 
   setBusy(false);
 
-  if (!user) return;
+  if (!user) {
+    $("match-id").value = "";
+    createSetupFields();
+    return;
+  }
 
   stopConnection = subscribeConnection(value => {
     connected = value;
@@ -217,6 +229,8 @@ onAuthStateChanged(auth, async user => {
     Object.assign(matches, loaded);
 
     ready = true;
+
+    createSetupFields();
 
     render();
 
@@ -245,6 +259,8 @@ onAuthStateChanged(auth, async user => {
 // ====================
 
 function switchTable(table) {
+  const changed = currentTable !== table;
+
   currentTable = table;
 
   $("table-a").classList.toggle(
@@ -254,6 +270,11 @@ function switchTable(table) {
   $("table-b").classList.toggle(
     "active", table === "B"
   );
+
+  if (changed) {
+    $("match-id").value = "";
+    createSetupFields();
+  }
 
   render();
 }
@@ -266,33 +287,16 @@ $("table-b").onclick = () => switchTable("B");
 // ====================
 
 function createSetupFields() {
-  $("setup-players").replaceChildren();
-
-  WINDS.forEach((wind, i) => {
-    const card = element(
-      "div",
-      "setup-player"
-    );
-
-    card.innerHTML = `
-      <h3>${wind}家</h3>
-
-      <label>選手名</label>
-      <input id="setup-name-${i}" type="text">
-
-      <label>選手ID</label>
-      <input id="setup-id-${i}" type="text">
-
-      <label>チームID</label>
-      <input id="setup-team-${i}" type="text">
-    `;
-
-    $("setup-players").appendChild(card);
-  });
+  createRosterFields(
+    $("setup-players"),
+    WINDS
+  );
 }
 
 $("start-btn").onclick = async () => {
   let locked = false;
+
+  const generation = authGeneration;
 
   try {
     if (!auth.currentUser) {
@@ -305,6 +309,8 @@ $("start-btn").onclick = async () => {
       throw new Error("試合が設定済みです");
     }
 
+    const table = currentTable;
+
     const matchId =
       $("match-id").value.trim();
 
@@ -313,31 +319,6 @@ $("start-btn").onclick = async () => {
         "試合IDを入力してください"
       );
     }
-
-    const players = WINDS.map((wind, i) => ({
-      name: $(`setup-name-${i}`).value.trim(),
-      id: $(`setup-id-${i}`).value.trim(),
-      teamId: $(`setup-team-${i}`).value.trim()
-    }));
-
-    if (players.some(p => !p.name || !p.id)) {
-      throw new Error(
-        "全選手の名前とIDを入力してください"
-      );
-    }
-
-    if (
-      new Set(players.map(p => p.id)).size !== 4
-    ) {
-      throw new Error(
-        "選手IDが重複しています"
-      );
-    }
-
-    const match = createMatch(players);
-
-    match.matchId = matchId;
-    match.table = currentTable;
 
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(matchId)) {
       throw new Error(
@@ -348,7 +329,26 @@ $("start-btn").onclick = async () => {
     setBusy(true);
     locked = true;
 
-    const table = currentTable;
+    // マスターから選手情報を取得
+
+    const players = await readRosterPlayers(
+      WINDS
+    );
+
+    const match = createMatch(players);
+
+    match.matchId = matchId;
+    match.table = table;
+
+    // 試合開始時点のチーム情報を保存
+
+    match.players.forEach((player, i) => {
+      player.teamName = players[i].teamName;
+      player.teamColor = players[i].teamColor;
+      player.teamLogo = players[i].teamLogo;
+    });
+
+    // 試合IDの重複確認
 
     const latest = await loadAllMatches();
 
@@ -364,22 +364,41 @@ $("start-btn").onclick = async () => {
       );
     }
 
+    if (
+      generation !== authGeneration ||
+      !auth.currentUser ||
+      !connected
+    ) {
+      throw new Error(
+        "接続状態が変更されました"
+      );
+    }
+
     await saveMatch(table, match);
+
+    if (generation !== authGeneration) return;
 
     matches[table] = match;
 
     render();
 
     status(
-      `${currentTable}卓の試合を開始しました`,
+      `${table}卓の試合を開始しました`,
       "success"
     );
 
   } catch (error) {
-    status(error.message, "error");
+    if (generation === authGeneration) {
+      status(error.message, "error");
+    }
 
   } finally {
-    if (locked) setBusy(false);
+    if (
+      locked &&
+      generation === authGeneration
+    ) {
+      setBusy(false);
+    }
   }
 };
 
@@ -490,7 +509,10 @@ function renderPlayers(match) {
       .textContent = player.name;
 
     card.querySelector(".player-team")
-      .textContent = player.teamId;
+      .textContent =
+        player.teamName ||
+        player.teamId ||
+        "";
 
     const score =
       card.querySelector(".player-score");
@@ -841,10 +863,7 @@ function renderYakuButtons() {
       ].join(" / ")
     : "和了者を選択すると手役を入力できます";
 
-  // ====================
   // 通常役ボタン
-  // v3.2 複合制限対応
-  // ====================
 
   $("yaku-buttons").replaceChildren();
 
@@ -870,8 +889,7 @@ function renderYakuButtons() {
       yaku.active &&
       selectedYakuman.length === 0;
 
-    // 自動追加役と複合不可役を無効化
-    // 選択済みの通常役は解除可能
+    // 自動追加役・複合不可役を無効化
 
     button.disabled =
       !ready ||
@@ -888,8 +906,6 @@ function renderYakuButtons() {
       "aria-pressed",
       String(active)
     );
-
-    // 選択不可の理由を表示
 
     button.title = !ready
 
@@ -929,10 +945,7 @@ function renderYakuButtons() {
 
   });
 
-  // ====================
   // 役満ボタン
-  // 複合不可の役満を無効化
-  // ====================
 
   $("yakuman-buttons").replaceChildren();
 
@@ -948,8 +961,6 @@ function renderYakuButtons() {
     const active =
       selectedYakuman.includes(yaku.id);
 
-    // 選択済みの役満は解除可能にする
-
     button.disabled =
       !ready ||
       (!active && !yaku.available);
@@ -963,8 +974,6 @@ function renderYakuButtons() {
       "aria-pressed",
       String(active)
     );
-
-    // 選択不可の理由を表示
 
     button.title = yaku.conflictNames.length
       ? `${yaku.conflictNames.join("・")}と複合不可`
@@ -989,9 +998,7 @@ function renderYakuButtons() {
     $("yakuman-buttons").appendChild(button);
   });
 
-  // ====================
   // ドラ入力の制御
-  // ====================
 
   const hasYakuman =
     selectedYakuman.length > 0;
@@ -1134,7 +1141,7 @@ function updateWinPreview() {
     $("fu").value = "30";
   }
 
-  // 役満選択中は符入力も無効化
+  // 役満選択中は符入力を無効化
 
   if (selectedYakuman.length > 0) {
     $("fu").disabled = true;
