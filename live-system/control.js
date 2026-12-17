@@ -1,6 +1,6 @@
 
 // HOM.LEAGUE 4th Season
-// Control Panel v3.1
+// Control Panel v3.2
 
 import {
   saveMatch,
@@ -843,53 +843,91 @@ function renderYakuButtons() {
 
   // ====================
   // 通常役ボタン
+  // v3.2 複合制限対応
   // ====================
 
   $("yaku-buttons").replaceChildren();
 
-  getYakuButtons(displayContext)
-    .forEach(yaku => {
-      const button = element(
-        "button",
-        "",
-        `${yaku.name} ${yaku.han || "―"}翻`
-      );
+  getYakuButtons(
+    displayContext,
+    selectedYaku
+  ).forEach(yaku => {
 
-      const automatic =
-        yaku.id === "tsumo" ||
-        yaku.id === "riichi";
+    const button = element(
+      "button",
+      "",
+      `${yaku.name} ${yaku.han || "―"}翻`
+    );
 
-      button.disabled =
-        !ready ||
-        !yaku.available ||
-        selectedYakuman.length > 0 ||
-        automatic;
+    button.type = "button";
 
-      button.classList.toggle(
-        "active",
-        ready &&
-        selectedYaku.includes(yaku.id) &&
-        selectedYakuman.length === 0
-      );
+    const automatic =
+      yaku.id === "tsumo" ||
+      yaku.id === "riichi";
 
-      button.onclick = () => {
-        try {
-          selectedYaku = toggleYaku(
-            selectedYaku,
-            yaku.id,
-            context
-          );
+    const active =
+      ready &&
+      yaku.active &&
+      selectedYakuman.length === 0;
 
-          renderYakuButtons();
+    // 自動追加役と複合不可役を無効化
+    // 選択済みの通常役は解除可能
 
-        } catch (error) {
-          $("point-preview").textContent =
-            error.message;
-        }
-      };
+    button.disabled =
+      !ready ||
+      selectedYakuman.length > 0 ||
+      automatic ||
+      (!active && !yaku.available);
 
-      $("yaku-buttons").appendChild(button);
-    });
+    button.classList.toggle(
+      "active",
+      active
+    );
+
+    button.setAttribute(
+      "aria-pressed",
+      String(active)
+    );
+
+    // 選択不可の理由を表示
+
+    button.title = !ready
+
+      ? "和了者を選択してください"
+
+      : selectedYakuman.length > 0
+
+        ? "役満選択中"
+
+        : automatic && active
+
+          ? "自動追加役"
+
+          : yaku.conflictNames.length
+
+            ? `${yaku.conflictNames.join("・")}と複合不可`
+
+            : yaku.disabledReason;
+
+    button.onclick = () => {
+      try {
+        selectedYaku = toggleYaku(
+          selectedYaku,
+          yaku.id,
+          context
+        );
+
+        renderYakuButtons();
+
+      } catch (error) {
+        $("point-preview").textContent =
+          error.message;
+      }
+    };
+
+    $("yaku-buttons").appendChild(button);
+
+  });
 
   // ====================
   // 役満ボタン
@@ -1094,6 +1132,12 @@ function updateWinPreview() {
     ["20", "25"].includes($("fu").value)
   ) {
     $("fu").value = "30";
+  }
+
+  // 役満選択中は符入力も無効化
+
+  if (selectedYakuman.length > 0) {
+    $("fu").disabled = true;
   }
 
   try {
