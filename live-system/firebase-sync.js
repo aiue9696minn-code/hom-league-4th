@@ -1,6 +1,5 @@
-
 // HOM.LEAGUE 4th Season
-// Firebase Sync v1.2
+// Firebase Sync v1.3
 
 import { db, auth } from "./firebase-config.js";
 
@@ -42,7 +41,9 @@ function validateMatchId(matchId) {
   }
 }
 
-// Firebaseから取得したデータの復元
+// ====================
+// 試合データの復元
+// ====================
 
 function restoreMatch(data) {
   if (!data) return null;
@@ -51,6 +52,7 @@ function restoreMatch(data) {
     ...data,
     hands: data.hands || [],
     results: data.results || [],
+
     undoHistory: (data.undoHistory || []).map(
       snapshot => ({
         ...snapshot,
@@ -58,6 +60,50 @@ function restoreMatch(data) {
         results: snapshot.results || []
       })
     )
+  };
+}
+
+// ====================
+// LIVE用チーム情報
+// ====================
+
+function resolveTeamColor(color) {
+  if (
+    typeof color === "string" &&
+    /^#[0-9A-Fa-f]{6}$/.test(color)
+  ) {
+    return color;
+  }
+
+  return "#354761";
+}
+
+function createTeamLiveData(match) {
+  const data = createLiveData(match);
+
+  return {
+    ...data,
+
+    players: data.players.map(player => {
+      const original = match.players.find(
+        item => item.id === player.id
+      );
+
+      return {
+        ...player,
+
+        teamName:
+          original?.teamName || "",
+
+        teamColor:
+          resolveTeamColor(
+            original?.teamColor
+          ),
+
+        teamLogo:
+          original?.teamLogo || ""
+      };
+    })
   };
 }
 
@@ -71,9 +117,12 @@ export async function saveMatch(table, match) {
   validateMatchId(match.matchId);
 
   const liveData = {
-    ...createLiveData(match),
+    ...createTeamLiveData(match),
+
     matchId: match.matchId,
+
     table,
+
     updatedAt: serverTimestamp()
   };
 
@@ -83,7 +132,9 @@ export async function saveMatch(table, match) {
 
   updates[`activeMatches/${table}`] = {
     ...match,
+
     table,
+
     updatedAt: serverTimestamp()
   };
 
@@ -91,7 +142,7 @@ export async function saveMatch(table, match) {
 
   updates[`live/${table}`] = liveData;
 
-  // 終局した場合は試合記録も保存
+  // 終局した場合の試合記録
 
   if (match.status === "finished") {
     const {
@@ -101,9 +152,12 @@ export async function saveMatch(table, match) {
 
     updates[`matches/${match.matchId}`] = {
       ...archive,
+
       table,
+
       savedAt: serverTimestamp()
     };
+
   } else {
     updates[`matches/${match.matchId}`] = null;
   }
@@ -234,7 +288,9 @@ export async function clearActiveMatch(table) {
   const match = await loadMatch(table);
 
   if (match && match.status !== "finished") {
-    throw new Error("進行中の試合は削除できません");
+    throw new Error(
+      "進行中の試合は削除できません"
+    );
   }
 
   await update(ref(db), {
