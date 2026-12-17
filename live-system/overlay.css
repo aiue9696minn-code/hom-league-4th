@@ -1095,3 +1095,170 @@ body[data-part="final"]
   }
 
 }
+
+/* ========================================
+   OBS Overlay CSS v1.1
+   レスポンシブ表示・見切れ対策
+======================================== */
+
+/* 全情報表示ではスクロールを許可 */
+
+body[data-part="all"] {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* スコアボード単独表示 */
+
+body[data-part="score"] {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+body[data-part="score"]::-webkit-scrollbar {
+  display: none;
+}
+
+/* 横長画面 */
+
+@media (min-width: 700px) {
+
+  .player-card {
+
+    grid-template-columns:
+      48px
+      minmax(0, 1fr)
+      auto;
+
+    min-height: 100px;
+
+    gap: 12px 20px;
+
+    padding: 12px 20px;
+
+  }
+
+  .player-seat {
+
+    grid-column: 1;
+    grid-row: 1;
+
+  }
+
+  .player-info {
+
+    grid-column: 2;
+    grid-row: 1;
+
+  }
+
+  .player-score {
+
+    grid-column: 3;
+    grid-row: 1;
+
+    font-size: clamp(36px, 5vw, 64px);
+
+  }
+
+}
+
+/* 高さが不足する画面 */
+
+@media (max-height: 750px) {
+
+  body[data-part="score"] .score-panel {
+
+    padding: 10px;
+
+  }
+
+  body[data-part="score"] .overlay-header {
+
+    margin-bottom: 6px;
+
+  }
+
+  body[data-part="score"] .match-id-row {
+
+    margin-bottom: 8px;
+
+  }
+
+  body[data-part="score"] .players-grid {
+
+    gap: 6px;
+
+  }
+
+  body[data-part="score"] .player-card {
+
+    min-height: 90px;
+
+    padding: 8px 12px;
+
+  }
+
+  body[data-part="score"] .player-name {
+
+    font-size: 20px;
+
+  }
+
+  body[data-part="score"] .player-score {
+
+    font-size: clamp(30px, 7vh, 48px);
+
+  }
+
+  body[data-part="score"] .player-seat {
+
+    font-size: 26px;
+
+  }
+
+  body[data-part="score"] .state-badge {
+
+    font-size: 11px;
+
+    padding: 2px 6px;
+
+  }
+
+}
+
+/* 縦長かつ高さが不足する画面 */
+
+@media (max-width: 699px)
+       and (max-height: 650px) {
+
+  body[data-part="score"] .player-card {
+
+    min-height: 0;
+
+    gap: 3px 8px;
+
+    padding: 6px 10px;
+
+  }
+
+  body[data-part="score"] .player-name {
+
+    font-size: 18px;
+
+  }
+
+  body[data-part="score"] .player-score {
+
+    font-size: clamp(26px, 6vh, 40px);
+
+  }
+
+  body[data-part="score"] .player-team {
+
+    font-size: 11px;
+
+  }
+
+}
