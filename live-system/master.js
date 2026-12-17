@@ -1,5 +1,5 @@
 // HOM.LEAGUE 4th Season
-// Master Control v1.1
+// Master Control v1.2
 
 import { auth } from "./firebase-config.js";
 
@@ -29,7 +29,10 @@ import {
 import {
   isDeletedPlayer,
   deletePlayer,
-  restorePlayer
+  restorePlayer,
+  isDeletedTeam,
+  deleteTeam,
+  restoreTeam
 } from "./master-delete.js";
 
 // ========================================
@@ -106,7 +109,9 @@ function getTeam(teamId) {
 
 function isTeamActive(team) {
   return Boolean(
-    team && team.active !== false
+    team &&
+    !isDeletedTeam(team) &&
+    team.active !== false
   );
 }
 
@@ -114,6 +119,12 @@ function isPlayerActive(player) {
   return !isDeletedPlayer(player) &&
     player.active !== false &&
     isTeamActive(getTeam(player.teamId));
+}
+
+function getRegisteredTeams() {
+  return teams.filter(
+    team => !isDeletedTeam(team)
+  );
 }
 
 function getRegisteredPlayers() {
@@ -232,17 +243,11 @@ function renderConnection() {
 
   if (connected) {
     status.textContent = "接続済み";
-
-    status.classList.add(
-      "connected"
-    );
+    status.classList.add("connected");
 
   } else {
     status.textContent = "再接続待機中";
-
-    status.classList.add(
-      "disconnected"
-    );
+    status.classList.add("disconnected");
   }
 
   updateControls();
@@ -254,7 +259,7 @@ function renderConnection() {
 
 function renderSummary() {
   $("team-count").textContent =
-    teams.length;
+    getRegisteredTeams().length;
 
   $("active-team-count").textContent =
     teams.filter(isTeamActive).length;
@@ -274,6 +279,92 @@ function createStatusBadge(active) {
   );
 }
 
+function createDeletedBadge() {
+  return element(
+    "span",
+    "status-badge inactive",
+    "削除済み"
+  );
+}
+
+// ========================================
+// チーム・選手削除フィルター
+// ========================================
+
+function setupDeletedFilters() {
+  const playerFilter =
+    $("active-filter");
+
+  const exists = Array.from(
+    playerFilter.options
+  ).some(
+    option => option.value === "deleted"
+  );
+
+  if (!exists) {
+    playerFilter.add(
+      new Option(
+        "削除済み",
+        "deleted"
+      )
+    );
+  }
+
+  // チーム一覧用フィルターを追加
+
+  if (!$("team-status-filter")) {
+    const wrapper = element("div");
+
+    wrapper.style.marginBottom = "16px";
+
+    const label = element(
+      "label",
+      "",
+      "チーム登録状態"
+    );
+
+    label.htmlFor =
+      "team-status-filter";
+
+    const select = element("select");
+
+    select.id = "team-status-filter";
+
+    select.add(
+      new Option("すべて", "all")
+    );
+
+    select.add(
+      new Option("有効のみ", "active")
+    );
+
+    select.add(
+      new Option("無効のみ", "inactive")
+    );
+
+    select.add(
+      new Option("削除済み", "deleted")
+    );
+
+    select.onchange = () => {
+      renderTeams();
+      updateControls();
+    };
+
+    wrapper.append(
+      label,
+      select
+    );
+
+    const list = $("team-list");
+
+    list.parentNode.insertBefore(
+      wrapper,
+      list
+    );
+  }
+}
+
 // ========================================
 // チーム一覧
 // ========================================
@@ -281,22 +372,48 @@ function createStatusBadge(active) {
 function renderTeams() {
   const container = $("team-list");
 
+  const filter =
+    $("team-status-filter")?.value || "all";
+
+  const filtered = teams.filter(team => {
+    const deleted = isDeletedTeam(team);
+    const active = isTeamActive(team);
+
+    if (filter === "deleted") {
+      return deleted;
+    }
+
+    if (deleted) return false;
+
+    if (filter === "active") {
+      return active;
+    }
+
+    if (filter === "inactive") {
+      return !active;
+    }
+
+    return true;
+  });
+
   container.replaceChildren();
 
-  if (!teams.length) {
+  if (!filtered.length) {
     container.appendChild(
       element(
         "p",
         "empty-message",
-        "チームが登録されていません"
+        "該当するチームがありません"
       )
     );
 
     return;
   }
 
-  teams.forEach(team => {
+  filtered.forEach(team => {
     const active = isTeamActive(team);
+
+    const deleted = isDeletedTeam(team);
 
     const card = element(
       "div",
@@ -324,13 +441,13 @@ function renderTeams() {
       team.name
     );
 
-    const members = getRegisteredPlayers().filter(
-      player => player.teamId === team.id
-    );
+    const members =
+      getRegisteredPlayers().filter(
+        player => player.teamId === team.id
+      );
 
-    const activeMembers = members.filter(
-      isPlayerActive
-    ).length;
+    const activeMembers =
+      members.filter(isPlayerActive).length;
 
     const meta = element(
       "div",
@@ -345,39 +462,90 @@ function renderTeams() {
       "team-actions"
     );
 
-    const editButton = element(
-      "button",
-      "small-button",
-      "編集"
-    );
+    // 削除済みチーム
 
-    editButton.type = "button";
+    if (deleted) {
+      const restoreButton = element(
+        "button",
+        "small-button",
+        "復元"
+      );
 
-    editButton.onclick = () => {
-      openTeamDialog(team);
-    };
+      restoreButton.type = "button";
 
-    const activeButton = element(
-      "button",
-      `small-button${active ? " danger-button" : ""}`,
-      active ? "無効化" : "有効化"
-    );
+      restoreButton.onclick = () => {
+        changeTeamDeleted(
+          team,
+          false
+        );
+      };
 
-    activeButton.type = "button";
+      actions.appendChild(
+        restoreButton
+      );
 
-    activeButton.onclick = () => {
-      changeTeamActive(team);
-    };
+    } else {
 
-    actions.append(
-      editButton,
-      activeButton
-    );
+      // チーム編集
+
+      const editButton = element(
+        "button",
+        "small-button",
+        "編集"
+      );
+
+      editButton.type = "button";
+
+      editButton.onclick = () => {
+        openTeamDialog(team);
+      };
+
+      // 有効・無効切り替え
+
+      const activeButton = element(
+        "button",
+        `small-button${active ? " danger-button" : ""}`,
+        active ? "無効化" : "有効化"
+      );
+
+      activeButton.type = "button";
+
+      activeButton.onclick = () => {
+        changeTeamActive(team);
+      };
+
+      // チーム削除ボタン
+
+      const deleteButton = element(
+        "button",
+        "small-button danger-button",
+        "削除"
+      );
+
+      deleteButton.type = "button";
+
+      deleteButton.onclick = () => {
+        changeTeamDeleted(
+          team,
+          true
+        );
+      };
+
+      actions.append(
+        editButton,
+        activeButton,
+        deleteButton
+      );
+    }
 
     card.append(
       color,
       info,
-      createStatusBadge(active),
+
+      deleted
+        ? createDeletedBadge()
+        : createStatusBadge(active),
+
       actions
     );
 
@@ -386,11 +554,12 @@ function renderTeams() {
 }
 
 // ========================================
-// チーム絞り込み
+// 選手の所属チーム絞り込み
 // ========================================
 
 function renderTeamFilter() {
   const select = $("team-filter");
+
   const previous = select.value;
 
   select.replaceChildren();
@@ -400,37 +569,21 @@ function renderTeamFilter() {
   );
 
   teams.forEach(team => {
+    const label = isDeletedTeam(team)
+      ? `${team.name}（削除済み）`
+      : team.name;
+
     select.appendChild(
-      new Option(team.name, team.id)
+      new Option(
+        label,
+        team.id
+      )
     );
   });
 
   select.value = teams.some(
     team => team.id === previous
   ) ? previous : "all";
-}
-
-// ========================================
-// 削除済みフィルター追加
-// ========================================
-
-function setupDeletedFilter() {
-  const select = $("active-filter");
-
-  const exists = Array.from(
-    select.options
-  ).some(
-    option => option.value === "deleted"
-  );
-
-  if (!exists) {
-    select.add(
-      new Option(
-        "削除済み",
-        "deleted"
-      )
-    );
-  }
 }
 
 // ========================================
@@ -452,12 +605,11 @@ function renderPlayers() {
   const filtered = players.filter(player => {
     const team = getTeam(player.teamId);
 
-    const active = isPlayerActive(player);
+    const active =
+      isPlayerActive(player);
 
     const deleted =
       isDeletedPlayer(player);
-
-    // 削除済み選手は専用フィルターで表示
 
     if (activeFilter === "deleted") {
       if (!deleted) return false;
@@ -511,6 +663,7 @@ function renderPlayers() {
     cell.colSpan = 5;
 
     row.appendChild(cell);
+
     container.appendChild(row);
 
     return;
@@ -559,24 +712,25 @@ function renderPlayers() {
 
     const statusCell = element("td");
 
-    // 削除済み状態の表示
+    statusCell.appendChild(
+      deleted
+        ? createDeletedBadge()
+        : createStatusBadge(active)
+    );
 
-    if (deleted) {
+    if (
+      !deleted &&
+      isDeletedTeam(team)
+    ) {
       statusCell.appendChild(
         element(
-          "span",
-          "status-badge inactive",
-          "削除済み"
+          "div",
+          "team-meta",
+          "所属チーム削除済み"
         )
       );
 
-    } else {
-      statusCell.appendChild(
-        createStatusBadge(active)
-      );
-    }
-
-    if (
+    } else if (
       !deleted &&
       player.active !== false &&
       !isTeamActive(team)
@@ -597,7 +751,7 @@ function renderPlayers() {
       "player-actions"
     );
 
-    // 削除済み選手には復元ボタンのみ表示
+    // 削除済み選手の復元
 
     if (deleted) {
       const restoreButton = element(
@@ -621,8 +775,6 @@ function renderPlayers() {
 
     } else {
 
-      // 編集ボタン
-
       const editButton = element(
         "button",
         "small-button",
@@ -634,8 +786,6 @@ function renderPlayers() {
       editButton.onclick = () => {
         openPlayerDialog(player);
       };
-
-      // 有効・無効切り替え
 
       const playerEnabled =
         player.active !== false;
@@ -653,8 +803,6 @@ function renderPlayers() {
       activeButton.onclick = () => {
         changePlayerActive(player);
       };
-
-      // 削除ボタン
 
       const deleteButton = element(
         "button",
@@ -722,7 +870,7 @@ async function refreshMaster() {
 }
 
 // ========================================
-// 初期データ登録
+// 初期登録
 // ========================================
 
 async function initialize() {
@@ -753,7 +901,7 @@ async function initialize() {
 
     setMessage(
       "master-message",
-      `初期登録完了：${teams.length}チーム・${getRegisteredPlayers().length}選手`,
+      `初期登録完了：${getRegisteredTeams().length}チーム・${getRegisteredPlayers().length}選手`,
       "success"
     );
   });
@@ -767,6 +915,12 @@ async function openTeamDialog(team = null) {
   if (busy) return;
 
   await execute(async () => {
+    if (isDeletedTeam(team)) {
+      throw new Error(
+        "削除済みのチームは先に復元してください"
+      );
+    }
+
     const isNew = !team;
 
     const id = isNew
@@ -782,7 +936,9 @@ async function openTeamDialog(team = null) {
       ) + 1;
 
     $("team-dialog-title").textContent =
-      isNew ? "チーム追加" : "チーム編集";
+      isNew
+        ? "チーム追加"
+        : "チーム編集";
 
     $("team-id").value = id;
 
@@ -816,6 +972,14 @@ async function submitTeam(event) {
   event.preventDefault();
 
   await execute(async () => {
+    const id = $("team-id").value;
+
+    if (isDeletedTeam(getTeam(id))) {
+      throw new Error(
+        "削除済みのチームは先に復元してください"
+      );
+    }
+
     const logo =
       $("team-logo").value.trim();
 
@@ -830,7 +994,7 @@ async function submitTeam(event) {
     }
 
     const team = {
-      id: $("team-id").value,
+      id,
       name: $("team-name").value,
       color: $("team-color-code").value.trim(),
       logo,
@@ -871,8 +1035,11 @@ function renderPlayerTeamOptions(
     )
   );
 
-  teams.forEach(team => {
-    const active = isTeamActive(team);
+  // 削除済みチームは新規所属先から除外
+
+  getRegisteredTeams().forEach(team => {
+    const active =
+      isTeamActive(team);
 
     const option = new Option(
       active
@@ -884,6 +1051,21 @@ function renderPlayerTeamOptions(
     select.appendChild(option);
   });
 
+  // 現在の所属が削除済みなら表示だけ残す
+
+  const currentTeam = getTeam(selected);
+
+  if (isDeletedTeam(currentTeam)) {
+    const option = new Option(
+      `${currentTeam.name}（削除済み・移籍先を選択してください）`,
+      currentTeam.id
+    );
+
+    option.disabled = true;
+
+    select.appendChild(option);
+  }
+
   select.value = selected;
 }
 
@@ -893,9 +1075,9 @@ async function openPlayerDialog(
   if (busy) return;
 
   await execute(async () => {
-    if (!teams.length) {
+    if (!getRegisteredTeams().length) {
       throw new Error(
-        "先にチームを登録してください"
+        "先にチームを登録・復元してください"
       );
     }
 
@@ -912,7 +1094,9 @@ async function openPlayerDialog(
       : player.id;
 
     $("player-dialog-title").textContent =
-      isNew ? "選手追加" : "選手編集";
+      isNew
+        ? "選手追加"
+        : "選手編集";
 
     $("player-id").value = id;
 
@@ -955,6 +1139,14 @@ async function submitPlayer(event) {
       );
     }
 
+    const team = getTeam(player.teamId);
+
+    if (!team || isDeletedTeam(team)) {
+      throw new Error(
+        "所属チームを選択してください。削除済みチームには登録できません"
+      );
+    }
+
     await savePlayer(player);
 
     await refreshMaster();
@@ -977,8 +1169,20 @@ async function submitPlayer(event) {
 async function changeTeamActive(team) {
   if (busy) return;
 
+  const current = getTeam(team.id);
+
+  if (!current || isDeletedTeam(current)) {
+    setMessage(
+      "master-message",
+      "削除済みのチームは先に復元してください",
+      "error"
+    );
+
+    return;
+  }
+
   const next =
-    !isTeamActive(team);
+    !isTeamActive(current);
 
   const label =
     next ? "有効化" : "無効化";
@@ -1022,7 +1226,21 @@ async function changePlayerActive(player) {
     return;
   }
 
-  const next = current.active === false;
+  const next =
+    current.active === false;
+
+  if (
+    next &&
+    !isTeamActive(getTeam(current.teamId))
+  ) {
+    setMessage(
+      "master-message",
+      "所属チームが無効または削除済みです",
+      "error"
+    );
+
+    return;
+  }
 
   const label =
     next ? "有効化" : "無効化";
@@ -1050,6 +1268,53 @@ async function changePlayerActive(player) {
 }
 
 // ========================================
+// チーム削除・復元
+// ========================================
+
+async function changeTeamDeleted(
+  team,
+  deleted
+) {
+  if (busy) return;
+
+  const members =
+    getRegisteredPlayers().filter(
+      player => player.teamId === team.id
+    );
+
+  const message = deleted
+
+    ? `${team.name}（${team.id}）を削除しますか？\n所属選手${members.length}人は削除されませんが、対局の選択候補から外れます。\n過去の試合記録は保持されます。`
+
+    : `${team.name}（${team.id}）を復元しますか？\n復元直後は無効状態になります。`;
+
+  if (!window.confirm(message)) {
+    return;
+  }
+
+  await execute(async () => {
+    if (deleted) {
+      await deleteTeam(team.id);
+
+    } else {
+      await restoreTeam(team.id);
+    }
+
+    await refreshMaster();
+
+    setMessage(
+      "master-message",
+
+      deleted
+        ? `${team.name} を削除しました`
+        : `${team.name} を復元しました`,
+
+      "success"
+    );
+  });
+}
+
+// ========================================
 // 選手削除・復元
 // ========================================
 
@@ -1060,7 +1325,9 @@ async function changePlayerDeleted(
   if (busy) return;
 
   const message = deleted
+
     ? `${player.name}（${player.id}）を削除しますか？\n過去の試合記録は保持されます。`
+
     : `${player.name}（${player.id}）を復元しますか？\n復元直後は無効状態になります。`;
 
   if (!window.confirm(message)) {
@@ -1079,9 +1346,11 @@ async function changePlayerDeleted(
 
     setMessage(
       "master-message",
+
       deleted
         ? `${player.name} を削除しました`
         : `${player.name} を復元しました`,
+
       "success"
     );
   });
@@ -1390,7 +1659,7 @@ function bindEvents() {
 // ========================================
 
 function init() {
-  setupDeletedFilter();
+  setupDeletedFilters();
 
   bindEvents();
 
