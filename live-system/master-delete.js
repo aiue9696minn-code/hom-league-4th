@@ -1,5 +1,5 @@
 // HOM.LEAGUE 4th Season
-// Master Delete v1.0
+// Master Delete v1.1
 
 import { db, auth } from "./firebase-config.js";
 
@@ -9,16 +9,25 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
+// ========================================
 // 削除済み判定
+// ========================================
 
 export function isDeletedPlayer(player) {
   return player?.deleted === true;
 }
 
-// 選手の削除・復元
+export function isDeletedTeam(team) {
+  return team?.deleted === true;
+}
 
-export async function setPlayerDeleted(
-  playerId,
+// ========================================
+// 共通削除・復元処理
+// ========================================
+
+async function setDeleted(
+  collection,
+  id,
   deleted
 ) {
   if (!auth.currentUser) {
@@ -27,14 +36,30 @@ export async function setPlayerDeleted(
     );
   }
 
-  if (!/^P\d{3,}$/.test(playerId)) {
+  if (
+    !["teams", "players"].includes(collection)
+  ) {
     throw new Error(
-      "選手IDが不正です"
+      "削除対象が不正です"
+    );
+  }
+
+  const isTeam = collection === "teams";
+
+  const validId = isTeam
+    ? /^T\d{3,}$/.test(id)
+    : /^P\d{3,}$/.test(id);
+
+  if (!validId) {
+    throw new Error(
+      isTeam
+        ? "チームIDが不正です"
+        : "選手IDが不正です"
     );
   }
 
   const result = await runTransaction(
-    ref(db, `players/${playerId}`),
+    ref(db, `${collection}/${id}`),
 
     current => {
       if (!current) return;
@@ -42,11 +67,12 @@ export async function setPlayerDeleted(
       return {
         ...current,
 
-        // 削除状態
+        // 削除済み状態
+
         deleted: Boolean(deleted),
 
-        // 削除済み選手は無効扱い
-        // 復元直後も無効状態にする
+        // 削除時も復元直後も無効状態
+
         active: false,
 
         deletedAt: deleted
@@ -64,14 +90,29 @@ export async function setPlayerDeleted(
 
   if (!result.committed) {
     throw new Error(
-      "選手が存在しません"
+      isTeam
+        ? "チームが存在しません"
+        : "選手が存在しません"
     );
   }
 
-  return playerId;
+  return id;
 }
 
-// 選手削除
+// ========================================
+// 選手削除・復元
+// ========================================
+
+export async function setPlayerDeleted(
+  playerId,
+  deleted
+) {
+  return setDeleted(
+    "players",
+    playerId,
+    deleted
+  );
+}
 
 export async function deletePlayer(playerId) {
   return setPlayerDeleted(
@@ -80,11 +121,38 @@ export async function deletePlayer(playerId) {
   );
 }
 
-// 選手復元
-
 export async function restorePlayer(playerId) {
   return setPlayerDeleted(
     playerId,
+    false
+  );
+}
+
+// ========================================
+// チーム削除・復元
+// ========================================
+
+export async function setTeamDeleted(
+  teamId,
+  deleted
+) {
+  return setDeleted(
+    "teams",
+    teamId,
+    deleted
+  );
+}
+
+export async function deleteTeam(teamId) {
+  return setTeamDeleted(
+    teamId,
+    true
+  );
+}
+
+export async function restoreTeam(teamId) {
+  return setTeamDeleted(
+    teamId,
     false
   );
 }
