@@ -1,0 +1,1115 @@
+// HOM.LEAGUE 4th Season
+// Master Control v1.0
+
+import { auth } from "./firebase-config.js";
+
+import {
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+
+import {
+  subscribeConnection
+} from "./firebase-sync.js";
+
+import {
+  initializeMasterData,
+  loadMasterData,
+  saveTeam,
+  savePlayer,
+  generateTeamId,
+  generatePlayerId,
+  setTeamActive,
+  setPlayerActive,
+  subscribeTeams,
+  subscribePlayers
+} from "./master-sync.js";
+
+// ========================================
+// 基本設定
+// ========================================
+
+const $ = id => document.getElementById(id);
+
+let teams = [];
+let players = [];
+
+let connected = false;
+let busy = false;
+let ready = false;
+
+let authGeneration = 0;
+
+let unsubscribeTeams = null;
+let unsubscribePlayers = null;
+
+// ========================================
+// 共通処理
+// ========================================
+
+function element(tag, className = "", text = "") {
+  const node = document.createElement(tag);
+
+  if (className) {
+    node.className = className;
+  }
+
+  node.textContent = text;
+
+  return node;
+}
+
+function setMessage(id, text = "", type = "") {
+  const node = $(id);
+
+  node.textContent = text;
+  node.classList.remove("success", "error");
+
+  if (type) {
+    node.classList.add(type);
+  }
+}
+
+function errorMessage(error) {
+  const messages = {
+    "auth/invalid-credential":
+      "メールアドレスまたはパスワードが違います",
+    "auth/wrong-password":
+      "パスワードが違います",
+    "auth/user-not-found":
+      "アカウントが見つかりません",
+    "auth/too-many-requests":
+      "時間をおいて再試行してください",
+    "auth/network-request-failed":
+      "通信環境を確認してください",
+    "PERMISSION_DENIED":
+      "Firebaseのアクセス権限がありません"
+  };
+
+  return messages[error.code] ||
+    error.message ||
+    "処理に失敗しました";
+}
+
+function getTeam(teamId) {
+  return teams.find(team => team.id === teamId);
+}
+
+function isTeamActive(team) {
+  return Boolean(team && team.active !== false);
+}
+
+function isPlayerActive(player) {
+  return player.active !== false &&
+    isTeamActive(getTeam(player.teamId));
+}
+
+function requireReady() {
+  if (!auth.currentUser) {
+    throw new Error("ログインが必要です");
+  }
+
+  if (!connected) {
+    throw new Error("Firebaseに接続されていません");
+  }
+
+  if (!ready) {
+    throw new Error("データ取得が完了していません");
+  }
+}
+
+// ========================================
+// 操作状態
+// ========================================
+
+function updateControls() {
+  const disabled =
+    busy ||
+    !connected ||
+    !ready ||
+    !auth.currentUser;
+
+  [
+    "initialize-btn",
+    "add-team-btn",
+    "add-player-btn",
+    "team-save-btn",
+    "player-save-btn"
+  ].forEach(id => {
+    $(id).disabled = disabled;
+  });
+
+  $("refresh-btn").disabled =
+    busy || !connected || !auth.currentUser;
+
+  $("logout-btn").disabled = busy;
+
+  $("team-cancel-btn").disabled = busy;
+  $("player-cancel-btn").disabled = busy;
+
+  document.querySelectorAll(
+    ".team-actions button, .player-actions button"
+  ).forEach(button => {
+    button.disabled = disabled;
+  });
+}
+
+function setBusy(value) {
+  busy = value;
+  updateControls();
+}
+
+async function execute(
+  operation,
+  messageId = "master-message",
+  requireData = true
+) {
+  if (busy) return;
+
+  try {
+    if (requireData) {
+      requireReady();
+    } else if (!auth.currentUser || !connected) {
+      throw new Error("ログイン・接続状態を確認してください");
+    }
+
+    setBusy(true);
+    setMessage(messageId);
+
+    await operation();
+
+  } catch (error) {
+    setMessage(
+      messageId,
+      errorMessage(error),
+      "error"
+    );
+
+  } finally {
+    setBusy(false);
+  }
+}
+
+// ========================================
+// Firebase接続状態
+// ========================================
+
+function renderConnection() {
+  const status = $("connection-status");
+
+  status.classList.remove(
+    "connected",
+    "disconnected",
+    "waiting"
+  );
+
+  if (connected) {
+    status.textContent = "接続済み";
+    status.classList.add("connected");
+  } else {
+    status.textContent = "再接続待機中";
+    status.classList.add("disconnected");
+  }
+
+  updateControls();
+}
+
+// ========================================
+// 登録状況
+// ========================================
+
+function renderSummary() {
+  $("team-count").textContent = teams.length;
+
+  $("active-team-count").textContent =
+    teams.filter(isTeamActive).length;
+
+  $("player-count").textContent = players.length;
+
+  $("active-player-count").textContent =
+    players.filter(isPlayerActive).length;
+}
+
+function createStatusBadge(active) {
+  return element(
+    "span",
+    `status-badge ${active ? "active" : "inactive"}`,
+    active ? "有効" : "無効"
+  );
+}
+
+// ========================================
+// チーム一覧
+// ========================================
+
+function renderTeams() {
+  const container = $("team-list");
+
+  container.replaceChildren();
+
+  if (!teams.length) {
+    container.appendChild(
+      element(
+        "p",
+        "empty-message",
+        "チームが登録されていません"
+      )
+    );
+
+    return;
+  }
+
+  teams.forEach(team => {
+    const active = isTeamActive(team);
+
+    const card = element(
+      "div",
+      `team-card${active ? "" : " inactive"}`
+    );
+
+    card.style.setProperty(
+      "--team-color",
+      team.color || "#354761"
+    );
+
+    const color = element("div", "team-color");
+
+    const info = element("div", "team-info");
+
+    const name = element(
+      "div",
+      "team-name",
+      team.name
+    );
+
+    const members = players.filter(
+      player => player.teamId === team.id
+    );
+
+    const activeMembers = members.filter(
+      isPlayerActive
+    ).length;
+
+    const meta = element(
+      "div",
+      "team-meta",
+      `${team.id} / ${activeMembers}人有効 / 全${members.length}人 / ${team.color}`
+    );
+
+    info.append(name, meta);
+
+    const actions = element(
+      "div",
+      "team-actions"
+    );
+
+    const editButton = element(
+      "button",
+      "small-button",
+      "編集"
+    );
+
+    editButton.type = "button";
+
+    editButton.onclick = () => {
+      openTeamDialog(team);
+    };
+
+    const activeButton = element(
+      "button",
+      `small-button${active ? " danger-button" : ""}`,
+      active ? "無効化" : "有効化"
+    );
+
+    activeButton.type = "button";
+
+    activeButton.onclick = () => {
+      changeTeamActive(team);
+    };
+
+    actions.append(editButton, activeButton);
+
+    card.append(
+      color,
+      info,
+      createStatusBadge(active),
+      actions
+    );
+
+    container.appendChild(card);
+  });
+}
+
+// ========================================
+// チーム絞り込み
+// ========================================
+
+function renderTeamFilter() {
+  const select = $("team-filter");
+  const previous = select.value;
+
+  select.replaceChildren();
+
+  select.appendChild(
+    new Option("全チーム", "all")
+  );
+
+  teams.forEach(team => {
+    select.appendChild(
+      new Option(team.name, team.id)
+    );
+  });
+
+  select.value = teams.some(
+    team => team.id === previous
+  ) ? previous : "all";
+}
+
+// ========================================
+// 選手一覧
+// ========================================
+
+function renderPlayers() {
+  const container = $("player-list");
+
+  const teamFilter = $("team-filter").value;
+  const activeFilter = $("active-filter").value;
+
+  const search = $("player-search")
+    .value.trim().toLowerCase();
+
+  const filtered = players.filter(player => {
+    const team = getTeam(player.teamId);
+    const active = isPlayerActive(player);
+
+    if (
+      teamFilter !== "all" &&
+      player.teamId !== teamFilter
+    ) {
+      return false;
+    }
+
+    if (activeFilter === "active" && !active) {
+      return false;
+    }
+
+    if (activeFilter === "inactive" && active) {
+      return false;
+    }
+
+    const searchText = [
+      player.id,
+      player.name,
+      team?.name || ""
+    ].join(" ").toLowerCase();
+
+    return !search || searchText.includes(search);
+  });
+
+  container.replaceChildren();
+
+  if (!filtered.length) {
+    const row = element("tr");
+
+    const cell = element(
+      "td",
+      "empty-message",
+      "該当する選手がいません"
+    );
+
+    cell.colSpan = 5;
+
+    row.appendChild(cell);
+    container.appendChild(row);
+
+    return;
+  }
+
+  filtered.forEach(player => {
+    const team = getTeam(player.teamId);
+    const active = isPlayerActive(player);
+
+    const row = element(
+      "tr",
+      active ? "" : "inactive"
+    );
+
+    const idCell = element(
+      "td", "", player.id
+    );
+
+    const nameCell = element(
+      "td", "", player.name
+    );
+
+    const teamCell = element("td");
+
+    const teamLabel = element(
+      "span",
+      "player-team-label",
+      team?.name || player.teamId
+    );
+
+    teamLabel.style.setProperty(
+      "--team-color",
+      team?.color || "#354761"
+    );
+
+    teamCell.appendChild(teamLabel);
+
+    const statusCell = element("td");
+
+    statusCell.appendChild(
+      createStatusBadge(active)
+    );
+
+    if (
+      player.active !== false &&
+      !isTeamActive(team)
+    ) {
+      statusCell.appendChild(
+        element(
+          "div",
+          "team-meta",
+          "所属チーム無効"
+        )
+      );
+    }
+
+    const actionCell = element("td");
+
+    const actions = element(
+      "div",
+      "player-actions"
+    );
+
+    const editButton = element(
+      "button",
+      "small-button",
+      "編集"
+    );
+
+    editButton.type = "button";
+
+    editButton.onclick = () => {
+      openPlayerDialog(player);
+    };
+
+    const playerEnabled =
+      player.active !== false;
+
+    const activeButton = element(
+      "button",
+      `small-button${playerEnabled ? " danger-button" : ""}`,
+      playerEnabled ? "無効化" : "有効化"
+    );
+
+    activeButton.type = "button";
+
+    activeButton.onclick = () => {
+      changePlayerActive(player);
+    };
+
+    actions.append(editButton, activeButton);
+    actionCell.appendChild(actions);
+
+    row.append(
+      idCell,
+      nameCell,
+      teamCell,
+      statusCell,
+      actionCell
+    );
+
+    container.appendChild(row);
+  });
+}
+
+// ========================================
+// 全体描画
+// ========================================
+
+function render() {
+  renderSummary();
+  renderTeams();
+  renderTeamFilter();
+  renderPlayers();
+  updateControls();
+}
+
+async function refreshMaster() {
+  const generation = authGeneration;
+
+  const data = await loadMasterData();
+
+  if (generation !== authGeneration) {
+    return;
+  }
+
+  teams = data.teams;
+  players = data.players;
+
+  ready = true;
+
+  render();
+}
+
+// ========================================
+// 初期データ登録
+// ========================================
+
+async function initialize() {
+  if (!window.confirm(
+    "3rd Seasonを基にした初期データを登録しますか？\n登録済みの情報は上書きされません。"
+  )) {
+    return;
+  }
+
+  await execute(async () => {
+    const result = await initializeMasterData();
+
+    await refreshMaster();
+
+    if (
+      !result.teamsCreated &&
+      !result.playersCreated
+    ) {
+      setMessage(
+        "master-message",
+        "初期データは登録済みです。上書きは行いませんでした。",
+        "success"
+      );
+
+      return;
+    }
+
+    setMessage(
+      "master-message",
+      `初期登録完了：${teams.length}チーム・${players.length}選手`,
+      "success"
+    );
+  });
+}
+
+// ========================================
+// チーム編集
+// ========================================
+
+async function openTeamDialog(team = null) {
+  if (busy) return;
+
+  await execute(async () => {
+    const isNew = !team;
+
+    const id = isNew
+      ? await generateTeamId()
+      : team.id;
+
+    const nextOrder =
+      Math.max(
+        0,
+        ...teams.map(t => Number(t.order) || 0)
+      ) + 1;
+
+    $("team-dialog-title").textContent =
+      isNew ? "チーム追加" : "チーム編集";
+
+    $("team-id").value = id;
+
+    $("team-name").value =
+      team?.name || "";
+
+    $("team-color").value =
+      team?.color || "#FFC519";
+
+    $("team-color-code").value =
+      team?.color || "#FFC519";
+
+    $("team-logo").value =
+      team?.logo || "";
+
+    $("team-order").value =
+      team?.order || nextOrder;
+
+    $("team-active").checked =
+      team?.active !== false;
+
+    setMessage("team-dialog-message");
+
+    $("team-dialog").showModal();
+
+    $("team-name").focus();
+  });
+}
+
+async function submitTeam(event) {
+  event.preventDefault();
+
+  await execute(async () => {
+    const logo = $("team-logo").value.trim();
+
+    if (logo) {
+      const url = new URL(logo);
+
+      if (url.protocol !== "https:") {
+        throw new Error(
+          "ロゴURLはHTTPSで指定してください"
+        );
+      }
+    }
+
+    const team = {
+      id: $("team-id").value,
+      name: $("team-name").value,
+      color: $("team-color-code").value.trim(),
+      logo,
+      order: Number($("team-order").value),
+      active: $("team-active").checked
+    };
+
+    await saveTeam(team);
+
+    await refreshMaster();
+
+    $("team-dialog").close();
+
+    setMessage(
+      "master-message",
+      `${team.name} の情報を保存しました`,
+      "success"
+    );
+
+  }, "team-dialog-message");
+}
+
+// ========================================
+// 選手編集
+// ========================================
+
+function renderPlayerTeamOptions(selected = "") {
+  const select = $("player-team");
+
+  select.replaceChildren();
+
+  select.appendChild(
+    new Option("所属チームを選択", "")
+  );
+
+  teams.forEach(team => {
+    const active = isTeamActive(team);
+
+    const option = new Option(
+      active
+        ? team.name
+        : `${team.name}（無効）`,
+      team.id
+    );
+
+    select.appendChild(option);
+  });
+
+  select.value = selected;
+}
+
+async function openPlayerDialog(player = null) {
+  if (busy) return;
+
+  await execute(async () => {
+    if (!teams.length) {
+      throw new Error(
+        "先にチームを登録してください"
+      );
+    }
+
+    const isNew = !player;
+
+    const id = isNew
+      ? await generatePlayerId()
+      : player.id;
+
+    $("player-dialog-title").textContent =
+      isNew ? "選手追加" : "選手編集";
+
+    $("player-id").value = id;
+
+    $("player-name").value =
+      player?.name || "";
+
+    renderPlayerTeamOptions(
+      player?.teamId || ""
+    );
+
+    $("player-active").checked =
+      player?.active !== false;
+
+    setMessage("player-dialog-message");
+
+    $("player-dialog").showModal();
+
+    $("player-name").focus();
+  });
+}
+
+async function submitPlayer(event) {
+  event.preventDefault();
+
+  await execute(async () => {
+    const player = {
+      id: $("player-id").value,
+      name: $("player-name").value,
+      teamId: $("player-team").value,
+      active: $("player-active").checked
+    };
+
+    await savePlayer(player);
+
+    await refreshMaster();
+
+    $("player-dialog").close();
+
+    setMessage(
+      "master-message",
+      `${player.name} の情報を保存しました`,
+      "success"
+    );
+
+  }, "player-dialog-message");
+}
+
+// ========================================
+// 有効・無効切り替え
+// ========================================
+
+async function changeTeamActive(team) {
+  if (busy) return;
+
+  const next = !isTeamActive(team);
+  const label = next ? "有効化" : "無効化";
+
+  const message = next
+    ? `${team.name} を有効化しますか？`
+    : `${team.name} を無効化しますか？\n所属選手も対局時の選択候補から外れます。`;
+
+  if (!window.confirm(message)) return;
+
+  await execute(async () => {
+    await setTeamActive(team.id, next);
+
+    await refreshMaster();
+
+    setMessage(
+      "master-message",
+      `${team.name} を${label}しました`,
+      "success"
+    );
+  });
+}
+
+async function changePlayerActive(player) {
+  if (busy) return;
+
+  const next = player.active === false;
+  const label = next ? "有効化" : "無効化";
+
+  if (!window.confirm(
+    `${player.name} を${label}しますか？`
+  )) {
+    return;
+  }
+
+  await execute(async () => {
+    await setPlayerActive(player.id, next);
+
+    await refreshMaster();
+
+    setMessage(
+      "master-message",
+      `${player.name} を${label}しました`,
+      "success"
+    );
+  });
+}
+
+// ========================================
+// リアルタイム監視
+// ========================================
+
+function stopSubscriptions() {
+  if (unsubscribeTeams) {
+    unsubscribeTeams();
+    unsubscribeTeams = null;
+  }
+
+  if (unsubscribePlayers) {
+    unsubscribePlayers();
+    unsubscribePlayers = null;
+  }
+}
+
+function startSubscriptions() {
+  stopSubscriptions();
+
+  const generation = authGeneration;
+
+  const onError = error => {
+    if (generation !== authGeneration) return;
+
+    ready = false;
+
+    setMessage(
+      "master-message",
+      errorMessage(error),
+      "error"
+    );
+
+    updateControls();
+  };
+
+  unsubscribeTeams = subscribeTeams(
+    data => {
+      if (generation !== authGeneration) return;
+
+      teams = data;
+
+      render();
+    },
+    onError
+  );
+
+  unsubscribePlayers = subscribePlayers(
+    data => {
+      if (generation !== authGeneration) return;
+
+      players = data;
+
+      render();
+    },
+    onError
+  );
+}
+
+// ========================================
+// ログイン
+// ========================================
+
+async function login(event) {
+  event.preventDefault();
+
+  const button = $("login-btn");
+
+  button.disabled = true;
+
+  setMessage("login-message");
+
+  try {
+    await signInWithEmailAndPassword(
+      auth,
+      $("email").value.trim(),
+      $("password").value
+    );
+
+    $("password").value = "";
+
+  } catch (error) {
+    setMessage(
+      "login-message",
+      errorMessage(error),
+      "error"
+    );
+
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function logout() {
+  if (busy) return;
+
+  try {
+    await signOut(auth);
+
+  } catch (error) {
+    setMessage(
+      "master-message",
+      errorMessage(error),
+      "error"
+    );
+  }
+}
+
+// ========================================
+// 認証状態
+// ========================================
+
+async function handleAuth(user) {
+  const generation = ++authGeneration;
+
+  stopSubscriptions();
+
+  ready = false;
+
+  teams = [];
+  players = [];
+
+  ["team-dialog", "player-dialog"].forEach(id => {
+    if ($(id).open) {
+      $(id).close();
+    }
+  });
+
+  $("login-panel").hidden = Boolean(user);
+  $("master-panel").hidden = !user;
+  $("logout-btn").hidden = !user;
+
+  setMessage("master-message");
+
+  render();
+
+  if (!user) {
+    $("password").value = "";
+    return;
+  }
+
+  try {
+    await refreshMaster();
+
+    if (generation !== authGeneration) return;
+
+    startSubscriptions();
+
+    setMessage(
+      "master-message",
+      "マスターデータを取得しました",
+      "success"
+    );
+
+  } catch (error) {
+    if (generation !== authGeneration) return;
+
+    ready = false;
+
+    setMessage(
+      "master-message",
+      errorMessage(error),
+      "error"
+    );
+
+    updateControls();
+  }
+}
+
+// ========================================
+// イベント登録
+// ========================================
+
+function bindEvents() {
+  $("login-form").addEventListener(
+    "submit", login
+  );
+
+  $("logout-btn").onclick = logout;
+
+  $("initialize-btn").onclick = initialize;
+
+  $("refresh-btn").onclick = () => {
+    execute(async () => {
+      await refreshMaster();
+
+      startSubscriptions();
+
+      setMessage(
+        "master-message",
+        "データを再取得しました",
+        "success"
+      );
+    }, "master-message", false);
+  };
+
+  $("add-team-btn").onclick = () => {
+    openTeamDialog();
+  };
+
+  $("add-player-btn").onclick = () => {
+    openPlayerDialog();
+  };
+
+  $("team-form").addEventListener(
+    "submit", submitTeam
+  );
+
+  $("player-form").addEventListener(
+    "submit", submitPlayer
+  );
+
+  $("team-cancel-btn").onclick = () => {
+    if (!busy) $("team-dialog").close();
+  };
+
+  $("player-cancel-btn").onclick = () => {
+    if (!busy) $("player-dialog").close();
+  };
+
+  ["team-dialog", "player-dialog"].forEach(id => {
+    $(id).addEventListener("cancel", event => {
+      if (busy) event.preventDefault();
+    });
+  });
+
+  $("team-color").addEventListener(
+    "input",
+    () => {
+      $("team-color-code").value =
+        $("team-color").value.toUpperCase();
+    }
+  );
+
+  $("team-color-code").addEventListener(
+    "input",
+    () => {
+      const color =
+        $("team-color-code").value.trim();
+
+      if (/^#[0-9a-fA-F]{6}$/.test(color)) {
+        $("team-color").value = color;
+      }
+    }
+  );
+
+  $("team-filter").addEventListener(
+    "change", renderPlayers
+  );
+
+  $("active-filter").addEventListener(
+    "change", renderPlayers
+  );
+
+  $("player-search").addEventListener(
+    "input", renderPlayers
+  );
+}
+
+// ========================================
+// 初期化
+// ========================================
+
+function init() {
+  bindEvents();
+
+  updateControls();
+
+  subscribeConnection(value => {
+    connected = value;
+    renderConnection();
+  });
+
+  onAuthStateChanged(auth, handleAuth);
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener(
+    "DOMContentLoaded", init
+  );
+} else {
+  init();
+}
