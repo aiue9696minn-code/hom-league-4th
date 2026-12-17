@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101e36">
+
+  <title>HOM.LEAGUE MASTER CONTROL</title>
+
+  <link rel="stylesheet" href="./master.css">
+</head>
+
+<body>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div>
+        <h1>HOM.LEAGUE</h1>
+        <p class="season-label">
+          4th Season / MASTER CONTROL
+        </p>
+      </div>
+
+      <div class="header-actions">
+        <span id="connection-status"
+              class="connection-status">
+          接続確認中
+        </span>
+
+        <button id="logout-btn"
+                type="button"
+                hidden>
+          ログアウト
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="master-container">
+
+    <!-- ログイン -->
+
+    <section id="login-panel" class="panel">
+
+      <h2>運営者ログイン</h2>
+
+      <form id="login-form">
+
+        <label for="email">
+          メールアドレス
+        </label>
+
+        <input id="email"
+               type="email"
+               autocomplete="username"
+               required>
+
+        <label for="password">
+          パスワード
+        </label>
+
+        <input id="password"
+               type="password"
+               autocomplete="current-password"
+               required>
+
+        <button type="submit"
+                id="login-btn"
+                class="primary-button">
+          ログイン
+        </button>
+
+      </form>
+
+      <p id="login-message"
+         role="status"
+         aria-live="polite">
+      </p>
+
+    </section>
+
+    <!-- 管理画面 -->
+
+    <div id="master-panel" hidden>
+
+      <nav class="navigation">
+
+        <a href="./control.html">
+          対局運営画面
+        </a>
+
+        <a href="./live.html"
+           target="_blank"
+           rel="noopener">
+          LIVE速報
+        </a>
+
+      </nav>
+
+      <!-- 登録状況 -->
+
+      <section class="panel">
+
+        <h2>登録状況</h2>
+
+        <div class="summary-grid">
+
+          <div class="summary-card">
+            <span>登録チーム</span>
+            <strong id="team-count">―</strong>
+          </div>
+
+          <div class="summary-card">
+            <span>有効チーム</span>
+            <strong id="active-team-count">―</strong>
+          </div>
+
+          <div class="summary-card">
+            <span>登録選手</span>
+            <strong id="player-count">―</strong>
+          </div>
+
+          <div class="summary-card">
+            <span>有効選手</span>
+            <strong id="active-player-count">―</strong>
+          </div>
+
+        </div>
+
+        <div class="action-row">
+
+          <button id="initialize-btn"
+                  type="button">
+            初期データ登録
+          </button>
+
+          <button id="refresh-btn"
+                  type="button">
+            データ再取得
+          </button>
+
+        </div>
+
+        <p class="help-text">
+          初期データ登録では、登録済みの
+          チーム・選手情報を上書きしません。
+        </p>
+
+        <p id="master-message"
+           role="status"
+           aria-live="polite">
+        </p>
+
+      </section>
+
+      <!-- チーム管理 -->
+
+      <section class="panel">
+
+        <div class="section-header">
+
+          <h2>チーム管理</h2>
+
+          <button id="add-team-btn"
+                  type="button"
+                  class="primary-button">
+            ＋ チーム追加
+          </button>
+
+        </div>
+
+        <div id="team-list"
+             class="team-list">
+          データ取得待機中
+        </div>
+
+      </section>
+
+      <!-- 選手管理 -->
+
+      <section class="panel">
+
+        <div class="section-header">
+
+          <h2>選手管理</h2>
+
+          <button id="add-player-btn"
+                  type="button"
+                  class="primary-button">
+            ＋ 選手追加
+          </button>
+
+        </div>
+
+        <div class="filter-grid">
+
+          <div>
+
+            <label for="team-filter">
+              所属チーム
+            </label>
+
+            <select id="team-filter">
+              <option value="all">
+                全チーム
+              </option>
+            </select>
+
+          </div>
+
+          <div>
+
+            <label for="active-filter">
+              登録状態
+            </label>
+
+            <select id="active-filter">
+
+              <option value="all">
+                すべて
+              </option>
+
+              <option value="active">
+                有効のみ
+              </option>
+
+              <option value="inactive">
+                無効のみ
+              </option>
+
+            </select>
+
+          </div>
+
+          <div>
+
+            <label for="player-search">
+              選手検索
+            </label>
+
+            <input id="player-search"
+                   type="search"
+                   placeholder="選手名・ID">
+
+          </div>
+
+        </div>
+
+        <div class="table-wrapper">
+
+          <table class="player-table">
+
+            <thead>
+              <tr>
+                <th>選手ID</th>
+                <th>選手名</th>
+                <th>所属チーム</th>
+                <th>状態</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+
+            <tbody id="player-list">
+
+              <tr>
+                <td colspan="5">
+                  データ取得待機中
+                </td>
+              </tr>
+
+            </tbody>
+
+          </table>
+
+        </div>
+
+      </section>
+
+    </div>
+
+  </main>
+
+  <!-- チーム編集ダイアログ -->
+
+  <dialog id="team-dialog">
+
+    <form id="team-form">
+
+      <h2 id="team-dialog-title">
+        チーム編集
+      </h2>
+
+      <label for="team-id">
+        チームID
+      </label>
+
+      <input id="team-id"
+             type="text"
+             readonly>
+
+      <label for="team-name">
+        チーム名
+      </label>
+
+      <input id="team-name"
+             type="text"
+             required>
+
+      <label for="team-color">
+        チームカラー
+      </label>
+
+      <input id="team-color"
+             type="color"
+             value="#FFC519">
+
+      <label for="team-color-code">
+        カラーコード
+      </label>
+
+      <input id="team-color-code"
+             type="text"
+             value="#FFC519"
+             pattern="#[0-9A-Fa-f]{6}"
+             required>
+
+      <label for="team-logo">
+        チームロゴURL
+      </label>
+
+      <input id="team-logo"
+             type="url"
+             placeholder="https://...">
+
+      <label for="team-order">
+        表示順
+      </label>
+
+      <input id="team-order"
+             type="number"
+             min="1"
+             step="1"
+             required>
+
+      <label class="checkbox-row">
+
+        <input id="team-active"
+               type="checkbox"
+               checked>
+
+        有効チーム
+
+      </label>
+
+      <p id="team-dialog-message"
+         role="status">
+      </p>
+
+      <div class="dialog-actions">
+
+        <button id="team-cancel-btn"
+                type="button">
+          キャンセル
+        </button>
+
+        <button id="team-save-btn"
+                type="submit"
+                class="primary-button">
+          保存
+        </button>
+
+      </div>
+
+    </form>
+
+  </dialog>
+
+  <!-- 選手編集ダイアログ -->
+
+  <dialog id="player-dialog">
+
+    <form id="player-form">
+
+      <h2 id="player-dialog-title">
+        選手編集
+      </h2>
+
+      <label for="player-id">
+        選手ID
+      </label>
+
+      <input id="player-id"
+             type="text"
+             readonly>
+
+      <label for="player-name">
+        選手名
+      </label>
+
+      <input id="player-name"
+             type="text"
+             required>
+
+      <label for="player-team">
+        所属チーム
+      </label>
+
+      <select id="player-team" required>
+      </select>
+
+      <label class="checkbox-row">
+
+        <input id="player-active"
+               type="checkbox"
+               checked>
+
+        有効選手
+
+      </label>
+
+      <p id="player-dialog-message"
+         role="status">
+      </p>
+
+      <div class="dialog-actions">
+
+        <button id="player-cancel-btn"
+                type="button">
+          キャンセル
+        </button>
+
+        <button id="player-save-btn"
+                type="submit"
+                class="primary-button">
+          保存
+        </button>
+
+      </div>
+
+    </form>
+
+  </dialog>
+
+  <footer class="site-footer">
+    HOM.LEAGUE 4th Season
+    / MASTER CONTROL SYSTEM
+  </footer>
+
+  <script type="module"
+          src="./master.js">
+  </script>
+
+</body>
+</html>
