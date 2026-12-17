@@ -1,11 +1,12 @@
 
 // HOM.LEAGUE 4th Season
-// Yaku Engine v1.1
+// Yaku Engine v1.2
 
 import {
   YAKU,
   YAKUMAN,
   EXCLUSIVE_GROUPS,
+  YAKU_EXCLUSIVE_PAIRS,
   YAKUMAN_EXCLUSIVE_GROUPS
 } from "./yaku-data.js";
 
@@ -51,10 +52,13 @@ export function isWindYakuAvailable(
 }
 
 // ====================
-// 通常役の選択可否
+// 通常役の基本成立条件
 // ====================
 
-export function isYakuAvailable(id, context) {
+export function isYakuAvailable(
+  id,
+  context = {}
+) {
   const {
     open = false,
     riichi = false,
@@ -101,11 +105,296 @@ export function isYakuAvailable(id, context) {
 }
 
 // ====================
+// 役名の取得
+// ====================
+
+function getYakuName(id) {
+  return YAKU.find(
+    y => y.id === id
+  )?.name || id;
+}
+
+function getYakumanName(id) {
+  return YAKUMAN.find(
+    y => y.id === id
+  )?.name || id;
+}
+
+// ====================
+// 立直・ダブル立直の切り替え
+// ====================
+
+function isRiichiSwitch(id, otherId) {
+  return (
+    id === "riichi" &&
+    otherId === "double_riichi"
+  ) || (
+    id === "double_riichi" &&
+    otherId === "riichi"
+  );
+}
+
+// ====================
+// 通常役の複合判定
+// ====================
+
+export function getYakuConflicts(
+  id,
+  selected = []
+) {
+  const conflicts = selected.filter(otherId => {
+
+    if (otherId === id) {
+      return false;
+    }
+
+    const groupConflict =
+      EXCLUSIVE_GROUPS.some(group =>
+        group.includes(id) &&
+        group.includes(otherId)
+      );
+
+    const pairConflict =
+      YAKU_EXCLUSIVE_PAIRS.some(pair =>
+        pair.includes(id) &&
+        pair.includes(otherId)
+      );
+
+    return groupConflict || pairConflict;
+
+  });
+
+  return [...new Set(conflicts)];
+}
+
+// ====================
+// 自動追加される役を考慮
+// ====================
+
+function getEffectiveSelection(
+  selected,
+  context
+) {
+  const next = [...new Set(selected)];
+
+  if (context.riichi && !context.open) {
+
+    if (
+      !next.includes("riichi") &&
+      !next.includes("double_riichi")
+    ) {
+      next.push("riichi");
+    }
+
+  }
+
+  if (
+    context.method === "tsumo" &&
+    !context.open &&
+    !next.includes("tsumo")
+  ) {
+    next.push("tsumo");
+  }
+
+  return next;
+}
+
+// ====================
+// 通常役の組み合わせ検証
+// ====================
+
+export function validateYakuCombination(
+  selected,
+  context = {}
+) {
+  const ids = [...new Set(selected)];
+
+  ids.forEach(id => {
+
+    if (!isYakuAvailable(id, context)) {
+
+      throw new Error(
+        `${getYakuName(id)}は現在の条件では選択できません`
+      );
+
+    }
+
+    const conflicts = getYakuConflicts(
+      id,
+      ids
+    );
+
+    if (conflicts.length > 0) {
+
+      const conflictNames =
+        conflicts.map(getYakuName);
+
+      throw new Error(
+        `${getYakuName(id)}と${conflictNames.join("・")}は複合できません`
+      );
+
+    }
+
+  });
+
+  return ids;
+}
+
+// ====================
+// 選択候補の生成
+// ====================
+
+function createYakuCandidate(
+  selected,
+  id,
+  context
+) {
+  let next = [...new Set(selected)];
+
+  // 立直・ダブル立直のみ切り替えを許可
+
+  next = next.filter(
+    otherId => !isRiichiSwitch(id, otherId)
+  );
+
+  if (!next.includes(id)) {
+    next.push(id);
+  }
+
+  return getEffectiveSelection(
+    next,
+    context
+  );
+}
+
+// ====================
+// 通常役の選択可否
+// ====================
+
+export function isYakuCombinationAvailable(
+  id,
+  selected = [],
+  context = {}
+) {
+  if (!isYakuAvailable(id, context)) {
+    return false;
+  }
+
+  try {
+
+    const next = createYakuCandidate(
+      selected,
+      id,
+      context
+    );
+
+    validateYakuCombination(
+      next,
+      context
+    );
+
+    return true;
+
+  } catch {
+
+    return false;
+
+  }
+}
+
+// ====================
+// 通常役の選択・解除
+// ====================
+
+export function toggleYaku(
+  selected,
+  id,
+  context
+) {
+  if (selected.includes(id)) {
+
+    return selected.filter(
+      y => y !== id
+    );
+
+  }
+
+  if (!isYakuAvailable(id, context)) {
+
+    throw new Error(
+      `${getYakuName(id)}は現在の条件では選択できません`
+    );
+
+  }
+
+  // 立直・ダブル立直のみ入れ替える
+
+  const next = selected.filter(
+    otherId => !isRiichiSwitch(id, otherId)
+  );
+
+  next.push(id);
+
+  const effective = getEffectiveSelection(
+    next,
+    context
+  );
+
+  validateYakuCombination(
+    effective,
+    context
+  );
+
+  return next;
+}
+
+// ====================
+// 立直・門前ツモの自動追加
+// ====================
+
+export function normalizeYaku(
+  selected,
+  context
+) {
+  let next = [...new Set(selected)];
+
+  if (context.riichi && !context.open) {
+
+    if (!next.includes("double_riichi")) {
+
+      next.push("riichi");
+
+    } else {
+
+      next = next.filter(
+        y => y !== "riichi"
+      );
+
+    }
+
+  }
+
+  if (
+    context.method === "tsumo" &&
+    !context.open
+  ) {
+    next.push("tsumo");
+  }
+
+  return [...new Set(next)];
+}
+
+// ====================
 // 役満の基本成立条件
 // ====================
 
-export function isYakumanAvailable(id, context) {
-  const yaku = YAKUMAN.find(y => y.id === id);
+export function isYakumanAvailable(
+  id,
+  context = {}
+) {
+  const yaku = YAKUMAN.find(
+    y => y.id === id
+  );
 
   if (!yaku) return false;
 
@@ -114,17 +403,21 @@ export function isYakumanAvailable(id, context) {
   }
 
   if (id === "tenhou") {
+
     return !context.open &&
            context.seatWind === "東" &&
            context.method === "tsumo" &&
            !context.riichi;
+
   }
 
   if (id === "chiihou") {
+
     return !context.open &&
            context.seatWind !== "東" &&
            context.method === "tsumo" &&
            !context.riichi;
+
   }
 
   return true;
@@ -140,7 +433,9 @@ export function getYakumanConflicts(
 ) {
   const conflicts = selected.filter(otherId => {
 
-    if (otherId === id) return false;
+    if (otherId === id) {
+      return false;
+    }
 
     return YAKUMAN_EXCLUSIVE_GROUPS.some(
       group =>
@@ -152,6 +447,10 @@ export function getYakumanConflicts(
 
   return [...new Set(conflicts)];
 }
+
+// ====================
+// 役満の選択可否
+// ====================
 
 export function isYakumanCombinationAvailable(
   id,
@@ -179,14 +478,13 @@ export function validateYakumanCombination(
   const ids = [...new Set(selected)];
 
   ids.forEach(id => {
+
     if (!isYakumanAvailable(id, context)) {
-      const name = YAKUMAN.find(
-        y => y.id === id
-      )?.name || id;
 
       throw new Error(
-        `${name}は現在の条件では選択できません`
+        `${getYakumanName(id)}は現在の条件では選択できません`
       );
+
     }
 
     const conflicts = getYakumanConflicts(
@@ -195,21 +493,16 @@ export function validateYakumanCombination(
     );
 
     if (conflicts.length > 0) {
-      const name = YAKUMAN.find(
-        y => y.id === id
-      )?.name || id;
 
-      const conflictNames = conflicts.map(
-        conflictId =>
-          YAKUMAN.find(
-            y => y.id === conflictId
-          )?.name || conflictId
-      );
+      const conflictNames =
+        conflicts.map(getYakumanName);
 
       throw new Error(
-        `${name}と${conflictNames.join("・")}は複合できません`
+        `${getYakumanName(id)}と${conflictNames.join("・")}は複合できません`
       );
+
     }
+
   });
 
   return ids;
@@ -224,83 +517,19 @@ export function toggleYakuman(
   id,
   context
 ) {
-  // 選択済みの場合は解除
-
   if (selected.includes(id)) {
-    return selected.filter(y => y !== id);
-  }
 
-  // 新しい組み合わせを検証
+    return selected.filter(
+      y => y !== id
+    );
+
+  }
 
   const next = [...selected, id];
 
   return validateYakumanCombination(
     next,
     context
-  );
-}
-
-// ====================
-// 通常役の選択・解除
-// ====================
-
-export function toggleYaku(
-  selected,
-  id,
-  context
-) {
-  if (selected.includes(id)) {
-    return selected.filter(y => y !== id);
-  }
-
-  if (!isYakuAvailable(id, context)) {
-    throw new Error("選択できない役です");
-  }
-
-  let next = [...selected];
-
-  EXCLUSIVE_GROUPS.forEach(group => {
-    if (group.includes(id)) {
-      next = next.filter(
-        y => !group.includes(y)
-      );
-    }
-  });
-
-  next.push(id);
-
-  return next;
-}
-
-// ====================
-// 立直・門前ツモの自動追加
-// ====================
-
-export function normalizeYaku(
-  selected,
-  context
-) {
-  let next = [...new Set(selected)];
-
-  if (context.riichi && !context.open) {
-    if (!next.includes("double_riichi")) {
-      next.push("riichi");
-    } else {
-      next = next.filter(y => y !== "riichi");
-    }
-  }
-
-  if (
-    context.method === "tsumo" &&
-    !context.open
-  ) {
-    next.push("tsumo");
-  }
-
-  next = [...new Set(next)];
-
-  return next.filter(id =>
-    isYakuAvailable(id, context)
   );
 }
 
@@ -315,7 +544,11 @@ function validateDora(value) {
     !Number.isInteger(number) ||
     number < 0
   ) {
-    throw new Error("ドラの枚数が不正です");
+
+    throw new Error(
+      "ドラの枚数が不正です"
+    );
+
   }
 
   return number;
@@ -356,13 +589,19 @@ export function resolveFu(
   ];
 
   if (!validFu.includes(fu)) {
-    throw new Error("符数が不正です");
+
+    throw new Error(
+      "符数が不正です"
+    );
+
   }
 
   if (fu === 20 || fu === 25) {
+
     throw new Error(
       "選択した役と符数が一致しません"
     );
+
   }
 
   return fu;
@@ -372,12 +611,10 @@ export function resolveFu(
 // 翻数・符数の集計
 // ====================
 
-export function calculateYaku(input, context) {
-  const selected = normalizeYaku(
-    input.selected || [],
-    context
-  );
-
+export function calculateYaku(
+  input,
+  context
+) {
   const yakumanIds = [
     ...new Set(input.yakuman || [])
   ];
@@ -398,10 +635,10 @@ export function calculateYaku(input, context) {
       han: 0,
       fu: 0,
 
-      // 異なる役満の数を倍率に使用
       yakuman: validYakuman.length,
 
       yaku: validYakuman.map(id => {
+
         const y = YAKUMAN.find(
           item => item.id === id
         );
@@ -411,6 +648,7 @@ export function calculateYaku(input, context) {
           name: y.name,
           yakuman: true
         };
+
       }),
 
       dora: 0,
@@ -419,36 +657,47 @@ export function calculateYaku(input, context) {
       yakuHan: 0,
       doraHan: 0
     };
+
   }
 
   // ====================
-  // 通常役の重複確認
+  // 通常役の自動追加
   // ====================
 
-  EXCLUSIVE_GROUPS.forEach(group => {
-    const count = selected.filter(
-      id => group.includes(id)
-    ).length;
+  const normalized = normalizeYaku(
+    input.selected || [],
+    context
+  );
 
-    if (count > 1) {
-      throw new Error(
-        "重複している役があります"
-      );
-    }
-  });
+  // ====================
+  // 通常役の最終検証
+  // ====================
 
+  const selected =
+    validateYakuCombination(
+      normalized,
+      context
+    );
+
+  // ====================
   // 通常役の翻数集計
+  // ====================
 
   const details = selected.map(id => {
-    const yaku = YAKU.find(y => y.id === id);
+
+    const yaku = YAKU.find(
+      y => y.id === id
+    );
 
     return {
       id: yaku.id,
       name: yaku.name,
+
       han: context.open
         ? yaku.open
         : yaku.closed
     };
+
   });
 
   const yakuHan = details.reduce(
@@ -459,28 +708,56 @@ export function calculateYaku(input, context) {
   // ドラのみの和了は禁止
 
   if (yakuHan === 0) {
-    throw new Error("和了役がありません");
+
+    throw new Error(
+      "和了役がありません"
+    );
+
   }
 
-  const dora = validateDora(input.dora ?? 0);
-  const aka = validateDora(input.aka ?? 0);
+  const dora = validateDora(
+    input.dora ?? 0
+  );
 
-  const ura = context.riichi && !context.open
+  const aka = validateDora(
+    input.aka ?? 0
+  );
+
+  const ura = context.riichi &&
+              !context.open
+
     ? validateDora(input.ura ?? 0)
+
     : 0;
 
   const doraHan = dora + aka + ura;
+
   const han = yakuHan + doraHan;
 
-  // 満貫確定以上は符計算不要
+  // 七対子・平和は符数が確定しているため
+  // 満貫以上でも符数を保持する
 
-  const fu = han >= 5
-    ? 0
-    : resolveFu(
+  const fixedFu =
+    selected.includes("chiitoitsu") ||
+    selected.includes("pinfu");
+
+  const fu = fixedFu
+
+    ? resolveFu(
         selected,
         context,
         input.fu
-      );
+      )
+
+    : han >= 5
+
+      ? 0
+
+      : resolveFu(
+          selected,
+          context,
+          input.fu
+        );
 
   return {
     han,
@@ -499,18 +776,72 @@ export function calculateYaku(input, context) {
 // 通常役ボタン表示用データ
 // ====================
 
-export function getYakuButtons(context) {
-  return YAKU.map(yaku => ({
-    id: yaku.id,
-    name: yaku.name,
-    han: context.open
-      ? yaku.open
-      : yaku.closed,
-    available: isYakuAvailable(
+export function getYakuButtons(
+  context,
+  selected = []
+) {
+  const effective = getEffectiveSelection(
+    selected,
+    context
+  );
+
+  return YAKU.map(yaku => {
+
+    const active =
+      effective.includes(yaku.id);
+
+    const baseAvailable =
+      isYakuAvailable(
+        yaku.id,
+        context
+      );
+
+    const conflicts = getYakuConflicts(
       yaku.id,
-      context
-    )
-  }));
+      effective
+    ).filter(
+      id => !isRiichiSwitch(yaku.id, id)
+    );
+
+    const available =
+      isYakuCombinationAvailable(
+        yaku.id,
+        selected,
+        context
+      );
+
+    return {
+      id: yaku.id,
+      name: yaku.name,
+
+      han: context.open
+        ? yaku.open
+        : yaku.closed,
+
+      active,
+      available,
+      baseAvailable,
+      conflicts,
+
+      conflictNames:
+        conflicts.map(getYakuName),
+
+      disabledReason: !baseAvailable
+
+        ? "成立条件を満たしていません"
+
+        : conflicts.length > 0
+
+          ? "選択中の役と複合できません"
+
+          : !available
+
+            ? "現在の組み合わせでは選択できません"
+
+            : ""
+    };
+
+  });
 }
 
 // ====================
@@ -523,17 +854,20 @@ export function getYakumanButtons(
 ) {
   return YAKUMAN.map(yaku => {
 
-    const active = selected.includes(yaku.id);
+    const active =
+      selected.includes(yaku.id);
 
-    const conflicts = getYakumanConflicts(
-      yaku.id,
-      selected
-    );
+    const conflicts =
+      getYakumanConflicts(
+        yaku.id,
+        selected
+      );
 
-    const baseAvailable = isYakumanAvailable(
-      yaku.id,
-      context
-    );
+    const baseAvailable =
+      isYakumanAvailable(
+        yaku.id,
+        context
+      );
 
     const available =
       baseAvailable &&
@@ -547,14 +881,17 @@ export function getYakumanButtons(
       baseAvailable,
       conflicts,
 
-      conflictNames: conflicts.map(id =>
-        YAKUMAN.find(y => y.id === id)?.name || id
-      ),
+      conflictNames:
+        conflicts.map(getYakumanName),
 
       disabledReason: !baseAvailable
+
         ? "成立条件を満たしていません"
+
         : conflicts.length > 0
+
           ? "選択中の役満と複合できません"
+
           : ""
     };
 
