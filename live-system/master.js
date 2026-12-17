@@ -1,5 +1,5 @@
 // HOM.LEAGUE 4th Season
-// Master Control v1.0
+// Master Control v1.1
 
 import { auth } from "./firebase-config.js";
 
@@ -25,6 +25,12 @@ import {
   subscribeTeams,
   subscribePlayers
 } from "./master-sync.js";
+
+import {
+  isDeletedPlayer,
+  deletePlayer,
+  restorePlayer
+} from "./master-delete.js";
 
 // ========================================
 // 基本設定
@@ -93,29 +99,46 @@ function errorMessage(error) {
 }
 
 function getTeam(teamId) {
-  return teams.find(team => team.id === teamId);
+  return teams.find(
+    team => team.id === teamId
+  );
 }
 
 function isTeamActive(team) {
-  return Boolean(team && team.active !== false);
+  return Boolean(
+    team && team.active !== false
+  );
 }
 
 function isPlayerActive(player) {
-  return player.active !== false &&
+  return !isDeletedPlayer(player) &&
+    player.active !== false &&
     isTeamActive(getTeam(player.teamId));
+}
+
+function getRegisteredPlayers() {
+  return players.filter(
+    player => !isDeletedPlayer(player)
+  );
 }
 
 function requireReady() {
   if (!auth.currentUser) {
-    throw new Error("ログインが必要です");
+    throw new Error(
+      "ログインが必要です"
+    );
   }
 
   if (!connected) {
-    throw new Error("Firebaseに接続されていません");
+    throw new Error(
+      "Firebaseに接続されていません"
+    );
   }
 
   if (!ready) {
-    throw new Error("データ取得が完了していません");
+    throw new Error(
+      "データ取得が完了していません"
+    );
   }
 }
 
@@ -170,8 +193,11 @@ async function execute(
   try {
     if (requireData) {
       requireReady();
+
     } else if (!auth.currentUser || !connected) {
-      throw new Error("ログイン・接続状態を確認してください");
+      throw new Error(
+        "ログイン・接続状態を確認してください"
+      );
     }
 
     setBusy(true);
@@ -206,10 +232,17 @@ function renderConnection() {
 
   if (connected) {
     status.textContent = "接続済み";
-    status.classList.add("connected");
+
+    status.classList.add(
+      "connected"
+    );
+
   } else {
     status.textContent = "再接続待機中";
-    status.classList.add("disconnected");
+
+    status.classList.add(
+      "disconnected"
+    );
   }
 
   updateControls();
@@ -220,12 +253,14 @@ function renderConnection() {
 // ========================================
 
 function renderSummary() {
-  $("team-count").textContent = teams.length;
+  $("team-count").textContent =
+    teams.length;
 
   $("active-team-count").textContent =
     teams.filter(isTeamActive).length;
 
-  $("player-count").textContent = players.length;
+  $("player-count").textContent =
+    getRegisteredPlayers().length;
 
   $("active-player-count").textContent =
     players.filter(isPlayerActive).length;
@@ -273,9 +308,15 @@ function renderTeams() {
       team.color || "#354761"
     );
 
-    const color = element("div", "team-color");
+    const color = element(
+      "div",
+      "team-color"
+    );
 
-    const info = element("div", "team-info");
+    const info = element(
+      "div",
+      "team-info"
+    );
 
     const name = element(
       "div",
@@ -283,7 +324,7 @@ function renderTeams() {
       team.name
     );
 
-    const members = players.filter(
+    const members = getRegisteredPlayers().filter(
       player => player.teamId === team.id
     );
 
@@ -328,7 +369,10 @@ function renderTeams() {
       changeTeamActive(team);
     };
 
-    actions.append(editButton, activeButton);
+    actions.append(
+      editButton,
+      activeButton
+    );
 
     card.append(
       color,
@@ -367,21 +411,60 @@ function renderTeamFilter() {
 }
 
 // ========================================
+// 削除済みフィルター追加
+// ========================================
+
+function setupDeletedFilter() {
+  const select = $("active-filter");
+
+  const exists = Array.from(
+    select.options
+  ).some(
+    option => option.value === "deleted"
+  );
+
+  if (!exists) {
+    select.add(
+      new Option(
+        "削除済み",
+        "deleted"
+      )
+    );
+  }
+}
+
+// ========================================
 // 選手一覧
 // ========================================
 
 function renderPlayers() {
   const container = $("player-list");
 
-  const teamFilter = $("team-filter").value;
-  const activeFilter = $("active-filter").value;
+  const teamFilter =
+    $("team-filter").value;
+
+  const activeFilter =
+    $("active-filter").value;
 
   const search = $("player-search")
     .value.trim().toLowerCase();
 
   const filtered = players.filter(player => {
     const team = getTeam(player.teamId);
+
     const active = isPlayerActive(player);
+
+    const deleted =
+      isDeletedPlayer(player);
+
+    // 削除済み選手は専用フィルターで表示
+
+    if (activeFilter === "deleted") {
+      if (!deleted) return false;
+
+    } else {
+      if (deleted) return false;
+    }
 
     if (
       teamFilter !== "all" &&
@@ -390,11 +473,17 @@ function renderPlayers() {
       return false;
     }
 
-    if (activeFilter === "active" && !active) {
+    if (
+      activeFilter === "active" &&
+      !active
+    ) {
       return false;
     }
 
-    if (activeFilter === "inactive" && active) {
+    if (
+      activeFilter === "inactive" &&
+      active
+    ) {
       return false;
     }
 
@@ -404,7 +493,8 @@ function renderPlayers() {
       team?.name || ""
     ].join(" ").toLowerCase();
 
-    return !search || searchText.includes(search);
+    return !search ||
+      searchText.includes(search);
   });
 
   container.replaceChildren();
@@ -428,7 +518,12 @@ function renderPlayers() {
 
   filtered.forEach(player => {
     const team = getTeam(player.teamId);
-    const active = isPlayerActive(player);
+
+    const active =
+      isPlayerActive(player);
+
+    const deleted =
+      isDeletedPlayer(player);
 
     const row = element(
       "tr",
@@ -436,11 +531,15 @@ function renderPlayers() {
     );
 
     const idCell = element(
-      "td", "", player.id
+      "td",
+      "",
+      player.id
     );
 
     const nameCell = element(
-      "td", "", player.name
+      "td",
+      "",
+      player.name
     );
 
     const teamCell = element("td");
@@ -460,11 +559,25 @@ function renderPlayers() {
 
     const statusCell = element("td");
 
-    statusCell.appendChild(
-      createStatusBadge(active)
-    );
+    // 削除済み状態の表示
+
+    if (deleted) {
+      statusCell.appendChild(
+        element(
+          "span",
+          "status-badge inactive",
+          "削除済み"
+        )
+      );
+
+    } else {
+      statusCell.appendChild(
+        createStatusBadge(active)
+      );
+    }
 
     if (
+      !deleted &&
       player.active !== false &&
       !isTeamActive(team)
     ) {
@@ -484,34 +597,87 @@ function renderPlayers() {
       "player-actions"
     );
 
-    const editButton = element(
-      "button",
-      "small-button",
-      "編集"
-    );
+    // 削除済み選手には復元ボタンのみ表示
 
-    editButton.type = "button";
+    if (deleted) {
+      const restoreButton = element(
+        "button",
+        "small-button",
+        "復元"
+      );
 
-    editButton.onclick = () => {
-      openPlayerDialog(player);
-    };
+      restoreButton.type = "button";
 
-    const playerEnabled =
-      player.active !== false;
+      restoreButton.onclick = () => {
+        changePlayerDeleted(
+          player,
+          false
+        );
+      };
 
-    const activeButton = element(
-      "button",
-      `small-button${playerEnabled ? " danger-button" : ""}`,
-      playerEnabled ? "無効化" : "有効化"
-    );
+      actions.appendChild(
+        restoreButton
+      );
 
-    activeButton.type = "button";
+    } else {
 
-    activeButton.onclick = () => {
-      changePlayerActive(player);
-    };
+      // 編集ボタン
 
-    actions.append(editButton, activeButton);
+      const editButton = element(
+        "button",
+        "small-button",
+        "編集"
+      );
+
+      editButton.type = "button";
+
+      editButton.onclick = () => {
+        openPlayerDialog(player);
+      };
+
+      // 有効・無効切り替え
+
+      const playerEnabled =
+        player.active !== false;
+
+      const activeButton = element(
+        "button",
+        `small-button${playerEnabled ? " danger-button" : ""}`,
+        playerEnabled
+          ? "無効化"
+          : "有効化"
+      );
+
+      activeButton.type = "button";
+
+      activeButton.onclick = () => {
+        changePlayerActive(player);
+      };
+
+      // 削除ボタン
+
+      const deleteButton = element(
+        "button",
+        "small-button danger-button",
+        "削除"
+      );
+
+      deleteButton.type = "button";
+
+      deleteButton.onclick = () => {
+        changePlayerDeleted(
+          player,
+          true
+        );
+      };
+
+      actions.append(
+        editButton,
+        activeButton,
+        deleteButton
+      );
+    }
+
     actionCell.appendChild(actions);
 
     row.append(
@@ -567,7 +733,8 @@ async function initialize() {
   }
 
   await execute(async () => {
-    const result = await initializeMasterData();
+    const result =
+      await initializeMasterData();
 
     await refreshMaster();
 
@@ -586,7 +753,7 @@ async function initialize() {
 
     setMessage(
       "master-message",
-      `初期登録完了：${teams.length}チーム・${players.length}選手`,
+      `初期登録完了：${teams.length}チーム・${getRegisteredPlayers().length}選手`,
       "success"
     );
   });
@@ -609,7 +776,9 @@ async function openTeamDialog(team = null) {
     const nextOrder =
       Math.max(
         0,
-        ...teams.map(t => Number(t.order) || 0)
+        ...teams.map(
+          t => Number(t.order) || 0
+        )
       ) + 1;
 
     $("team-dialog-title").textContent =
@@ -647,7 +816,8 @@ async function submitTeam(event) {
   event.preventDefault();
 
   await execute(async () => {
-    const logo = $("team-logo").value.trim();
+    const logo =
+      $("team-logo").value.trim();
 
     if (logo) {
       const url = new URL(logo);
@@ -687,13 +857,18 @@ async function submitTeam(event) {
 // 選手編集
 // ========================================
 
-function renderPlayerTeamOptions(selected = "") {
+function renderPlayerTeamOptions(
+  selected = ""
+) {
   const select = $("player-team");
 
   select.replaceChildren();
 
   select.appendChild(
-    new Option("所属チームを選択", "")
+    new Option(
+      "所属チームを選択",
+      ""
+    )
   );
 
   teams.forEach(team => {
@@ -712,13 +887,21 @@ function renderPlayerTeamOptions(selected = "") {
   select.value = selected;
 }
 
-async function openPlayerDialog(player = null) {
+async function openPlayerDialog(
+  player = null
+) {
   if (busy) return;
 
   await execute(async () => {
     if (!teams.length) {
       throw new Error(
         "先にチームを登録してください"
+      );
+    }
+
+    if (isDeletedPlayer(player)) {
+      throw new Error(
+        "削除済みの選手は先に復元してください"
       );
     }
 
@@ -762,6 +945,16 @@ async function submitPlayer(event) {
       active: $("player-active").checked
     };
 
+    const current = players.find(
+      p => p.id === player.id
+    );
+
+    if (isDeletedPlayer(current)) {
+      throw new Error(
+        "削除済みの選手は先に復元してください"
+      );
+    }
+
     await savePlayer(player);
 
     await refreshMaster();
@@ -784,8 +977,11 @@ async function submitPlayer(event) {
 async function changeTeamActive(team) {
   if (busy) return;
 
-  const next = !isTeamActive(team);
-  const label = next ? "有効化" : "無効化";
+  const next =
+    !isTeamActive(team);
+
+  const label =
+    next ? "有効化" : "無効化";
 
   const message = next
     ? `${team.name} を有効化しますか？`
@@ -794,7 +990,10 @@ async function changeTeamActive(team) {
   if (!window.confirm(message)) return;
 
   await execute(async () => {
-    await setTeamActive(team.id, next);
+    await setTeamActive(
+      team.id,
+      next
+    );
 
     await refreshMaster();
 
@@ -809,8 +1008,24 @@ async function changeTeamActive(team) {
 async function changePlayerActive(player) {
   if (busy) return;
 
-  const next = player.active === false;
-  const label = next ? "有効化" : "無効化";
+  const current = players.find(
+    p => p.id === player.id
+  );
+
+  if (!current || isDeletedPlayer(current)) {
+    setMessage(
+      "master-message",
+      "削除済みの選手は先に復元してください",
+      "error"
+    );
+
+    return;
+  }
+
+  const next = current.active === false;
+
+  const label =
+    next ? "有効化" : "無効化";
 
   if (!window.confirm(
     `${player.name} を${label}しますか？`
@@ -819,13 +1034,54 @@ async function changePlayerActive(player) {
   }
 
   await execute(async () => {
-    await setPlayerActive(player.id, next);
+    await setPlayerActive(
+      player.id,
+      next
+    );
 
     await refreshMaster();
 
     setMessage(
       "master-message",
       `${player.name} を${label}しました`,
+      "success"
+    );
+  });
+}
+
+// ========================================
+// 選手削除・復元
+// ========================================
+
+async function changePlayerDeleted(
+  player,
+  deleted
+) {
+  if (busy) return;
+
+  const message = deleted
+    ? `${player.name}（${player.id}）を削除しますか？\n過去の試合記録は保持されます。`
+    : `${player.name}（${player.id}）を復元しますか？\n復元直後は無効状態になります。`;
+
+  if (!window.confirm(message)) {
+    return;
+  }
+
+  await execute(async () => {
+    if (deleted) {
+      await deletePlayer(player.id);
+
+    } else {
+      await restorePlayer(player.id);
+    }
+
+    await refreshMaster();
+
+    setMessage(
+      "master-message",
+      deleted
+        ? `${player.name} を削除しました`
+        : `${player.name} を復元しました`,
       "success"
     );
   });
@@ -853,7 +1109,9 @@ function startSubscriptions() {
   const generation = authGeneration;
 
   const onError = error => {
-    if (generation !== authGeneration) return;
+    if (generation !== authGeneration) {
+      return;
+    }
 
     ready = false;
 
@@ -868,23 +1126,29 @@ function startSubscriptions() {
 
   unsubscribeTeams = subscribeTeams(
     data => {
-      if (generation !== authGeneration) return;
+      if (generation !== authGeneration) {
+        return;
+      }
 
       teams = data;
 
       render();
     },
+
     onError
   );
 
   unsubscribePlayers = subscribePlayers(
     data => {
-      if (generation !== authGeneration) return;
+      if (generation !== authGeneration) {
+        return;
+      }
 
       players = data;
 
       render();
     },
+
     onError
   );
 }
@@ -952,15 +1216,21 @@ async function handleAuth(user) {
   teams = [];
   players = [];
 
-  ["team-dialog", "player-dialog"].forEach(id => {
-    if ($(id).open) {
-      $(id).close();
-    }
-  });
+  ["team-dialog", "player-dialog"]
+    .forEach(id => {
+      if ($(id).open) {
+        $(id).close();
+      }
+    });
 
-  $("login-panel").hidden = Boolean(user);
-  $("master-panel").hidden = !user;
-  $("logout-btn").hidden = !user;
+  $("login-panel").hidden =
+    Boolean(user);
+
+  $("master-panel").hidden =
+    !user;
+
+  $("logout-btn").hidden =
+    !user;
 
   setMessage("master-message");
 
@@ -968,13 +1238,16 @@ async function handleAuth(user) {
 
   if (!user) {
     $("password").value = "";
+
     return;
   }
 
   try {
     await refreshMaster();
 
-    if (generation !== authGeneration) return;
+    if (generation !== authGeneration) {
+      return;
+    }
 
     startSubscriptions();
 
@@ -985,7 +1258,9 @@ async function handleAuth(user) {
     );
 
   } catch (error) {
-    if (generation !== authGeneration) return;
+    if (generation !== authGeneration) {
+      return;
+    }
 
     ready = false;
 
@@ -1005,12 +1280,14 @@ async function handleAuth(user) {
 
 function bindEvents() {
   $("login-form").addEventListener(
-    "submit", login
+    "submit",
+    login
   );
 
   $("logout-btn").onclick = logout;
 
-  $("initialize-btn").onclick = initialize;
+  $("initialize-btn").onclick =
+    initialize;
 
   $("refresh-btn").onclick = () => {
     execute(async () => {
@@ -1023,6 +1300,7 @@ function bindEvents() {
         "データを再取得しました",
         "success"
       );
+
     }, "master-message", false);
   };
 
@@ -1035,29 +1313,43 @@ function bindEvents() {
   };
 
   $("team-form").addEventListener(
-    "submit", submitTeam
+    "submit",
+    submitTeam
   );
 
   $("player-form").addEventListener(
-    "submit", submitPlayer
+    "submit",
+    submitPlayer
   );
 
   $("team-cancel-btn").onclick = () => {
-    if (!busy) $("team-dialog").close();
+    if (!busy) {
+      $("team-dialog").close();
+    }
   };
 
   $("player-cancel-btn").onclick = () => {
-    if (!busy) $("player-dialog").close();
+    if (!busy) {
+      $("player-dialog").close();
+    }
   };
 
-  ["team-dialog", "player-dialog"].forEach(id => {
-    $(id).addEventListener("cancel", event => {
-      if (busy) event.preventDefault();
+  ["team-dialog", "player-dialog"]
+    .forEach(id => {
+      $(id).addEventListener(
+        "cancel",
+
+        event => {
+          if (busy) {
+            event.preventDefault();
+          }
+        }
+      );
     });
-  });
 
   $("team-color").addEventListener(
     "input",
+
     () => {
       $("team-color-code").value =
         $("team-color").value.toUpperCase();
@@ -1066,6 +1358,7 @@ function bindEvents() {
 
   $("team-color-code").addEventListener(
     "input",
+
     () => {
       const color =
         $("team-color-code").value.trim();
@@ -1077,15 +1370,18 @@ function bindEvents() {
   );
 
   $("team-filter").addEventListener(
-    "change", renderPlayers
+    "change",
+    renderPlayers
   );
 
   $("active-filter").addEventListener(
-    "change", renderPlayers
+    "change",
+    renderPlayers
   );
 
   $("player-search").addEventListener(
-    "input", renderPlayers
+    "input",
+    renderPlayers
   );
 }
 
@@ -1094,22 +1390,30 @@ function bindEvents() {
 // ========================================
 
 function init() {
+  setupDeletedFilter();
+
   bindEvents();
 
   updateControls();
 
   subscribeConnection(value => {
     connected = value;
+
     renderConnection();
   });
 
-  onAuthStateChanged(auth, handleAuth);
+  onAuthStateChanged(
+    auth,
+    handleAuth
+  );
 }
 
 if (document.readyState === "loading") {
   document.addEventListener(
-    "DOMContentLoaded", init
+    "DOMContentLoaded",
+    init
   );
+
 } else {
   init();
 }
