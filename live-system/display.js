@@ -1,6 +1,5 @@
-
 // HOM.LEAGUE 4th Season
-// Live Display Engine v1.0
+// Live Display Engine v1.1
 
 import {
   subscribeLive,
@@ -87,18 +86,60 @@ function formatLeaguePoint(value) {
     number.toFixed(1);
 }
 
+// ====================
+// チームカラー取得
+// ====================
+
+function resolveTeamColor(color) {
+  if (
+    typeof color === "string" &&
+    /^#[0-9A-Fa-f]{6}$/.test(color)
+  ) {
+    return color;
+  }
+
+  return "#354761";
+}
+
+// ====================
+// 選手情報取得
+// ====================
+
 function getPlayers(data) {
   return WINDS.map((wind, i) => {
     const player = data?.players?.[i];
 
     return {
       id: player?.id || "",
-      name: player?.name || `選手${i + 1}`,
-      teamId: player?.teamId || "",
-      seat: player?.seat || wind,
-      score: player?.score ?? 25000,
-      riichi: player?.riichi === true,
-      open: player?.open === true
+
+      name:
+        player?.name || `選手${i + 1}`,
+
+      teamId:
+        player?.teamId || "",
+
+      teamName:
+        player?.teamName || "",
+
+      teamColor:
+        resolveTeamColor(
+          player?.teamColor
+        ),
+
+      teamLogo:
+        player?.teamLogo || "",
+
+      seat:
+        player?.seat || wind,
+
+      score:
+        player?.score ?? 25000,
+
+      riichi:
+        player?.riichi === true,
+
+      open:
+        player?.open === true
     };
   });
 }
@@ -162,7 +203,10 @@ function renderConnection() {
 // ====================
 
 function renderMatchInfo(data) {
-  setText("table-name", `${table}卓`);
+  setText(
+    "table-name",
+    `${table}卓`
+  );
 
   setText(
     "match-id",
@@ -189,10 +233,13 @@ function renderMatchInfo(data) {
 
   setText(
     "updated-at",
+
     Number.isFinite(updatedAt) &&
     updatedAt > 0
+
       ? new Date(updatedAt)
           .toLocaleTimeString("ja-JP")
+
       : "―"
   );
 }
@@ -223,9 +270,23 @@ function renderPlayers(data) {
       "player-card player-row"
     );
 
-    card.dataset.playerIndex = String(i);
-    card.dataset.playerId = player.id;
-    card.dataset.teamId = player.teamId;
+    card.dataset.playerIndex =
+      String(i);
+
+    card.dataset.playerId =
+      player.id;
+
+    card.dataset.teamId =
+      player.teamId;
+
+    // チームカラー反映
+
+    card.style.setProperty(
+      "--team-color",
+      player.teamColor
+    );
+
+    // 親・立直・副露状態
 
     card.classList.toggle(
       "dealer",
@@ -265,14 +326,20 @@ function renderPlayers(data) {
 
     info.appendChild(name);
 
-    if (player.teamId) {
-      info.appendChild(
-        element(
-          "div",
-          "player-team",
-          player.teamId
-        )
+    // チーム名表示
+
+    const teamLabel =
+      player.teamName ||
+      player.teamId;
+
+    if (teamLabel) {
+      const team = element(
+        "div",
+        "player-team",
+        teamLabel
       );
+
+      info.appendChild(team);
     }
 
     // 持ち点
@@ -349,15 +416,21 @@ function getYakuNames(result) {
     .filter(Boolean);
 
   if (result.dora > 0) {
-    names.push(`ドラ${result.dora}`);
+    names.push(
+      `ドラ${result.dora}`
+    );
   }
 
   if (result.aka > 0) {
-    names.push(`赤ドラ${result.aka}`);
+    names.push(
+      `赤ドラ${result.aka}`
+    );
   }
 
   if (result.ura > 0) {
-    names.push(`裏ドラ${result.ura}`);
+    names.push(
+      `裏ドラ${result.ura}`
+    );
   }
 
   return names;
@@ -395,7 +468,8 @@ function renderChanges(container, hand) {
   );
 
   WINDS.forEach((wind, i) => {
-    const player = hand.players?.[i];
+    const player =
+      hand.players?.[i];
 
     const value =
       Number(result.changes?.[i] ?? 0);
@@ -427,7 +501,10 @@ function renderChanges(container, hand) {
       value < 0
     );
 
-    row.append(name, point);
+    row.append(
+      name,
+      point
+    );
 
     changes.appendChild(row);
   });
@@ -486,7 +563,9 @@ function renderWin(container, hand) {
     );
   });
 
-  container.appendChild(yakuContainer);
+  container.appendChild(
+    yakuContainer
+  );
 
   container.appendChild(
     element(
@@ -496,7 +575,8 @@ function renderWin(container, hand) {
     )
   );
 
-  const points = result.points || {};
+  const points =
+    result.points || {};
 
   let payment = "";
 
@@ -558,7 +638,8 @@ function renderDraw(container, hand) {
   );
 
   WINDS.forEach((wind, i) => {
-    const player = hand.players?.[i];
+    const player =
+      hand.players?.[i];
 
     const isTenpai =
       result.tenpai?.[i] === true;
@@ -585,7 +666,9 @@ function renderDraw(container, hand) {
       element(
         "span",
         "tenpai-status",
-        isTenpai ? "聴牌" : "ノーテン"
+        isTenpai
+          ? "聴牌"
+          : "ノーテン"
       )
     );
 
@@ -601,6 +684,7 @@ function renderDraw(container, hand) {
     element(
       "div",
       "draw-description",
+
       dealerTenpai
         ? "親聴牌・連荘"
         : "親ノーテン・次局へ"
@@ -647,13 +731,24 @@ function renderLastHand(data) {
   );
 
   if (hand.result.type === "win") {
-    renderWin(resultBox, hand);
+    renderWin(
+      resultBox,
+      hand
+    );
 
-  } else if (hand.result.type === "draw") {
-    renderDraw(resultBox, hand);
+  } else if (
+    hand.result.type === "draw"
+  ) {
+    renderDraw(
+      resultBox,
+      hand
+    );
   }
 
-  renderChanges(resultBox, hand);
+  renderChanges(
+    resultBox,
+    hand
+  );
 
   container.appendChild(resultBox);
 }
