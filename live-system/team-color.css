@@ -1,0 +1,48 @@
+/* ========================================
+   HOM.LEAGUE 4th Season
+   Team Color CSS v1.0
+======================================== */
+
+/* 選手カード全体 */
+
+.player-card {
+
+  background-image: linear-gradient(
+    110deg,
+    color-mix(
+      in srgb,
+      var(--team-color) 30%,
+      var(--bg)
+    ),
+    var(--bg) 85%
+  );
+
+}
+
+/* 選手名・チーム名の背景 */
+
+.player-info {
+
+  background-color: var(--team-color);
+
+  border-radius: 5px;
+
+  padding-inline: 6px;
+
+}
+
+/* 選手名 */
+
+.player-name {
+
+  color: var(--team-text-color, #ffffff);
+
+}
+
+/* チーム名 */
+
+.player-team {
+
+  color: var(--team-text-color, #ffffff);
+
+}
