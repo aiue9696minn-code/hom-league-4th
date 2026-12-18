@@ -1,6 +1,5 @@
-
 // HOM.LEAGUE 4th Season
-// Yaku Engine v1.2
+// Yaku Engine v1.3
 
 import {
   YAKU,
@@ -619,9 +618,7 @@ export function calculateYaku(
     ...new Set(input.yakuman || [])
   ];
 
-  // ====================
   // 役満処理
-  // ====================
 
   if (yakumanIds.length > 0) {
 
@@ -660,18 +657,14 @@ export function calculateYaku(
 
   }
 
-  // ====================
   // 通常役の自動追加
-  // ====================
 
   const normalized = normalizeYaku(
     input.selected || [],
     context
   );
 
-  // ====================
   // 通常役の最終検証
-  // ====================
 
   const selected =
     validateYakuCombination(
@@ -679,9 +672,7 @@ export function calculateYaku(
       context
     );
 
-  // ====================
   // 通常役の翻数集計
-  // ====================
 
   const details = selected.map(id => {
 
@@ -723,6 +714,14 @@ export function calculateYaku(
     input.aka ?? 0
   );
 
+  // 赤ドラは最大3枚まで
+
+  if (aka > 3) {
+    throw new Error(
+      "赤ドラは最大3枚までです"
+    );
+  }
+
   const ura = context.riichi &&
               !context.open
 
@@ -734,8 +733,7 @@ export function calculateYaku(
 
   const han = yakuHan + doraHan;
 
-  // 七対子・平和は符数が確定しているため
-  // 満貫以上でも符数を保持する
+  // 七対子・平和は符数を保持
 
   const fixedFu =
     selected.includes("chiitoitsu") ||
