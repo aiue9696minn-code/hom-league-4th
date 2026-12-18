@@ -1,5 +1,5 @@
 // HOM.LEAGUE 4th Season
-// Live Display Engine v1.1
+// Live Display Engine v1.2
 
 import {
   subscribeLive,
@@ -99,6 +99,44 @@ function resolveTeamColor(color) {
   }
 
   return "#354761";
+}
+
+// ====================
+// 文字色の自動判定
+// ====================
+
+function getTeamTextColor(color) {
+  const hex = resolveTeamColor(color);
+
+  const rgb = [1, 3, 5].map(index =>
+    parseInt(
+      hex.slice(index, index + 2),
+      16
+    ) / 255
+  );
+
+  const linear = rgb.map(value =>
+    value <= 0.04045
+
+      ? value / 12.92
+
+      : Math.pow(
+          (value + 0.055) / 1.055,
+          2.4
+        )
+  );
+
+  const luminance =
+    linear[0] * 0.2126 +
+    linear[1] * 0.7152 +
+    linear[2] * 0.0722;
+
+  // 明るい背景は黒文字
+  // 暗い背景は白文字
+
+  return luminance > 0.179
+    ? "#000000"
+    : "#FFFFFF";
 }
 
 // ====================
@@ -284,6 +322,13 @@ function renderPlayers(data) {
     card.style.setProperty(
       "--team-color",
       player.teamColor
+    );
+
+    // 背景色に合わせた文字色
+
+    card.style.setProperty(
+      "--team-text-color",
+      getTeamTextColor(player.teamColor)
     );
 
     // 親・立直・副露状態
@@ -865,6 +910,21 @@ function render(data) {
 // ====================
 
 function initDisplay() {
+
+  // 共通チームカラーCSSの読み込み
+
+  const style =
+    document.createElement("link");
+
+  style.rel = "stylesheet";
+
+  style.href = new URL(
+    "./team-color.css",
+    import.meta.url
+  ).href;
+
+  document.head.appendChild(style);
+
   document.body.dataset.table = table;
 
   setText(
