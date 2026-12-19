@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101e36">
+<title>選手詳細 | HOM.LEAGUE</title>
+
+<style>
+:root{
+  color-scheme:dark;--bg:#0b1322;--panel:#16233a;
+  --line:#31415d;--gold:#e6c477;--text:#f1f4fa;
+  --muted:#a9b8ce;--green:#85e1bd;--red:#f9a1a1
+}
+
+*{box-sizing:border-box}
+
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:system-ui,"Noto Sans JP",sans-serif;
+  font-variant-numeric:tabular-nums
+}
+
+header{
+  border-bottom:1px solid #b79a5a;
+  background:linear-gradient(110deg,#1f3454,#101b2e 70%)
+}
+
+.wrap{
+  width:min(1100px,100%);
+  margin:auto;
+  padding:0 22px
+}
+
+.header-inner{
+  min-height:86px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px
+}
+
+.brand{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  font-weight:800
+}
+
+.brand img{
+  width:118px;
+  height:80px;
+  object-fit:contain
+}
+
+.brand small{
+  display:block;
+  color:var(--gold);
+  font-size:.72rem;
+  font-weight:600
+}
+
+a{color:var(--gold);text-decoration:none}
+
+a:hover{text-decoration:underline}
+
+main{
+  padding-top:24px!important;
+  padding-bottom:36px!important
+}
+
+h1{
+  font-size:clamp(1.8rem,5vw,2.9rem);
+  margin:6px 0 8px;
+  overflow-wrap:anywhere
+}
+
+h2{
+  font-size:1.13rem;
+  margin:0 0 14px
+}
+
+.player-id,.muted,.notice{
+  color:var(--muted)
+}
+
+.player-id{font-size:.8rem}
+
+.notice{
+  margin:14px 0;
+  line-height:1.6;
+  font-size:.84rem
+}
+
+.tabs{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:18px 0
+}
+
+button{
+  font:inherit;
+  color:var(--text);
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:6px;
+  padding:9px 15px;
+  cursor:pointer
+}
+
+button:hover{
+  border-color:var(--gold)
+}
+
+button[aria-pressed=true]{
+  background:var(--gold);
+  border-color:var(--gold);
+  color:#111827;
+  font-weight:800
+}
+
+button:focus-visible,a:focus-visible{
+  outline:2px solid var(--gold);
+  outline-offset:3px
+}
+
+.hero{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:10px
+}
+
+.card,.panel{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:8px
+}
+
+.card{
+  border-top:2px solid var(--gold);
+  padding:16px
+}
+
+.card span,.metric span{
+  display:block;
+  color:var(--muted);
+  font-size:.8rem
+}
+
+.card strong{
+  display:block;
+  font-size:clamp(1.2rem,3.5vw,1.9rem);
+  margin-top:5px
+}
+
+.panel{
+  padding:18px;
+  margin-top:14px
+}
+
+.pos{color:var(--green)}
+
+.neg{color:var(--red)}
+
+/* 着順分布 */
+
+.rank-bar{
+  display:flex;
+  overflow:hidden;
+  height:35px;
+  border-radius:5px;
+  background:#26354b
+}
+
+.segment{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  min-width:0;
+  overflow:hidden;
+  color:#131820;
+  font-weight:800;
+  white-space:nowrap;
+  font-size:.82rem
+}
+
+.rank-1{background:#e6c477}
+.rank-2{background:#bbc6d6}
+.rank-3{background:#c99975}
+.rank-4{background:#a24b5a;color:white}
+
+.legend{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px;
+  margin-top:13px
+}
+
+.legend-item{
+  display:flex;
+  gap:7px;
+  align-items:flex-start
+}
+
+.swatch{
+  border-radius:3px;
+  width:10px;
+  height:10px;
+  flex:none;
+  margin-top:5px
+}
+
+.legend-item span{
+  font-size:.8rem;
+  color:var(--muted)
+}
+
+.legend-item strong{
+  display:block;
+  font-size:.95rem
+}
+
+/* 詳細スタッツ */
+
+.two-col{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:14px
+}
+
+.metrics{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px
+}
+
+.metric{
+  border-bottom:1px solid var(--line);
+  padding-bottom:9px
+}
+
+.metric strong{
+  display:block;
+  margin-top:4px;
+  font-size:1.25rem
+}
+
+/* 成績一覧 */
+
+.table-wrap{
+  overflow-x:auto;
+  outline-offset:3px
+}
+
+table{
+  width:100%;
+  border-collapse:collapse;
+  min-width:580px
+}
+
+th,td{
+  text-align:right;
+  padding:10px 9px;
+  border-bottom:1px solid var(--line);
+  white-space:nowrap
+}
+
+th{
+  font-size:.8rem;
+  color:var(--muted)
+}
+
+th:first-child,td:first-child{
+  text-align:left
+}
+
+/* ポイントグラフ */
+
+.point-track{
+  display:flex;
+  width:100%;
+  height:13px;
+  border-radius:3px;
+  background:#26354b
+}
+
+.point-half{
+  position:relative;
+  width:50%;
+  display:flex
+}
+
+.point-half.left{
+  justify-content:flex-end;
+  border-right:1px solid #a9b8ce
+}
+
+.point-fill{
+  height:100%;
+  border-radius:2px
+}
+
+.point-fill.pos{
+  background:var(--green)
+}
+
+.point-fill.neg{
+  background:var(--red)
+}
+
+.point-row{
+  display:grid;
+  grid-template-columns:90px 1fr 82px;
+  align-items:center;
+  gap:10px;
+  margin:12px 0
+}
+
+.point-value{
+  text-align:right;
+  font-weight:700
+}
+
+#message{
+  padding:20px;
+  color:var(--muted)
+}
+
+/* スマホ対応 */
+
+@media(max-width:640px){
+
+  .wrap{
+    padding-left:12px;
+    padding-right:12px
+  }
+
+  .header-inner{min-height:68px}
+
+  .brand img{
+    width:83px;
+    height:60px
+  }
+
+  .brand{
+    font-size:.85rem;
+    gap:4px
+  }
+
+  header a{font-size:.83rem}
+
+  .hero{
+    grid-template-columns:repeat(2,minmax(0,1fr))
+  }
+
+  .two-col{
+    grid-template-columns:1fr;
+    gap:0
+  }
+
+  .legend{
+    grid-template-columns:repeat(2,minmax(0,1fr))
+  }
+
+  .panel,.card{padding:13px}
+
+  .point-row{
+    grid-template-columns:76px 1fr 70px;
+    gap:6px;
+    font-size:.82rem
+  }
+
+  .tabs button{
+    padding:8px 12px;
+    font-size:.84rem
+  }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="wrap header-inner">
+
+    <div class="brand">
+
+      <img id="logo"
+           src="./HOM_LEAGUE_logo_transparent.png"
+           alt="HOM.LEAGUE ロゴ">
+
+      <div>
+        HOM.LEAGUE
+        <small>PLAYER PROFILE</small>
+      </div>
+
+    </div>
+
+    <a id="back"
+       href="./historical-stats.html">
+      ← 個人成績一覧
+    </a>
+
+  </div>
+</header>
+
+<main class="wrap">
+
+  <p id="message" role="status">
+    読み込み中...
+  </p>
+
+  <div id="profile" hidden>
+
+    <span class="player-id" id="player-id"></span>
+
+    <h1 id="name"></h1>
+
+    <nav id="tabs"
+         class="tabs"
+         aria-label="シーズン">
+    </nav>
+
+    <div class="hero" id="hero"></div>
+
+    <p class="notice" id="notice"></p>
+
+    <!-- 着順分布 -->
+
+    <section class="panel">
+
+      <h2>着順分布</h2>
+
+      <div class="rank-bar"
+           id="rank-bar"
+           aria-label="着順分布">
+      </div>
+
+      <div class="legend" id="legend"></div>
+
+    </section>
+
+    <!-- 詳細成績 -->
+
+    <div class="two-col">
+
+      <section class="panel">
+
+        <h2>対局成績</h2>
+
+        <div class="metrics" id="play"></div>
+
+      </section>
+
+      <section class="panel">
+
+        <h2>打点・素点</h2>
+
+        <div class="metrics" id="points"></div>
+
+      </section>
+
+    </div>
+
+    <!-- ポイントグラフ -->
+
+    <section class="panel">
+
+      <h2>シーズン別ポイント</h2>
+
+      <div id="point-chart"></div>
+
+    </section>
+
+    <!-- シーズン別成績 -->
+
+    <section class="panel">
+
+      <h2>シーズン別成績</h2>
+
+      <div class="table-wrap"
+           tabindex="0"
+           aria-label="シーズン別成績表">
+
+        <table>
+
+          <thead>
+            <tr>
+              <th>シーズン</th>
+              <th>ポイント</th>
+              <th>試合数</th>
+              <th>平均順位</th>
+              <th>和了率</th>
+              <th>放銃率</th>
+            </tr>
+          </thead>
+
+          <tbody id="season-table"></tbody>
+
+        </table>
+
+      </div>
+
+    </section>
+
+  </div>
+
+</main>
+
+<script type="module">
+
+const $ = id => document.getElementById(id);
+
+$("logo").addEventListener(
+  "error",
+  () => $("logo").hidden = true
+);
+
+if ($("logo").complete &&
+    !$("logo").naturalWidth) {
+
+  $("logo").hidden = true;
+
+}
+
+// ====================
+// 共通処理
+// ====================
+
+function node(tag,text){
+
+  const el = document.createElement(tag);
+
+  if(text !== undefined){
+    el.textContent = text;
+  }
+
+  return el;
+}
+
+function seasonLabel(s){
+
+  return s === "all"
+    ? "通算"
+    : ({
+        1:"1st",
+        2:"2nd",
+        3:"3rd"
+      }[s] || s+"th") + " Season";
+
+}
+
+function shortLabel(s){
+
+  return ({
+    1:"1st",
+    2:"2nd",
+    3:"3rd"
+  }[s] || s+"th")+"";
+
+}
+
+function colorPoints(el,value){
+
+  if(value > 0){
+    el.classList.add("pos");
+  }
+
+  if(value < 0){
+    el.classList.add("neg");
+  }
+
+}
+
+try{
+
+  const {
+    getHistoricalPlayerStats,
+    getHistoricalRanking,
+    getHistoricalStatsMeta,
+    formatHistoricalNumber,
+    formatHistoricalRate
+  } = await import("./historical-stats-engine.js");
+
+  const params = new URLSearchParams(
+    location.search
+  );
+
+  const id = params.get("id");
+
+  const career = getHistoricalPlayerStats(
+    id,
+    "all"
+  );
+
+  if(!career){
+
+    $("message").textContent =
+      "指定された選手の成績が見つかりません。個人成績一覧から選手を選んでください。";
+
+  }else{
+
+    const requested = Number(
+      params.get("season")
+    );
+
+    let season = career.seasons.includes(
+      requested
+    )
+      ? requested
+      : "all";
+
+    const records = career.seasons
+
+      .map(s =>
+        getHistoricalPlayerStats(id,s)
+      )
+
+      .filter(Boolean);
+
+    const num = (v,d=0) =>
+      formatHistoricalNumber(v,d);
+
+    const rate = v =>
+      formatHistoricalRate(v);
+
+    const point = v =>
+      (v > 0 ? "+" : "") + num(v,1);
+
+    // ====================
+    // 成績カード
+    // ====================
+
+    function metric(
+      target,
+      label,
+      value,
+      pointValue
+    ){
+
+      const box = node("div");
+
+      box.className = target === "hero"
+        ? "card"
+        : "metric";
+
+      const valueEl = node("strong",value);
+
+      if(typeof pointValue === "number"){
+
+        colorPoints(valueEl,pointValue);
+
+      }
+
+      box.append(
+        node("span",label),
+        valueEl
+      );
+
+      $(target).append(box);
+
+    }
+
+    // ====================
+    // シーズン切り替え
+    // ====================
+
+    function renderTabs(){
+
+      $("tabs").replaceChildren();
+
+      for(const s of ["all",...career.seasons]){
+
+        const b = node(
+          "button",
+          seasonLabel(s)
+        );
+
+        b.setAttribute(
+          "aria-pressed",
+          String(season === s)
+        );
+
+        b.onclick = () => {
+
+          season = s;
+
+          const url = new URL(location.href);
+
+          url.searchParams.set(
+            "season",
+            season
+          );
+
+          history.replaceState(
+            null,
+            "",
+            url
+          );
+
+          render();
+
+        };
+
+        $("tabs").append(b);
+
+      }
+
+    }
+
+    // ====================
+    // 着順分布
+    // ====================
+
+    function renderRank(stats){
+
+      $("rank-bar").replaceChildren();
+
+      $("legend").replaceChildren();
+
+      if(!stats.rankCounts || !stats.games){
+        return;
+      }
+
+      stats.rankCounts.forEach((count,i)=>{
+
+        const fraction = count/stats.games;
+
+        const label = (i+1)+"着";
+
+        const seg = node(
+          "div",
+          fraction >= .16 ? label : ""
+        );
+
+        seg.className =
+          "segment rank-"+(i+1);
+
+        seg.style.width =
+          (fraction*100)+"%";
+
+        seg.title =
+          label+" "+count+"回 ("+
+          rate(fraction)+")";
+
+        if(count > 0){
+
+          $("rank-bar").append(seg);
+
+        }
+
+        const item = node("div");
+
+        item.className = "legend-item";
+
+        const swatch = node("div");
+
+        swatch.className =
+          "swatch rank-"+(i+1);
+
+        const text = node("div");
+
+        text.append(
+          node("span",label),
+          node(
+            "strong",
+            count+"回 / "+rate(fraction)
+          )
+        );
+
+        item.append(swatch,text);
+
+        $("legend").append(item);
+
+      });
+
+    }
+
+    // ====================
+    // シーズン比較
+    // ====================
+
+    function renderComparison(){
+
+      $("season-table").replaceChildren();
+      $("point-chart").replaceChildren();
+
+      const max = Math.max(
+        1,
+        ...records.map(
+          r => Math.abs(r.points ?? 0)
+        )
+      );
+
+      for(const r of records){
+
+        const tr = node("tr");
+
+        const values = [
+          seasonLabel(r.season),
+          point(r.points),
+          num(r.games),
+          num(r.averageRank,2),
+          rate(r.winRate),
+          rate(r.dealRate)
+        ];
+
+        values.forEach((v,i)=>{
+
+          const td = node("td",v);
+
+          if(i === 1){
+            colorPoints(td,r.points);
+          }
+
+          tr.append(td);
+
+        });
+
+        $("season-table").append(tr);
+
+        // ポイントグラフ
+
+        const row = node("div");
+
+        row.className = "point-row";
+
+        const track = node("div");
+
+        track.className = "point-track";
+
+        const left = node("div");
+
+        left.className =
+          "point-half left";
+
+        const right = node("div");
+
+        right.className = "point-half";
+
+        const fill = node("div");
+
+        fill.className =
+          "point-fill "+
+          (r.points < 0 ? "neg" : "pos");
+
+        fill.style.width =
+          (Math.abs(r.points ?? 0)/max*100)+"%";
+
+        if(r.points < 0){
+
+          left.append(fill);
+
+        }else{
+
+          right.append(fill);
+
+        }
+
+        track.append(left,right);
+
+        const val = node(
+          "span",
+          point(r.points)
+        );
+
+        val.className = "point-value";
+
+        colorPoints(val,r.points);
+
+        row.append(
+          node(
+            "span",
+            shortLabel(r.season)+" Season"
+          ),
+          track,
+          val
+        );
+
+        $("point-chart").append(row);
+
+      }
+
+    }
+
+    // ====================
+    // ページ表示
+    // ====================
+
+    function render(){
+
+      const stats = getHistoricalPlayerStats(
+        id,
+        season
+      );
+
+      const meta = getHistoricalStatsMeta(
+        season
+      );
+
+      const ranking = getHistoricalRanking(
+        season
+      ).find(p => p.playerId === id);
+
+      $("name").textContent = stats.name;
+
+      $("player-id").textContent =
+        stats.playerId;
+
+      document.title =
+        stats.name+" | HOM.LEAGUE";
+
+      $("back").href =
+        "./historical-stats.html?season="+season;
+
+      renderTabs();
+
+      for(const target of ["hero","play","points"]){
+
+        $(target).replaceChildren();
+
+      }
+
+      // 基本情報
+
+      metric(
+        "hero",
+        "個人ポイント",
+        point(stats.points),
+        stats.points
+      );
+
+      metric(
+        "hero",
+        "個人順位",
+        ranking?.rank == null
+          ? "—"
+          : num(ranking.rank)+"位"
+      );
+
+      metric(
+        "hero",
+        "出場試合数",
+        num(stats.games)
+      );
+
+      metric(
+        "hero",
+        "平均順位",
+        num(stats.averageRank,2)
+      );
+
+      // 対局成績
+
+      const play = [
+
+        ["総局数",num(stats.rounds)],
+
+        ["和了率",rate(stats.winRate)],
+
+        ["放銃率",rate(stats.dealRate)],
+
+        ["4着回避率",rate(stats.fourthAvoidanceRate)],
+
+        ["連対率",rate(stats.top2Rate)],
+
+        ["立直率",rate(stats.riichiRate)],
+
+        ["立直和了率",rate(stats.riichiWinRate)],
+
+        ["立直放銃率",rate(stats.riichiDealRate)],
+
+        ["副露率",rate(stats.openRate)],
+
+        ["副露和了率",rate(stats.openWinRate)],
+
+        ["ツモ率",rate(stats.tsumoRate)],
+
+        ["闇聴和了割合",rate(stats.damatenWinShare)]
+
+      ];
+
+      // 打点・素点
+
+      const points = [
+
+        ["平均ポイント",point(stats.averagePoints)],
+
+        ["平均素点",num(stats.averageScore)],
+
+        ["最高スコア",num(stats.highestScore)],
+
+        ["平均打点",num(stats.averageWinPoints)],
+
+        ["最大和了点",num(stats.maxWinPoints)],
+
+        ["平均放銃打点",num(stats.averageDealPoints)],
+
+        ["最大放銃打点",num(stats.maxDealPoints)]
+
+      ];
+
+      play.forEach(([k,v]) =>
+        metric("play",k,v)
+      );
+
+      points.forEach(([k,v]) =>
+        metric("points",k,v)
+      );
+
+      renderRank(stats);
+
+      renderComparison();
+
+      const notes = [];
+
+      if(meta.provisional){
+
+        notes.push(
+          "3期は第27節終了時点の暫定成績です。"
+        );
+
+      }
+
+      if(meta.missingPlayerMatches){
+
+        notes.push(
+          "2期の不明選手記録2件は集計対象外です。"
+        );
+
+      }
+
+      if(season === "all"){
+
+        notes.push(
+          "通算の和了打点は集計定義の確認まで未掲載です。"
+        );
+
+      }else if(stats.averageWinPointsDefinition){
+
+        notes.push(
+          "平均打点："+stats.averageWinPointsDefinition+"。"
+        );
+
+      }
+
+      notes.push(
+        "闇聴和了割合は総和了に占める闇聴和了の割合です。「—」は未集計・未確定の項目です。"
+      );
+
+      $("notice").textContent =
+        notes.join(" ");
+
+      $("message").hidden = true;
+
+      $("profile").hidden = false;
+
+    }
+
+    render();
+
+  }
+
+}catch(error){
+
+  $("message").textContent =
+    "選手成績を読み込めませんでした。集計エンジンとデータファイルを確認してください。";
+
+  console.error(error);
+
+}
+
+</script>
+
+</body>
+</html>
