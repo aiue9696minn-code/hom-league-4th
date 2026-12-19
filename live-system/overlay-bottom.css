@@ -1,0 +1,351 @@
+/* HOM.LEAGUE 4th Season
+   OBS Bottom Overlay v1.0 */
+
+:root {
+  --bg: #101e36;
+  --gold: #e6c477;
+  --border: #354761;
+  --gap: 12px;
+  --padding: 8px;
+  --transition-time: 0.28s;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  color: white;
+  font-family:
+    "Noto Sans JP",
+    "Meiryo",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#overlay {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* トランジション */
+
+.view {
+  position: absolute;
+  inset: var(--padding);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(16px);
+
+  transition:
+    opacity var(--transition-time) ease,
+    transform var(--transition-time) ease,
+    visibility 0s var(--transition-time);
+}
+
+.view.active {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition-delay: 0s;
+}
+
+/* 通常スコア表示 */
+
+#players {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap);
+  height: 100%;
+}
+
+.player-card {
+  min-width: 0;
+  display: grid;
+  grid-template-rows:
+    minmax(0, 1fr)
+    minmax(0, 1fr);
+
+  background: var(--bg);
+  border: 2px solid var(--team-color, var(--border));
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.player-card.dealer {
+  border-color: var(--gold);
+}
+
+/* チームカラー */
+
+.color-band,
+#winner-card {
+  color: var(--team-text, white);
+
+  background: linear-gradient(
+    115deg,
+    var(--team-color, #354761),
+    color-mix(
+      in srgb,
+      var(--team-color, #354761) 55%,
+      var(--team-shade, black)
+    )
+  );
+}
+
+.color-band {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 10px 14px;
+  position: relative;
+  overflow: hidden;
+}
+
+.team-name,
+.player-name,
+#win-name,
+#win-team {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.team-name {
+  font-size: clamp(12px, 7vh, 24px);
+  font-weight: 700;
+}
+
+.player-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.seat {
+  flex: none;
+  font-size: clamp(22px, 12vh, 40px);
+  background: var(--bg);
+  color: var(--gold);
+  padding: 0 8px;
+  border-radius: 4px;
+  font-weight: 900;
+}
+
+.player-name {
+  min-width: 0;
+  font-size: clamp(22px, 12vh, 40px);
+  font-weight: 900;
+}
+
+/* 親・立直・副露 */
+
+.flags {
+  display: flex;
+  gap: 6px;
+  min-height: 23px;
+}
+
+.flag {
+  font-size: clamp(11px, 5.6vh, 18px);
+  font-weight: 900;
+  border-radius: 3px;
+  padding: 2px 10px;
+  line-height: 1.15;
+}
+
+.dealer-flag {
+  color: #101e36;
+  background: var(--gold);
+}
+
+.open-flag {
+  color: white;
+  background: #146747;
+}
+
+.riichi-flag {
+  color: white;
+  background: #c82343;
+  flex: 1;
+  text-align: center;
+}
+
+.riichi-enter .riichi-flag {
+  animation: riichi-slide .35s ease-out both;
+}
+
+@keyframes riichi-slide {
+  from {
+    clip-path: inset(0 100% 0 0);
+    transform: translateX(-12px);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+    transform: translateX(0);
+  }
+}
+
+/* 持ち点 */
+
+.player-score {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  font-size: clamp(
+    32px,
+    min(4.1vw, 28vh),
+    88px
+  );
+
+  font-weight: 950;
+  white-space: nowrap;
+  background: #111f35;
+}
+
+.player-score.negative {
+  color: #ff7777;
+}
+
+/* 和了表示 */
+
+#win-view {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 35fr)
+    minmax(0, 65fr);
+
+  gap: var(--gap);
+}
+
+#winner-card,
+#yaku-card {
+  min-width: 0;
+  height: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  padding: 12px 22px;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+#winner-card {
+  border: 2px solid var(--team-color, var(--border));
+}
+
+#win-team {
+  font-size: clamp(13px, 7vh, 23px);
+  font-weight: 700;
+}
+
+#win-name {
+  font-size: clamp(24px, 13vh, 44px);
+  font-weight: 900;
+}
+
+#win-points {
+  font-size: clamp(
+    32px,
+    min(4.2vw, 26vh),
+    80px
+  );
+
+  line-height: 1.1;
+  font-weight: 950;
+  white-space: nowrap;
+}
+
+#win-payment {
+  font-size: clamp(14px, 8vh, 27px);
+  font-weight: 800;
+}
+
+#win-total {
+  font-size: clamp(12px, 6vh, 20px);
+}
+
+/* 手役表示 */
+
+#yaku-card {
+  background: var(--bg);
+  border: 2px solid var(--gold);
+  gap: 15px;
+}
+
+.win-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+#win-round {
+  color: #a9b8ce;
+  font-size: clamp(13px, 7vh, 23px);
+}
+
+#win-value {
+  color: var(--gold);
+  font-size: clamp(24px, 13vh, 44px);
+  font-weight: 900;
+}
+
+#win-yaku {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-content: center;
+}
+
+.yaku-tag {
+  padding: 7px 16px;
+  border: 1px solid #52637c;
+  border-radius: 6px;
+  background: #243653;
+  font-size: clamp(16px, 10vh, 34px);
+  font-weight: 800;
+}
+
+#win-yaku.many .yaku-tag {
+  font-size: clamp(13px, 7vh, 23px);
+  padding: 4px 10px;
+}
+
+/* 接続状態 */
+
+#status {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 5px 12px;
+  border-radius: 5px;
+  background: #101e36;
+  color: #e6c477;
+  font-size: 15px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view {
+    transition: none;
+  }
+
+  .riichi-enter .riichi-flag {
+    animation: none;
+  }
+}
