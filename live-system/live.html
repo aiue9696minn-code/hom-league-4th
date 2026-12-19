@@ -1,12 +1,6 @@
-
 <!DOCTYPE html>
 <html lang="ja">
-
 <head>
-
-  <!-- HOM.LEAGUE 4th Season -->
-  <!-- Live Score Page v2.0 -->
-
   <meta charset="UTF-8">
 
   <meta name="viewport"
@@ -20,8 +14,282 @@
 
   <title>HOM.LEAGUE LIVE SCORE</title>
 
-  <link rel="stylesheet"
-        href="./live.css">
+  <link rel="stylesheet" href="./live.css">
+
+  <!-- 公開LIVEページ専用デザイン -->
+  <!-- OBSには適用されません -->
+
+  <style>
+
+  :root{
+    --bg:#0b1322;
+    --panel:#16233a;
+    --border:#31415d;
+    --gold:#e6c477;
+    --muted:#a9b8ce
+  }
+
+  body{
+    font-family:system-ui,"Noto Sans JP","Hiragino Kaku Gothic ProN",sans-serif;
+    font-variant-numeric:tabular-nums
+  }
+
+  /* ヘッダー */
+
+  .site-header{
+    padding:0 24px;
+    background:linear-gradient(110deg,#1f3454,#101b2e 70%);
+    border-bottom:1px solid #b79a5a;
+    text-align:left
+  }
+
+  .header-inner{
+    max-width:1100px;
+    min-height:108px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:20px
+  }
+
+  .live-brand{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    min-width:0
+  }
+
+  /* ホームへ戻るロゴ */
+
+  .home-logo{
+    display:flex;
+    align-items:center;
+    flex:none
+  }
+
+  .home-logo img{
+    width:146px;
+    height:98px;
+    object-fit:contain;
+    display:block
+  }
+
+  .home-logo:hover{
+    opacity:.85
+  }
+
+  .site-header h1{
+    color:var(--white);
+    font-size:clamp(21px,3vw,30px);
+    letter-spacing:.02em;
+    font-weight:850;
+    line-height:1.3
+  }
+
+  .season-label{
+    margin-top:4px;
+    color:var(--gold);
+    font-size:12px;
+    letter-spacing:.08em
+  }
+
+  /* ナビゲーション */
+
+  .live-nav{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    flex:none
+  }
+
+  .live-nav a{
+    color:var(--gold);
+    text-decoration:none;
+    font-size:14px;
+    font-weight:650;
+    white-space:nowrap
+  }
+
+  .live-nav a:hover{
+    text-decoration:underline
+  }
+
+  /* メイン画面 */
+
+  .live-container{
+    padding-top:20px;
+    padding-bottom:30px
+  }
+
+  .table-selector{
+    gap:8px;
+    margin-bottom:14px
+  }
+
+  .table-tab{
+    padding:10px 14px;
+    border-radius:6px
+  }
+
+  .panel{
+    border-radius:8px;
+    box-shadow:0 5px 18px rgba(0,0,0,.12);
+    margin-bottom:14px
+  }
+
+  /* 試合情報 */
+
+  .match-info{
+    border:1px solid var(--border);
+    border-top:2px solid var(--gold)
+  }
+
+  .round-info{
+    margin-top:12px;
+    padding:12px 16px;
+    border:1px solid var(--border)
+  }
+
+  .section-title{
+    border-left-width:3px;
+    font-size:18px;
+    margin-bottom:12px
+  }
+
+  /* 選手カード */
+
+  .player-card{
+    border-radius:8px;
+    min-width:0
+  }
+
+  .player-card .player-info{
+    padding-block:5px
+  }
+
+  .player-score{
+    padding:4px 7px;
+    letter-spacing:-.025em
+  }
+
+  .player-score.negative{
+    color:var(--red)
+  }
+
+  .player-states:empty{
+    display:none
+  }
+
+  .final-panel{
+    border:1px solid var(--gold)
+  }
+
+  .site-footer{
+    margin-top:8px
+  }
+
+  /* PC表示：選手カードを2列にする */
+
+  @media(min-width:1000px){
+
+    .players-grid{
+      grid-template-columns:repeat(2,minmax(0,1fr))
+    }
+
+    .player-card{
+      grid-template-columns:36px minmax(0,1fr) auto;
+      padding:12px;
+      gap:10px;
+      min-height:108px
+    }
+
+    .player-seat{
+      font-size:25px
+    }
+
+    .player-name{
+      font-size:19px
+    }
+
+    .player-score{
+      font-size:36px
+    }
+
+  }
+
+  /* スマートフォン対応 */
+
+  @media(max-width:600px){
+
+    .site-header{
+      padding:0 12px
+    }
+
+    .header-inner{
+      min-height:78px;
+      gap:8px
+    }
+
+    .live-brand{
+      gap:6px
+    }
+
+    .home-logo img{
+      width:90px;
+      height:68px
+    }
+
+    .site-header h1{
+      font-size:19px
+    }
+
+    .season-label{
+      font-size:10px;
+      letter-spacing:.04em
+    }
+
+    .live-nav a{
+      font-size:12px
+    }
+
+    .live-container{
+      padding-top:14px
+    }
+
+    .section-title{
+      font-size:16px
+    }
+
+    .player-score{
+      font-size:clamp(24px,7vw,32px);
+      padding:3px 5px
+    }
+
+  }
+
+  /* 小型スマートフォン対応 */
+
+  @media(max-width:350px){
+
+    .home-logo img{
+      width:70px
+    }
+
+    .site-header h1{
+      font-size:17px
+    }
+
+    .live-nav a{
+      font-size:11px
+    }
+
+    .player-score{
+      font-size:24px
+    }
+
+  }
+
+  </style>
 
 </head>
 
@@ -35,15 +303,37 @@
 
     <div class="header-inner">
 
-      <h1>HOM.LEAGUE</h1>
+      <div class="live-brand">
 
-      <p class="season-label">
-        4th Season / LIVE SCORE
-      </p>
+        <a class="home-logo"
+           href="../index.html"
+           aria-label="HOM.LEAGUE ホームへ戻る">
 
-      <p class="header-description">
-        リアルタイム対局速報
-      </p>
+          <img src="./HOM_LEAGUE_logo_transparent.png"
+               alt="HOM.LEAGUE">
+
+        </a>
+
+        <div>
+
+          <h1>LIVE速報</h1>
+
+          <p class="season-label">
+            4th Season / LIVE SCORE
+          </p>
+
+        </div>
+
+      </div>
+
+      <nav class="live-nav"
+           aria-label="サイトメニュー">
+
+        <a href="./historical-stats.html">
+          個人成績
+        </a>
+
+      </nav>
 
     </div>
 
@@ -167,7 +457,9 @@
            class="players-grid">
 
         <p class="empty-message">
+
           選手データを取得しています...
+
         </p>
 
       </div>
@@ -187,7 +479,9 @@
       </h2>
 
       <p class="section-description">
+
         最終順位・リーグポイント
+
       </p>
 
       <div class="final-header">
@@ -214,13 +508,17 @@
     <section class="panel last-hand-panel">
 
       <h2 class="section-title">
+
         直近の対局結果
+
       </h2>
 
       <div id="last-hand">
 
         <p class="empty-message">
+
           まだ対局結果がありません
+
         </p>
 
       </div>
@@ -234,7 +532,9 @@
     <section class="panel legend-panel">
 
       <h2 class="section-title">
+
         表示について
+
       </h2>
 
       <div class="legend-list">
@@ -289,11 +589,15 @@
   <footer class="site-footer">
 
     <p class="footer-title">
+
       HOM.LEAGUE 4th Season
+
     </p>
 
     <p class="footer-description">
+
       LIVE SCORE SYSTEM
+
     </p>
 
   </footer>
@@ -345,8 +649,8 @@
   <!-- ==================== -->
 
   <script type="module"
-          src="./display.js"></script>
+          src="./display.js">
+  </script>
 
 </body>
-
 </html>
