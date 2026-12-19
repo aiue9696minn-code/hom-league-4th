@@ -1,21 +1,30 @@
 /* ========================================
    HOM.LEAGUE 4th Season
-   Team Color CSS v1.0
+   Team Color CSS v1.2
 ======================================== */
 
 /* 選手カード全体 */
 
 .player-card {
 
+  background-color: var(--bg);
+
   background-image: linear-gradient(
-    110deg,
-    color-mix(
-      in srgb,
-      var(--team-color) 30%,
-      var(--bg)
-    ),
+    145deg,
+    var(--team-color) 0%,
+    var(--team-color) 15%,
     var(--bg) 85%
   );
+
+}
+
+/* 自風表示 */
+
+.player-seat {
+
+  background-color: var(--bg);
+
+  border-radius: 5px;
 
 }
 
@@ -25,9 +34,21 @@
 
   background-color: var(--team-color);
 
+  background-image: linear-gradient(
+    120deg,
+    var(--team-color) 0%,
+    color-mix(
+      in srgb,
+      var(--team-color) 55%,
+      var(--team-shade, #000000)
+    ) 100%
+  );
+
   border-radius: 5px;
 
   padding-inline: 6px;
+
+  overflow: hidden;
 
 }
 
@@ -44,5 +65,130 @@
 .player-team {
 
   color: var(--team-text-color, #ffffff);
+
+}
+
+/* 素点の視認性を維持 */
+
+.player-score {
+
+  background-color: var(--bg);
+
+  border-radius: 4px;
+
+}
+
+/* ========================================
+   立直時の装飾
+======================================== */
+
+.player-card.riichi {
+
+  border-top-color: var(--border);
+
+  border-right-color: var(--border);
+
+  border-bottom-color: var(--border);
+
+}
+
+/* 親の金色枠を維持 */
+
+.player-card.dealer.riichi {
+
+  border-top-color: var(--gold);
+
+  border-right-color: var(--gold);
+
+  border-bottom-color: var(--gold);
+
+}
+
+/* 立直表示を選手名の上へ移動 */
+
+.player-card.riichi .player-states {
+
+  order: -1;
+
+  display: flex;
+
+  align-items: stretch;
+
+  gap: 4px;
+
+}
+
+/* 立直専用バナー */
+
+.player-card.riichi .riichi-badge {
+
+  order: -1;
+
+  flex: 1 1 auto;
+
+  background-color: #c82343;
+
+  color: #ffffff;
+
+  font-weight: 900;
+
+  letter-spacing: 0.18em;
+
+  justify-content: center;
+
+  border-radius: 3px;
+
+}
+
+/* 親表示 */
+
+.player-card.riichi .dealer-badge {
+
+  flex: 0 0 auto;
+
+}
+
+/* ========================================
+   立直スライド演出
+======================================== */
+
+.player-card.riichi-enter .riichi-badge {
+
+  animation: riichi-slide-in
+             0.35s
+             ease-out
+             both;
+
+}
+
+@keyframes riichi-slide-in {
+
+  from {
+
+    clip-path: inset(0 100% 0 0);
+
+    transform: translateX(-12px);
+
+  }
+
+  to {
+
+    clip-path: inset(0 0 0 0);
+
+    transform: translateX(0);
+
+  }
+
+}
+
+/* 動きを減らす設定への対応 */
+
+@media (prefers-reduced-motion: reduce) {
+
+  .player-card.riichi-enter .riichi-badge {
+
+    animation: none;
+
+  }
 
 }
