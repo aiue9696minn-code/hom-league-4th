@@ -33,26 +33,36 @@ header{
 }
 
 .header-inner{
-  min-height:108px;display:flex;align-items:center;
-  gap:20px;justify-content:space-between
+  min-height:108px;
+  display:flex;
+  align-items:center;
+  gap:20px;
+  justify-content:space-between
 }
 
 .brand{
-  display:flex;align-items:center;gap:12px;
+  display:flex;
+  align-items:center;
+  gap:12px;
   color:var(--text)
 }
 
 .brand img{
-  width:146px;height:98px;object-fit:contain
+  width:146px;
+  height:98px;
+  object-fit:contain
 }
 
 .brand-text{
-  font-size:1.25rem;font-weight:800;
+  font-size:1.25rem;
+  font-weight:800;
   letter-spacing:.04em
 }
 
 .brand-text small{
-  display:block;color:var(--gold);font-size:.72rem
+  display:block;
+  color:var(--gold);
+  font-size:.72rem
 }
 
 a{color:var(--gold);text-decoration:none}
@@ -70,16 +80,21 @@ h1{
 }
 
 .tabs{
-  display:flex;gap:8px;flex-wrap:wrap;
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
   margin:0 0 20px
 }
 
 button,input{font:inherit}
 
 button{
-  color:var(--text);background:var(--panel);
-  border:1px solid var(--line);border-radius:6px;
-  padding:10px 16px;cursor:pointer
+  color:var(--text);
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:6px;
+  padding:10px 16px;
+  cursor:pointer
 }
 
 button:hover{border-color:var(--gold)}
@@ -132,14 +147,18 @@ a:focus-visible{
 }
 
 .toolbar{
-  display:flex;align-items:center;
+  display:flex;
+  align-items:center;
   justify-content:space-between;
-  flex-wrap:wrap;gap:12px;
+  flex-wrap:wrap;
+  gap:12px;
   margin-bottom:10px
 }
 
 .categories{
-  display:flex;gap:6px;flex-wrap:wrap
+  display:flex;
+  gap:6px;
+  flex-wrap:wrap
 }
 
 input{
@@ -183,9 +202,12 @@ th{
 }
 
 th button{
-  padding:0;border:0;
-  background:transparent;color:inherit;
-  font-size:inherit;border-radius:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  color:inherit;
+  font-size:inherit;
+  border-radius:0;
   font-weight:700
 }
 
@@ -224,12 +246,13 @@ th:first-child,th:nth-child(2){z-index:4}
 
 td:nth-child(2){font-weight:700}
 
-.top-rank{color:var(--gold);font-weight:800}
+.top-rank{
+  color:var(--gold);
+  font-weight:800
+}
 
 .pos{color:#85e1bd}
-
 .neg{color:#f9a1a1}
-
 .na{color:var(--muted)}
 
 .status{
@@ -248,19 +271,31 @@ td:nth-child(2){font-weight:700}
 
 @media(max-width:600px){
 
-  .wrap{padding-left:12px;padding-right:12px}
+  .wrap{
+    padding-left:12px;
+    padding-right:12px
+  }
 
-  .header-inner{min-height:76px;gap:6px}
+  .header-inner{
+    min-height:76px;
+    gap:6px
+  }
 
   .brand{gap:2px}
 
-  .brand img{width:100px;height:70px}
+  .brand img{
+    width:100px;
+    height:70px
+  }
 
   .brand-text{font-size:.92rem}
 
   .brand-text small{font-size:.64rem}
 
-  header a{font-size:.82rem;white-space:nowrap}
+  header a{
+    font-size:.82rem;
+    white-space:nowrap
+  }
 
   main{padding-top:20px!important}
 
@@ -289,9 +324,10 @@ td:nth-child(2){font-weight:700}
   }
 
   #search{width:100%}
-}
-</style>
 
+}
+
+</style>
 </head>
 
 <body>
@@ -301,13 +337,21 @@ td:nth-child(2){font-weight:700}
 
     <div class="brand">
 
-      <img id="logo"
-           src="./HOM_LEAGUE_logo_transparent.png"
-           alt="HOM.LEAGUE ロゴ">
+      <a href="../index.html"
+         aria-label="HOM.LEAGUE ホームへ戻る">
+
+        <img id="logo"
+             src="./HOM_LEAGUE_logo_transparent.png"
+             alt="HOM.LEAGUE ロゴ">
+
+      </a>
 
       <div class="brand-text">
+
         HOM.LEAGUE
+
         <small>PLAYER STATS</small>
+
       </div>
 
     </div>
@@ -353,18 +397,15 @@ td:nth-child(2){font-weight:700}
          id="categories"
          aria-label="表示項目">
 
-      <button data-group="basic"
-              aria-pressed="true">
+      <button data-group="basic" aria-pressed="true">
         基本成績
       </button>
 
-      <button data-group="play"
-              aria-pressed="false">
+      <button data-group="play" aria-pressed="false">
         対局成績
       </button>
 
-      <button data-group="points"
-              aria-pressed="false">
+      <button data-group="points" aria-pressed="false">
         打点・素点
       </button>
 
@@ -377,9 +418,7 @@ td:nth-child(2){font-weight:700}
 
   </div>
 
-  <p class="status"
-     id="status"
-     role="status">
+  <p class="status" id="status" role="status">
     読み込み中...
   </p>
 
@@ -410,12 +449,13 @@ $("logo").addEventListener(
   () => $("logo").hidden = true
 );
 
-if ($("logo").complete &&
-    !$("logo").naturalWidth) {
+if ($("logo").complete && !$("logo").naturalWidth){
+
   $("logo").hidden = true;
+
 }
 
-try {
+try{
 
   const {
     AVAILABLE_SEASONS,
@@ -425,9 +465,7 @@ try {
     formatHistoricalNumber
   } = await import("./historical-stats-engine.js");
 
-  // ====================
   // 表示項目
-  // ====================
 
   const GROUPS = {
 
@@ -478,9 +516,7 @@ try {
 
   };
 
-  const params = new URLSearchParams(
-    location.search
-  );
+  const params = new URLSearchParams(location.search);
 
   let season = AVAILABLE_SEASONS.includes(
     Number(params.get("season"))
@@ -489,50 +525,50 @@ try {
     : "all";
 
   let group = "basic";
+
   let sortKey = "points";
+
   let ascending = false;
 
-  // ====================
   // 共通処理
-  // ====================
 
-  function node(tag, text) {
+  function node(tag,text){
 
     const el = document.createElement(tag);
 
-    if (text !== undefined) {
+    if(text !== undefined){
       el.textContent = text;
     }
 
     return el;
+
   }
 
-  function format(value, type) {
+  function format(value,type){
 
-    if (type === "rate") {
+    if(type === "rate"){
       return formatHistoricalRate(value);
     }
 
-    if (type === "point") {
+    if(type === "point"){
       return (value > 0 ? "+" : "") +
-        formatHistoricalNumber(value, 1);
+        formatHistoricalNumber(value,1);
     }
 
     return formatHistoricalNumber(
       value,
       type === "decimal" ? 2 : 0
     );
+
   }
 
-  // ====================
   // シーズン切り替え
-  // ====================
 
-  function renderTabs() {
+  function renderTabs(){
 
     $("seasons").replaceChildren();
 
-    for (const s of ["all", ...AVAILABLE_SEASONS]) {
+    for(const s of ["all",...AVAILABLE_SEASONS]){
 
       const b = node(
         "button",
@@ -542,7 +578,7 @@ try {
               1:"1st",
               2:"2nd",
               3:"3rd"
-            }[s] || s+"th") + " Season"
+            }[s] || s+"th")+" Season"
       );
 
       b.setAttribute(
@@ -553,28 +589,30 @@ try {
       b.onclick = () => {
 
         season = s;
+
         sortKey = "points";
+
         ascending = false;
 
         const url = new URL(location.href);
 
-        url.searchParams.set("season", season);
+        url.searchParams.set("season",season);
 
-        history.replaceState(null, "", url);
+        history.replaceState(null,"",url);
 
         render();
+
       };
 
       $("seasons").append(b);
 
     }
+
   }
 
-  // ====================
-  // データ収録状況
-  // ====================
+  // 集計状況
 
-  function renderSummary() {
+  function renderSummary(){
 
     const m = getHistoricalStatsMeta(season);
 
@@ -587,7 +625,7 @@ try {
 
     const notes = [];
 
-    if (m.provisional) {
+    if(m.provisional){
 
       notes.push(
         "3期は第27節（2026年12月13日）終了時点の暫定成績です。"
@@ -595,7 +633,7 @@ try {
 
     }
 
-    if (m.missingPlayerMatches) {
+    if(m.missingPlayerMatches){
 
       notes.push(
         "2期の不明選手記録2件は集計対象外です。"
@@ -603,7 +641,7 @@ try {
 
     }
 
-    if (group === "points" && season === "all") {
+    if(group === "points" && season === "all"){
 
       notes.push(
         "通算の平均打点・最大和了点は集計定義の確認後に掲載します。"
@@ -611,7 +649,7 @@ try {
 
     }
 
-    if (group === "points" && season === 3) {
+    if(group === "points" && season === 3){
 
       notes.push(
         "3期の平均打点は和了行の記録点（本場込み・供託除外）から計算しています。"
@@ -619,7 +657,7 @@ try {
 
     }
 
-    if (group === "play") {
+    if(group === "play"){
 
       notes.push(
         "闇聴和了割合は総和了に占める闇聴和了の割合です。"
@@ -632,21 +670,19 @@ try {
     );
 
     $("notice").textContent = notes.join(" ");
+
   }
 
-  // ====================
-  // 成績一覧の表示
-  // ====================
+  // 成績一覧
 
-  function render() {
+  function render(){
 
     renderTabs();
+
     renderSummary();
 
-    document.querySelectorAll(
-      "#categories button"
-    ).forEach(b =>
-      b.setAttribute(
+    document.querySelectorAll("#categories button").forEach(
+      b => b.setAttribute(
         "aria-pressed",
         String(b.dataset.group === group)
       )
@@ -663,8 +699,7 @@ try {
       .normalize("NFKC")
       .toLowerCase();
 
-    const ranking =
-      getHistoricalRanking(season);
+    const ranking = getHistoricalRanking(season);
 
     const filtered = ranking.filter(p =>
       (p.name+" "+p.playerId)
@@ -675,17 +710,18 @@ try {
 
     // 並び替え
 
-    filtered.sort((a,b) => {
+    filtered.sort((a,b)=>{
 
       const x = a[sortKey];
+
       const y = b[sortKey];
 
-      if (x == null) return y == null ? 0 : 1;
+      if(x == null) return y == null ? 0 : 1;
 
-      if (y == null) return -1;
+      if(y == null) return -1;
 
       const cmp = typeof x === "string"
-        ? x.localeCompare(y, "ja")
+        ? x.localeCompare(y,"ja")
         : x-y;
 
       return (ascending ? cmp : -cmp) ||
@@ -697,7 +733,7 @@ try {
 
     const hr = node("tr");
 
-    for (const [key,label] of columns) {
+    for(const [key,label] of columns){
 
       const th = node("th");
 
@@ -705,24 +741,18 @@ try {
 
       const active = sortKey === key;
 
-      if (active) {
+      if(active){
 
         th.setAttribute(
           "aria-sort",
-          ascending
-            ? "ascending"
-            : "descending"
+          ascending ? "ascending" : "descending"
         );
 
       }
 
       const b = node(
         "button",
-        label + (
-          active
-            ? (ascending ? " ▲" : " ▼")
-            : ""
-        )
+        label+(active ? (ascending ? " ▲" : " ▼") : "")
       );
 
       b.setAttribute(
@@ -734,8 +764,7 @@ try {
 
         ascending = sortKey === key
           ? !ascending
-          : ["rank","name","averageRank"]
-              .includes(key);
+          : ["rank","name","averageRank"].includes(key);
 
         sortKey = key;
 
@@ -744,6 +773,7 @@ try {
       };
 
       th.append(b);
+
       hr.append(th);
 
     }
@@ -752,14 +782,13 @@ try {
 
     // 選手データ
 
-    const fragment =
-      document.createDocumentFragment();
+    const fragment = document.createDocumentFragment();
 
-    for (const p of filtered) {
+    for(const p of filtered){
 
       const tr = node("tr");
 
-      for (const [key,,type] of columns) {
+      for(const [key,,type] of columns){
 
         const value = p[key];
 
@@ -769,32 +798,35 @@ try {
             ? value
             : format(value,type)
         );
-if (key === "name") {
 
-  const link = node("a", p.name);
+        // 選手詳細ページへのリンク
 
-  link.href =
-    "./historical-player.html?id=" +
-    encodeURIComponent(p.playerId) +
-    "&season=" + season;
+        if(key === "name"){
 
-  td.replaceChildren(link);
+          const link = node("a",p.name);
 
-}
-        
-        if (value == null) {
+          link.href =
+            "./historical-player.html?id="+
+            encodeURIComponent(p.playerId)+
+            "&season="+season;
+
+          td.replaceChildren(link);
+
+        }
+
+        if(value == null){
           td.classList.add("na");
         }
 
-        if (key === "rank" && p.rank <= 3) {
+        if(key === "rank" && p.rank <= 3){
           td.classList.add("top-rank");
         }
 
-        if (type === "point" && value > 0) {
+        if(type === "point" && value > 0){
           td.classList.add("pos");
         }
 
-        if (type === "point" && value < 0) {
+        if(type === "point" && value < 0){
           td.classList.add("neg");
         }
 
@@ -815,17 +847,13 @@ if (key === "name") {
 
   }
 
-  // ====================
-  // 表示項目の切り替え
-  // ====================
+  // 表示項目切り替え
 
-  $("categories").addEventListener("click", e => {
+  $("categories").addEventListener("click",e=>{
 
-    const b = e.target.closest(
-      "button[data-group]"
-    );
+    const b = e.target.closest("button[data-group]");
 
-    if (!b) return;
+    if(!b) return;
 
     group = b.dataset.group;
 
@@ -841,24 +869,19 @@ if (key === "name") {
 
   });
 
-  // 選手検索
-
-  $("search").addEventListener(
-    "input",
-    render
-  );
+  $("search").addEventListener("input",render);
 
   render();
 
-} catch(error) {
+}catch(error){
 
   $("status").textContent =
     "成績を読み込めませんでした。集計エンジンとデータファイルを確認してください。";
 
   console.error(error);
+
 }
 
 </script>
-
 </body>
 </html>
