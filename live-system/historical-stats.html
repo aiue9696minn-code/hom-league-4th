@@ -769,7 +769,19 @@ try {
             ? value
             : format(value,type)
         );
+if (key === "name") {
 
+  const link = node("a", p.name);
+
+  link.href =
+    "./historical-player.html?id=" +
+    encodeURIComponent(p.playerId) +
+    "&season=" + season;
+
+  td.replaceChildren(link);
+
+}
+        
         if (value == null) {
           td.classList.add("na");
         }
