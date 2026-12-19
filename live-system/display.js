@@ -1,5 +1,5 @@
 // HOM.LEAGUE 4th Season
-// Live Display Engine v1.2
+// Live Display Engine v1.3
 
 import {
   subscribeLive,
@@ -131,12 +131,23 @@ function getTeamTextColor(color) {
     linear[1] * 0.7152 +
     linear[2] * 0.0722;
 
-  // 明るい背景は黒文字
-  // 暗い背景は白文字
-
   return luminance > 0.179
     ? "#000000"
     : "#FFFFFF";
+}
+
+// ====================
+// グラデーション方向の判定
+// ====================
+
+function getTeamShade(textColor) {
+
+  // 黒文字の場合は背景を明るくする
+  // 白文字の場合は背景を暗くする
+
+  return textColor === "#000000"
+    ? "#FFFFFF"
+    : "#000000";
 }
 
 // ====================
@@ -241,10 +252,7 @@ function renderConnection() {
 // ====================
 
 function renderMatchInfo(data) {
-  setText(
-    "table-name",
-    `${table}卓`
-  );
+  setText("table-name", `${table}卓`);
 
   setText(
     "match-id",
@@ -291,6 +299,28 @@ function renderPlayers(data) {
 
   if (!container) return;
 
+  // 更新前の立直状態を取得
+
+  const previousRiichi = new Map(
+    Array.from(
+      container.querySelectorAll(".player-card")
+    ).map(card => [
+      card.dataset.playerId ||
+        `index-${card.dataset.playerIndex}`,
+
+      card.classList.contains("riichi")
+    ])
+  );
+
+  const matchId =
+    String(data?.matchId || "");
+
+  const sameMatch =
+    matchId !== "" &&
+    container.dataset.matchId === matchId;
+
+  container.dataset.matchId = matchId;
+
   container.replaceChildren();
 
   const players = getPlayers(data);
@@ -317,21 +347,36 @@ function renderPlayers(data) {
     card.dataset.teamId =
       player.teamId;
 
-    // チームカラー反映
+    // ====================
+    // チームカラー
+    // ====================
+
+    const textColor =
+      getTeamTextColor(
+        player.teamColor
+      );
+
+    const shade =
+      getTeamShade(textColor);
 
     card.style.setProperty(
       "--team-color",
       player.teamColor
     );
 
-    // 背景色に合わせた文字色
-
     card.style.setProperty(
       "--team-text-color",
-      getTeamTextColor(player.teamColor)
+      textColor
     );
 
-    // 親・立直・副露状態
+    card.style.setProperty(
+      "--team-shade",
+      shade
+    );
+
+    // ====================
+    // 親・立直・副露
+    // ====================
 
     card.classList.toggle(
       "dealer",
@@ -348,7 +393,27 @@ function renderPlayers(data) {
       playing && player.open
     );
 
+    // ====================
+    // 立直スライド判定
+    // ====================
+
+    const playerKey =
+      player.id || `index-${i}`;
+
+    const newlyRiichi =
+      sameMatch &&
+      playing &&
+      player.riichi &&
+      previousRiichi.get(playerKey) === false;
+
+    card.classList.toggle(
+      "riichi-enter",
+      newlyRiichi
+    );
+
+    // ====================
     // 自風
+    // ====================
 
     const seat = element(
       "span",
@@ -356,7 +421,9 @@ function renderPlayers(data) {
       player.seat
     );
 
+    // ====================
     // 選手情報
+    // ====================
 
     const info = element(
       "div",
@@ -370,8 +437,6 @@ function renderPlayers(data) {
     );
 
     info.appendChild(name);
-
-    // チーム名表示
 
     const teamLabel =
       player.teamName ||
@@ -387,7 +452,9 @@ function renderPlayers(data) {
       info.appendChild(team);
     }
 
+    // ====================
     // 持ち点
+    // ====================
 
     const score = element(
       "span",
@@ -400,7 +467,9 @@ function renderPlayers(data) {
       Number(player.score) < 0
     );
 
+    // ====================
     // 状態表示
+    // ====================
 
     const states = element(
       "div",
@@ -461,21 +530,15 @@ function getYakuNames(result) {
     .filter(Boolean);
 
   if (result.dora > 0) {
-    names.push(
-      `ドラ${result.dora}`
-    );
+    names.push(`ドラ${result.dora}`);
   }
 
   if (result.aka > 0) {
-    names.push(
-      `赤ドラ${result.aka}`
-    );
+    names.push(`赤ドラ${result.aka}`);
   }
 
   if (result.ura > 0) {
-    names.push(
-      `裏ドラ${result.ura}`
-    );
+    names.push(`裏ドラ${result.ura}`);
   }
 
   return names;
@@ -546,10 +609,7 @@ function renderChanges(container, hand) {
       value < 0
     );
 
-    row.append(
-      name,
-      point
-    );
+    row.append(name, point);
 
     changes.appendChild(row);
   });
@@ -776,18 +836,12 @@ function renderLastHand(data) {
   );
 
   if (hand.result.type === "win") {
-    renderWin(
-      resultBox,
-      hand
-    );
+    renderWin(resultBox, hand);
 
   } else if (
     hand.result.type === "draw"
   ) {
-    renderDraw(
-      resultBox,
-      hand
-    );
+    renderDraw(resultBox, hand);
   }
 
   renderChanges(
@@ -911,7 +965,7 @@ function render(data) {
 
 function initDisplay() {
 
-  // 共通チームカラーCSSの読み込み
+  // 共通チームカラーCSS
 
   const style =
     document.createElement("link");
