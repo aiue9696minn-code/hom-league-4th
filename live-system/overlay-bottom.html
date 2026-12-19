@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HOM.LEAGUE OBS BOTTOM</title>
+
+  <link rel="stylesheet" href="./overlay-bottom.css">
+</head>
+
+<body>
+
+  <main id="overlay">
+
+    <!-- 通常時の持ち点表示 -->
+
+    <section id="score-view" class="view active">
+      <div id="players"></div>
+    </section>
+
+    <!-- 和了時の表示 -->
+
+    <section id="win-view" class="view">
+
+      <div id="winner-card">
+        <div id="win-team"></div>
+        <div id="win-name"></div>
+        <div id="win-points"></div>
+        <div id="win-payment"></div>
+        <div id="win-total"></div>
+      </div>
+
+      <div id="yaku-card">
+
+        <div class="win-heading">
+          <span id="win-round"></span>
+          <span id="win-value"></span>
+        </div>
+
+        <div id="win-yaku"></div>
+
+      </div>
+
+    </section>
+
+    <div id="status" role="status">
+      データ取得中...
+    </div>
+
+  </main>
+
+  <script type="module"
+          src="./overlay-bottom.js"></script>
+
+</body>
+</html>
