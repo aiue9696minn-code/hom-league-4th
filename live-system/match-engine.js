@@ -1,5 +1,5 @@
 // HOM.LEAGUE 4th Season
-// Match Engine v2.0
+// Match Engine v2.1
 
 import {
   RULES,
@@ -11,19 +11,16 @@ export const WINDS = ["東", "南", "西", "北"];
 export const RANK_POINTS = [50, 10, -10, -30];
 export const RETURN_SCORE = 30000;
 
-// データの複製
 function clone(data) {
   return JSON.parse(JSON.stringify(data));
 }
 
-// 試合状態の確認
 function assertPlaying(match) {
   if (match.status !== "playing") {
     throw new Error("試合は終了しています");
   }
 }
 
-// 選手番号の確認
 function assertPlayer(index) {
   if (!Number.isInteger(index) || index < 0 || index > 3) {
     throw new Error("選手番号が不正です");
@@ -31,6 +28,7 @@ function assertPlayer(index) {
 }
 
 // 試合開始
+
 export function createMatch(players) {
   if (!Array.isArray(players) || players.length !== 4) {
     throw new Error("選手を4人設定してください");
@@ -43,6 +41,7 @@ export function createMatch(players) {
     honba: 0,
     kyotaku: 0,
     handNumber: 1,
+    doraIndicators: [],
 
     players: players.map((player, i) => ({
       id: player.id || `player-${i + 1}`,
@@ -62,14 +61,13 @@ export function createMatch(players) {
   };
 }
 
-// 操作履歴の保存
+// 操作履歴
+
 function saveHistory(match) {
   const { undoHistory, ...state } = match;
-
   match.undoHistory.push(clone(state));
 }
 
-// 操作取り消し
 export function undo(match) {
   if (!match.undoHistory.length) {
     throw new Error("取り消せる操作がありません");
@@ -84,17 +82,16 @@ export function undo(match) {
   };
 }
 
-// 場風
+// 局情報
+
 export function getRoundWind(match) {
   return match.kyoku < 4 ? "東" : "南";
 }
 
-// 現在の親
 export function getDealer(match) {
   return match.kyoku % 4;
 }
 
-// 現在の局名
 export function getRoundName(match) {
   if (match.status === "finished") {
     return "試合終了";
@@ -109,7 +106,8 @@ export function getRoundName(match) {
   );
 }
 
-// 自風の更新
+// 自風更新
+
 export function updateSeats(match) {
   const dealer = getDealer(match);
 
@@ -120,8 +118,11 @@ export function updateSeats(match) {
   return match;
 }
 
-// 立直・副露状態のリセット
+// 次局リセット
+
 export function resetHandStates(match) {
+  match.doraIndicators = [];
+
   match.players.forEach(player => {
     player.riichi = false;
     player.open = false;
@@ -130,7 +131,32 @@ export function resetHandStates(match) {
   return match;
 }
 
-// 合計点数の確認
+// ドラ表示牌設定
+
+export function setDoraIndicators(match, indicators) {
+  assertPlaying(match);
+
+  if (
+    !Array.isArray(indicators) ||
+    indicators.length > 5 ||
+    indicators.some(id =>
+      typeof id !== "string" ||
+      !/^(?:[1-9][mps]|[1-7]z)$/.test(id) ||
+      indicators.filter(x => x === id).length > 4
+    )
+  ) {
+    throw new Error("ドラ表示牌の指定が不正です");
+  }
+
+  saveHistory(match);
+
+  match.doraIndicators = [...indicators];
+
+  return match;
+}
+
+// 合計点数
+
 export function checkTotalScore(match) {
   const total =
     match.players.reduce(
@@ -145,7 +171,8 @@ export function checkTotalScore(match) {
   };
 }
 
-// 立直宣言・取り消し
+// 立直
+
 export function toggleRiichi(match, index) {
   assertPlaying(match);
   assertPlayer(index);
@@ -171,7 +198,8 @@ export function toggleRiichi(match, index) {
   return match;
 }
 
-// 副露状態の切り替え
+// 副露
+
 export function toggleOpen(match, index) {
   assertPlaying(match);
   assertPlayer(index);
@@ -189,10 +217,16 @@ export function toggleOpen(match, index) {
   return match;
 }
 
-// 各局の記録
+// 対局履歴
+
 export function createHandRecord(match, result) {
   return {
     handNumber: match.handNumber,
+
+    doraIndicators: Object.values(
+      match.doraIndicators || {}
+    ),
+
     kyoku: match.kyoku,
     round: getRoundName(match),
     roundWind: getRoundWind(match),
@@ -215,7 +249,6 @@ export function createHandRecord(match, result) {
   };
 }
 
-// 和了分類
 export function getWinCategory(player) {
   if (player.riichi) return "riichi";
   if (player.open) return "open";
@@ -223,6 +256,7 @@ export function getWinCategory(player) {
 }
 
 // 和了処理
+
 export function applyWin(match, input) {
   assertPlaying(match);
   assertPlayer(input.winner);
@@ -259,13 +293,11 @@ export function applyWin(match, input) {
 
   const changes = [0, 0, 0, 0];
 
-  // ロン
   if (method === "ron") {
     changes[input.loser] =
       -(points.ron + points.honba);
   }
 
-  // ツモ
   if (method === "tsumo") {
     match.players.forEach((p, i) => {
       if (i === winner) return;
@@ -306,7 +338,6 @@ export function applyWin(match, input) {
 
   const record = createHandRecord(match, result);
 
-  // 点数移動
   match.players.forEach((p, i) => {
     p.score += changes[i];
   });
@@ -323,6 +354,7 @@ export function applyWin(match, input) {
 }
 
 // 流局処理
+
 export function applyDraw(match, tenpai) {
   assertPlaying(match);
 
@@ -351,7 +383,8 @@ export function applyDraw(match, tenpai) {
   return advanceRound(match, result);
 }
 
-// 次局への進行
+// 局進行
+
 export function advanceRound(match, result) {
   assertPlaying(match);
 
@@ -374,7 +407,6 @@ export function advanceRound(match, result) {
     throw new Error("対局結果が不正です");
   }
 
-  // 南4局終了
   if (match.kyoku >= 8) {
     return finishMatch(match);
   }
@@ -387,7 +419,8 @@ export function advanceRound(match, result) {
   return match;
 }
 
-// 終局時の供託配分
+// 終局時の供託
+
 export function distributeKyotaku(match) {
   const distribution = [0, 0, 0, 0];
 
@@ -413,7 +446,6 @@ export function distributeKyotaku(match) {
 
   let amounts;
 
-  // 3人同点で割り切れない場合
   if (count === 3 && sticks % 3 !== 0) {
     amounts = [
       400 * sticks,
@@ -440,7 +472,8 @@ export function distributeKyotaku(match) {
   return distribution;
 }
 
-// 同点時の順位点配分
+// 順位点
+
 export function calculateRankPoints(players) {
   const sorted = players
     .map((p, index) => ({
@@ -453,7 +486,6 @@ export function calculateRankPoints(players) {
     );
 
   const results = [];
-
   let start = 0;
 
   while (start < sorted.length) {
@@ -469,7 +501,6 @@ export function calculateRankPoints(players) {
     const group = sorted.slice(start, end);
     const count = group.length;
 
-    // 小数誤差防止のため10倍して計算
     const totalUnits = RANK_POINTS
       .slice(start, end)
       .reduce((sum, value) => sum + value * 10, 0);
@@ -506,7 +537,8 @@ export function calculateRankPoints(players) {
   return results;
 }
 
-// 試合終了
+// 終局
+
 export function finishMatch(match) {
   if (match.status === "finished") {
     return match;
@@ -527,6 +559,7 @@ export function finishMatch(match) {
 }
 
 // 手動訂正
+
 export function correctMatch(match, correction) {
   assertPlaying(match);
 
@@ -580,6 +613,13 @@ export function correctMatch(match, correction) {
     );
   }
 
+  if (
+    next.kyoku !== match.kyoku ||
+    next.honba !== match.honba
+  ) {
+    next.doraIndicators = [];
+  }
+
   saveHistory(match);
 
   next.undoHistory = match.undoHistory;
@@ -589,7 +629,8 @@ export function correctMatch(match, correction) {
   return next;
 }
 
-// 速報画面への送信用データ
+// LIVE・OBS送信
+
 export function createLiveData(match) {
   return {
     round: getRoundName(match),
@@ -597,6 +638,10 @@ export function createLiveData(match) {
     honba: match.honba,
     kyotaku: match.kyotaku,
     status: match.status,
+
+    doraIndicators: Object.values(
+      match.doraIndicators || {}
+    ),
 
     players: match.players.map(p => ({
       id: p.id,
