@@ -13,6 +13,11 @@ import { auth } from "./firebase-config.js";
 import { renderDoraPanel } from "./control-dora.js";
 
 import {
+  resetCompetitionSetup,
+  readCompetitionSetup
+} from "./competition-setup.js";
+
+import {
   createRosterFields,
   readRosterPlayers
 } from "./control-roster.js";
@@ -254,6 +259,7 @@ $("table-b").onclick = () => switchTable("B");
 // 試合設定
 
 function createSetupFields() {
+  resetCompetitionSetup(currentTable);
   createRosterFields($("setup-players"), WINDS);
 }
 
@@ -273,8 +279,9 @@ $("start-btn").onclick = async () => {
     }
 
     const table = currentTable;
-    const matchId = $("match-id").value.trim();
-
+    const competition = readCompetitionSetup(table);
+const matchId = competition.matchId;
+    
     if (!matchId) {
       throw new Error("試合IDを入力してください");
     }
@@ -291,9 +298,9 @@ $("start-btn").onclick = async () => {
     const players = await readRosterPlayers(WINDS);
     const match = createMatch(players);
 
-    match.matchId = matchId;
+    Object.assign(match, competition);
     match.table = table;
-
+    
     match.players.forEach((player, i) => {
       player.teamName = players[i].teamName;
       player.teamColor = players[i].teamColor;
