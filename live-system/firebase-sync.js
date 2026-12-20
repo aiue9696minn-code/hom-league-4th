@@ -1,8 +1,5 @@
-// HOM.LEAGUE 4th Season
-// Firebase Sync v1.3
-
+// HOM.LEAGUE — Firebase Sync
 import { db, auth } from "./firebase-config.js";
-
 import {
   ref,
   get,
@@ -10,14 +7,7 @@ import {
   onValue,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
-
-import {
-  createLiveData
-} from "./match-engine.js";
-
-// ====================
-// 共通処理
-// ====================
+import { createLiveData } from "./match-engine.js";
 
 function requireAuth() {
   if (!auth.currentUser) {
@@ -41,10 +31,6 @@ function validateMatchId(matchId) {
   }
 }
 
-// ====================
-// 試合データの復元
-// ====================
-
 function restoreMatch(data) {
   if (!data) return null;
 
@@ -52,30 +38,18 @@ function restoreMatch(data) {
     ...data,
     hands: data.hands || [],
     results: data.results || [],
-
-    undoHistory: (data.undoHistory || []).map(
-      snapshot => ({
-        ...snapshot,
-        hands: snapshot.hands || [],
-        results: snapshot.results || []
-      })
-    )
+    undoHistory: (data.undoHistory || []).map(snapshot => ({
+      ...snapshot,
+      hands: snapshot.hands || [],
+      results: snapshot.results || []
+    }))
   };
 }
 
-// ====================
-// LIVE用チーム情報
-// ====================
-
 function resolveTeamColor(color) {
-  if (
-    typeof color === "string" &&
-    /^#[0-9A-Fa-f]{6}$/.test(color)
-  ) {
-    return color;
-  }
-
-  return "#354761";
+  return typeof color === "string" && /^#[0-9A-Fa-f]{6}$/.test(color)
+    ? color
+    : "#354761";
 }
 
 function createTeamLiveData(match) {
@@ -83,103 +57,147 @@ function createTeamLiveData(match) {
 
   return {
     ...data,
-
     players: data.players.map(player => {
-      const original = match.players.find(
-        item => item.id === player.id
-      );
+      const original = match.players.find(item => item.id === player.id);
 
       return {
         ...player,
-
-        teamName:
-          original?.teamName || "",
-
-        teamColor:
-          resolveTeamColor(
-            original?.teamColor
-          ),
-
-        teamLogo:
-          original?.teamLogo || ""
+        teamName: original?.teamName || "",
+        teamColor: resolveTeamColor(original?.teamColor),
+        teamLogo: original?.teamLogo || ""
       };
     })
   };
 }
 
-// ====================
-// 試合データの保存
-// ====================
+function addS3FinalResult(updates, match) {
+  const number = match.matchNumber;
+
+  if (
+    match.season !== 3 ||
+    match.stage !== "final" ||
+    match.official !== true ||
+    !Number.isInteger(number) ||
+    number < 1 ||
+    number > 16 ||
+    match.matchId !== `S3-FINAL-${String(number).padStart(2, "0")}`
+  ) {
+    return;
+  }
+
+  const path = `publicResults/s3Final/${match.matchId}`;
+
+  // 終局を取り消したら、公開結果も取り下げる。
+  if (match.status !== "finished") {
+    updates[path] = null;
+    return;
+  }
+
+  const hands = Object.values(match.hands || {});
+  const results = match.results.map(result => {
+    const player = match.players.find(p => p.id === result.id);
+    const teamName = player?.teamName?.trim();
+
+    if (!teamName) {
+      throw new Error("FINALの選手にチーム名が設定されていません");
+    }
+
+    const stats = {
+      hands: 0,
+      riichi: 0,
+      open: 0,
+      wins: 0,
+      dealIns: 0,
+      riichiWins: 0,
+      openWins: 0,
+      damaWins: 0
+    };
+
+    for (const hand of hands) {
+      const seats = hand?.players;
+      if (!seats) continue;
+
+      const key = Object.keys(seats).find(k => seats[k]?.id === result.id);
+      if (key === undefined) continue;
+
+      const index = Number(key);
+      const seat = seats[key];
+      const outcome = hand.result;
+
+      stats.hands++;
+      if (seat.riichi) stats.riichi++;
+      if (seat.open) stats.open++;
+
+      if (outcome?.type !== "win") continue;
+
+      if (outcome.winner === index) {
+        stats.wins++;
+        if (outcome.category === "riichi") stats.riichiWins++;
+        if (outcome.category === "open") stats.openWins++;
+        if (outcome.category === "dama") stats.damaWins++;
+      }
+
+      if (outcome.method === "ron" && outcome.loser === index) {
+        stats.dealIns++;
+      }
+    }
+
+    return {
+      playerId: result.id,
+      name: result.name,
+      teamName,
+      score: result.score,
+      rank: result.rank,
+      leaguePoint: result.leaguePoint,
+      stats
+    };
+  });
+
+  updates[path] = { matchNumber: number, results };
+}
 
 export async function saveMatch(table, match) {
   requireAuth();
   validateTable(table);
   validateMatchId(match.matchId);
 
-  const liveData = {
-    ...createTeamLiveData(match),
-
-    matchId: match.matchId,
-
-    table,
-
-    updatedAt: serverTimestamp()
-  };
-
   const updates = {};
-
-  // 運営用データ
 
   updates[`activeMatches/${table}`] = {
     ...match,
-
     table,
-
     updatedAt: serverTimestamp()
   };
 
-  // 速報・OBS用データ
-
-  updates[`live/${table}`] = liveData;
-
-  // 終局した場合の試合記録
+  updates[`live/${table}`] = {
+    ...createTeamLiveData(match),
+    matchId: match.matchId,
+    table,
+    updatedAt: serverTimestamp()
+  };
 
   if (match.status === "finished") {
-    const {
-      undoHistory,
-      ...archive
-    } = match;
+    const { undoHistory, ...archive } = match;
 
     updates[`matches/${match.matchId}`] = {
       ...archive,
-
       table,
-
       savedAt: serverTimestamp()
     };
-
   } else {
     updates[`matches/${match.matchId}`] = null;
   }
 
+  addS3FinalResult(updates, match);
   await update(ref(db), updates);
 }
-
-// ====================
-// 試合データの取得
-// ====================
 
 export async function loadMatch(table) {
   requireAuth();
   validateTable(table);
 
-  const snapshot = await get(
-    ref(db, `activeMatches/${table}`)
-  );
-
-  return snapshot.exists()
-    ? restoreMatch(snapshot.val())
-    : null;
+  const snapshot = await get(ref(db, `activeMatches/${table}`));
+  return snapshot.exists() ? restoreMatch(snapshot.val()) : null;
 }
 
 export async function loadAllMatches() {
@@ -193,93 +211,43 @@ export async function loadAllMatches() {
   return { A, B };
 }
 
-// ====================
-// 試合データの監視
-// ====================
-
-export function subscribeMatch(
-  table,
-  callback,
-  onError
-) {
+export function subscribeMatch(table, callback, onError) {
   requireAuth();
   validateTable(table);
 
   return onValue(
     ref(db, `activeMatches/${table}`),
-
-    snapshot => {
-      callback(
-        snapshot.exists()
-          ? restoreMatch(snapshot.val())
-          : null
-      );
-    },
-
+    snapshot => callback(
+      snapshot.exists() ? restoreMatch(snapshot.val()) : null
+    ),
     onError
   );
 }
 
-// ====================
-// 速報データの監視
-// ====================
-
-export function subscribeLive(
-  table,
-  callback,
-  onError
-) {
+export function subscribeLive(table, callback, onError) {
   validateTable(table);
 
   return onValue(
     ref(db, `live/${table}`),
-
-    snapshot => {
-      callback(
-        snapshot.exists()
-          ? snapshot.val()
-          : null
-      );
-    },
-
+    snapshot => callback(snapshot.exists() ? snapshot.val() : null),
     onError
   );
 }
 
-// ====================
-// 通信状態の監視
-// ====================
-
 export function subscribeConnection(callback) {
   return onValue(
     ref(db, ".info/connected"),
-
-    snapshot => {
-      callback(snapshot.val() === true);
-    }
+    snapshot => callback(snapshot.val() === true)
   );
 }
-
-// ====================
-// 終了済み試合の取得
-// ====================
 
 export async function loadFinishedMatch(matchId) {
   requireAuth();
   validateMatchId(matchId);
 
-  const snapshot = await get(
-    ref(db, `matches/${matchId}`)
-  );
-
-  return snapshot.exists()
-    ? restoreMatch(snapshot.val())
-    : null;
+  const snapshot = await get(ref(db, `matches/${matchId}`));
+  return snapshot.exists() ? restoreMatch(snapshot.val()) : null;
 }
-
-// ====================
-// 次の試合への切り替え
-// ====================
 
 export async function clearActiveMatch(table) {
   requireAuth();
@@ -288,21 +256,15 @@ export async function clearActiveMatch(table) {
   const match = await loadMatch(table);
 
   if (match && match.status !== "finished") {
-    throw new Error(
-      "進行中の試合は削除できません"
-    );
+    throw new Error("進行中の試合は削除できません");
   }
 
   await update(ref(db), {
     [`activeMatches/${table}`]: null
   });
 }
-// ====================
-// 試合中止
-// ====================
 
 export async function cancelActiveMatch(table, expectedMatch) {
-
   requireAuth();
   validateTable(table);
 
@@ -315,14 +277,11 @@ export async function cancelActiveMatch(table, expectedMatch) {
     latest.matchId !== expectedMatch.matchId ||
     latest.startedAt !== expectedMatch.startedAt
   ) {
-    throw new Error(
-      "試合の状態が変更されています。画面を再読み込みしてください"
-    );
+    throw new Error("試合の状態が変更されています。画面を再読み込みしてください");
   }
 
   await update(ref(db), {
     [`activeMatches/${table}`]: null,
     [`live/${table}`]: null
   });
-
 }
