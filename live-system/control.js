@@ -1,5 +1,5 @@
 // HOM.LEAGUE 4th Season
-// Control Panel v3.3
+// Control Panel v3.4
 
 import {
   saveMatch,
@@ -10,6 +10,7 @@ import {
 } from "./firebase-sync.js";
 
 import { auth } from "./firebase-config.js";
+import { renderDoraPanel } from "./control-dora.js";
 
 import {
   createRosterFields,
@@ -66,9 +67,7 @@ connectionLabel.setAttribute("role", "status");
 
 $("control-panel").prepend(connectionLabel);
 
-// ====================
 // 接続・操作制御
-// ====================
 
 function refreshLock() {
   connectionLabel.textContent =
@@ -82,22 +81,14 @@ function refreshLock() {
 
   $("control-panel").inert = busy;
 
-  document.querySelectorAll("dialog")
-    .forEach(d => {
-      d.inert = busy;
-    });
+  document.querySelectorAll("dialog").forEach(d => {
+    d.inert = busy;
+  });
 }
 
 function requireReady() {
-  if (
-    !auth.currentUser ||
-    !ready ||
-    !connected ||
-    busy
-  ) {
-    throw new Error(
-      "接続・復元完了を待ってください"
-    );
+  if (!auth.currentUser || !ready || !connected || busy) {
+    throw new Error("接続・復元完了を待ってください");
   }
 }
 
@@ -106,12 +97,11 @@ function setBusy(value) {
   refreshLock();
 }
 
-document.querySelectorAll("dialog")
-  .forEach(d => {
-    d.addEventListener("cancel", e => {
-      if (busy) e.preventDefault();
-    });
+document.querySelectorAll("dialog").forEach(d => {
+  d.addEventListener("cancel", e => {
+    if (busy) e.preventDefault();
   });
+});
 
 const matches = {
   A: null,
@@ -139,25 +129,19 @@ function formatScore(score) {
 }
 
 function signed(value) {
-  return (value > 0 ? "+" : "") +
-    formatScore(value);
+  return (value > 0 ? "+" : "") + formatScore(value);
 }
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
 
   if (className) node.className = className;
-
-  if (text !== undefined) {
-    node.textContent = text;
-  }
+  if (text !== undefined) node.textContent = text;
 
   return node;
 }
 
-// ====================
 // ログイン
-// ====================
 
 $("login-btn").onclick = async () => {
   $("login-btn").disabled = true;
@@ -196,15 +180,13 @@ onAuthStateChanged(auth, async user => {
 
   ready = false;
   connected = false;
-
   matches.A = null;
   matches.B = null;
 
   $("login-panel").hidden = !!user;
   $("control-panel").hidden = !user;
 
-  document.querySelectorAll("dialog[open]")
-    .forEach(d => d.close());
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());
 
   setBusy(false);
 
@@ -231,19 +213,13 @@ onAuthStateChanged(auth, async user => {
     ready = true;
 
     createSetupFields();
-
     render();
 
-    status(
-      "試合データを復元しました",
-      "success"
-    );
+    status("試合データを復元しました", "success");
 
   } catch (error) {
     status(
-      "復元失敗：" +
-      error.message +
-      " ／ 再読み込みしてください",
+      "復元失敗：" + error.message + " ／ 再読み込みしてください",
       "error"
     );
 
@@ -254,22 +230,15 @@ onAuthStateChanged(auth, async user => {
   }
 });
 
-// ====================
 // 卓切り替え
-// ====================
 
 function switchTable(table) {
   const changed = currentTable !== table;
 
   currentTable = table;
 
-  $("table-a").classList.toggle(
-    "active", table === "A"
-  );
-
-  $("table-b").classList.toggle(
-    "active", table === "B"
-  );
+  $("table-a").classList.toggle("active", table === "A");
+  $("table-b").classList.toggle("active", table === "B");
 
   if (changed) {
     $("match-id").value = "";
@@ -282,20 +251,14 @@ function switchTable(table) {
 $("table-a").onclick = () => switchTable("A");
 $("table-b").onclick = () => switchTable("B");
 
-// ====================
 // 試合設定
-// ====================
 
 function createSetupFields() {
-  createRosterFields(
-    $("setup-players"),
-    WINDS
-  );
+  createRosterFields($("setup-players"), WINDS);
 }
 
 $("start-btn").onclick = async () => {
   let locked = false;
-
   const generation = authGeneration;
 
   try {
@@ -310,14 +273,10 @@ $("start-btn").onclick = async () => {
     }
 
     const table = currentTable;
-
-    const matchId =
-      $("match-id").value.trim();
+    const matchId = $("match-id").value.trim();
 
     if (!matchId) {
-      throw new Error(
-        "試合IDを入力してください"
-      );
+      throw new Error("試合IDを入力してください");
     }
 
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(matchId)) {
@@ -329,18 +288,11 @@ $("start-btn").onclick = async () => {
     setBusy(true);
     locked = true;
 
-    // マスターから選手情報を取得
-
-    const players = await readRosterPlayers(
-      WINDS
-    );
-
+    const players = await readRosterPlayers(WINDS);
     const match = createMatch(players);
 
     match.matchId = matchId;
     match.table = table;
-
-    // 試合開始時点のチーム情報を保存
 
     match.players.forEach((player, i) => {
       player.teamName = players[i].teamName;
@@ -348,20 +300,14 @@ $("start-btn").onclick = async () => {
       player.teamLogo = players[i].teamLogo;
     });
 
-    // 試合IDの重複確認
-
     const latest = await loadAllMatches();
 
     if (
       latest[table] ||
-      Object.values(latest).some(
-        m => m?.matchId === matchId
-      ) ||
+      Object.values(latest).some(m => m?.matchId === matchId) ||
       await loadFinishedMatch(matchId)
     ) {
-      throw new Error(
-        "試合ID重複または卓が設定済みです"
-      );
+      throw new Error("試合ID重複または卓が設定済みです");
     }
 
     if (
@@ -369,9 +315,7 @@ $("start-btn").onclick = async () => {
       !auth.currentUser ||
       !connected
     ) {
-      throw new Error(
-        "接続状態が変更されました"
-      );
+      throw new Error("接続状態が変更されました");
     }
 
     await saveMatch(table, match);
@@ -382,10 +326,7 @@ $("start-btn").onclick = async () => {
 
     render();
 
-    status(
-      `${table}卓の試合を開始しました`,
-      "success"
-    );
+    status(`${table}卓の試合を開始しました`, "success");
 
   } catch (error) {
     if (generation === authGeneration) {
@@ -393,22 +334,16 @@ $("start-btn").onclick = async () => {
     }
 
   } finally {
-    if (
-      locked &&
-      generation === authGeneration
-    ) {
+    if (locked && generation === authGeneration) {
       setBusy(false);
     }
   }
 };
 
-// ====================
 // 操作実行
-// ====================
 
 async function execute(operation) {
   let locked = false;
-
   const table = currentTable;
 
   try {
@@ -422,16 +357,12 @@ async function execute(operation) {
       throw new Error("試合がありません");
     }
 
-    const draft = JSON.parse(
-      JSON.stringify(getMatch())
-    );
+    const draft = JSON.parse(JSON.stringify(getMatch()));
 
     const next = operation(draft);
 
     if (!checkTotalScore(next).valid) {
-      throw new Error(
-        "合計点数が一致しません"
-      );
+      throw new Error("合計点数が一致しません");
     }
 
     setBusy(true);
@@ -443,16 +374,12 @@ async function execute(operation) {
 
     render();
 
-    status(
-      "操作を反映・保存しました",
-      "success"
-    );
+    status("操作を反映・保存しました", "success");
 
     return true;
 
   } catch (error) {
     status(error.message, "error");
-
     return false;
 
   } finally {
@@ -460,94 +387,60 @@ async function execute(operation) {
   }
 }
 
-// ====================
 // 選手カード
-// ====================
 
 function renderPlayers(match) {
   $("player-cards").replaceChildren();
 
   match.players.forEach((player, i) => {
-    const card = element(
-      "div",
-      "player-card"
-    );
+    const card = element("div", "player-card");
 
     card.classList.toggle(
       "dealer",
-      match.status === "playing" &&
-      i === getDealer(match)
+      match.status === "playing" && i === getDealer(match)
     );
 
-    card.classList.toggle(
-      "riichi",
-      player.riichi
-    );
+    card.classList.toggle("riichi", player.riichi);
 
     card.innerHTML = `
       <div class="player-header">
         <div class="player-seat"></div>
-
         <div>
           <div class="player-name"></div>
           <div class="player-team"></div>
         </div>
       </div>
-
       <div class="player-score"></div>
-
       <div class="player-actions">
         <button class="riichi-btn">立直</button>
         <button class="open-btn">副露</button>
       </div>
     `;
 
-    card.querySelector(".player-seat")
-      .textContent = player.seat;
+    card.querySelector(".player-seat").textContent = player.seat;
 
-    card.querySelector(".player-name")
-      .textContent = player.name;
+    card.querySelector(".player-name").textContent = player.name;
 
-    card.querySelector(".player-team")
-      .textContent =
-        player.teamName ||
-        player.teamId ||
-        "";
+    card.querySelector(".player-team").textContent =
+      player.teamName || player.teamId || "";
 
-    const score =
-      card.querySelector(".player-score");
+    const score = card.querySelector(".player-score");
 
-    score.textContent =
-      formatScore(player.score);
+    score.textContent = formatScore(player.score);
 
-    score.classList.toggle(
-      "negative",
-      player.score < 0
-    );
+    score.classList.toggle("negative", player.score < 0);
 
-    const riichiBtn =
-      card.querySelector(".riichi-btn");
+    const riichiBtn = card.querySelector(".riichi-btn");
+    const openBtn = card.querySelector(".open-btn");
 
-    const openBtn =
-      card.querySelector(".open-btn");
-
-    riichiBtn.classList.toggle(
-      "active",
-      player.riichi
-    );
-
-    openBtn.classList.toggle(
-      "active",
-      player.open
-    );
+    riichiBtn.classList.toggle("active", player.riichi);
+    openBtn.classList.toggle("active", player.open);
 
     riichiBtn.disabled =
-      player.open ||
-      match.status !== "playing";
+      player.open || match.status !== "playing";
 
     openBtn.disabled =
-      player.riichi ||
-      match.status !== "playing";
+      player.riichi || match.status !== "playing";
 
     riichiBtn.onclick = () => {
       execute(match => toggleRiichi(match, i));
@@ -561,9 +454,7 @@ function renderPlayers(match) {
   });
 }
 
-// ====================
 // 和了者・放銃者選択
-// ====================
 
 function resetWinDetails() {
   selectedYaku = [];
@@ -575,11 +466,7 @@ function resetWinDetails() {
   $("fu").value = "30";
 }
 
-function createPlayerSelectButton(
-  player,
-  index,
-  type
-) {
+function createPlayerSelectButton(player, index, type) {
   const isWinner = type === "winner";
 
   const active = isWinner
@@ -591,38 +478,21 @@ function createPlayerSelectButton(
     selectedWinner === index
   );
 
-  const button = element(
-    "button",
-    "player-select-btn"
-  );
+  const button = element("button", "player-select-btn");
 
   button.type = "button";
   button.disabled = disabled;
 
-  button.classList.toggle(
-    "active",
-    active
-  );
+  button.classList.toggle("active", active);
 
-  button.setAttribute(
-    "aria-pressed",
-    String(active)
+  button.setAttribute("aria-pressed", String(active));
+
+  button.appendChild(
+    element("span", "select-seat", `${player.seat}家`)
   );
 
   button.appendChild(
-    element(
-      "span",
-      "select-seat",
-      `${player.seat}家`
-    )
-  );
-
-  button.appendChild(
-    element(
-      "span",
-      "select-name",
-      player.name
-    )
+    element("span", "select-name", player.name)
   );
 
   if (active) {
@@ -634,22 +504,14 @@ function createPlayerSelectButton(
       )
     );
 
-  } else if (
-    disabled &&
-    selectedWinner === index
-  ) {
+  } else if (disabled && selectedWinner === index) {
     button.appendChild(
-      element(
-        "span",
-        "select-label",
-        "選択不可"
-      )
+      element("span", "select-label", "選択不可")
     );
   }
 
   button.onclick = () => {
     if (isWinner) {
-
       if (selectedWinner === index) {
         selectedWinner = -1;
         selectedLoser = -1;
@@ -667,18 +529,12 @@ function createPlayerSelectButton(
       renderYakuButtons();
 
     } else {
-
-      if (
-        selectedWinner < 0 ||
-        selectedWinner === index
-      ) {
+      if (selectedWinner < 0 || selectedWinner === index) {
         return;
       }
 
       selectedLoser =
-        selectedLoser === index
-          ? -1
-          : index;
+        selectedLoser === index ? -1 : index;
 
       renderPlayerSelectButtons();
       updateWinPreview();
@@ -696,19 +552,11 @@ function renderPlayerSelectButtons() {
 
   match.players.forEach((player, i) => {
     $("winner-buttons").appendChild(
-      createPlayerSelectButton(
-        player,
-        i,
-        "winner"
-      )
+      createPlayerSelectButton(player, i, "winner")
     );
 
     $("loser-buttons").appendChild(
-      createPlayerSelectButton(
-        player,
-        i,
-        "loser"
-      )
+      createPlayerSelectButton(player, i, "loser")
     );
   });
 
@@ -721,47 +569,36 @@ function updateSelectionSummary() {
   if (selectedWinner < 0) {
     $("selection-summary").textContent =
       "和了者を選択してください";
-
     return;
   }
 
-  const winner =
-    match.players[selectedWinner].name;
+  const winner = match.players[selectedWinner].name;
 
   if (winMethod === "tsumo") {
-    $("selection-summary").textContent =
-      `${winner} ツモ`;
-
+    $("selection-summary").textContent = `${winner} ツモ`;
     return;
   }
 
   if (selectedLoser < 0) {
     $("selection-summary").textContent =
       `${winner} 和了 ／ 放銃者を選択してください`;
-
     return;
   }
 
-  const loser =
-    match.players[selectedLoser].name;
+  const loser = match.players[selectedLoser].name;
 
   $("selection-summary").textContent =
     `${loser} → ${winner} ロン`;
 }
 
-// ====================
-// 和了入力画面
-// ====================
+// 和了入力
 
 function getWinContext() {
   const match = getMatch();
 
-  if (selectedWinner < 0) {
-    return null;
-  }
+  if (selectedWinner < 0) return null;
 
-  const player =
-    match.players[selectedWinner];
+  const player = match.players[selectedWinner];
 
   return {
     open: player.open,
@@ -773,24 +610,18 @@ function getWinContext() {
 }
 
 function openWinDialog(method) {
-  if (getMatch()?.status !== "playing") {
-    return;
-  }
+  if (getMatch()?.status !== "playing") return;
 
   winMethod = method;
-
   selectedWinner = -1;
   selectedLoser = -1;
 
   resetWinDetails();
 
   $("win-title").textContent =
-    method === "ron"
-      ? "ロン入力"
-      : "ツモ入力";
+    method === "ron" ? "ロン入力" : "ツモ入力";
 
-  $("loser-field").hidden =
-    method !== "ron";
+  $("loser-field").hidden = method !== "ron";
 
   $("winner").replaceChildren();
   $("loser").replaceChildren();
@@ -801,19 +632,13 @@ function openWinDialog(method) {
   $("win-dialog").showModal();
 }
 
-$("ron-btn").onclick =
-  () => openWinDialog("ron");
+$("ron-btn").onclick = () => openWinDialog("ron");
+$("tsumo-btn").onclick = () => openWinDialog("tsumo");
 
-$("tsumo-btn").onclick =
-  () => openWinDialog("tsumo");
-
-// ====================
 // 手役ボタン
-// ====================
 
 function renderYakuButtons() {
   const context = getWinContext();
-
   const ready = context !== null;
 
   const displayContext = context || {
@@ -825,16 +650,10 @@ function renderYakuButtons() {
   };
 
   if (ready) {
-    selectedYaku = normalizeYaku(
-      selectedYaku,
-      context
-    );
+    selectedYaku = normalizeYaku(selectedYaku, context);
   }
 
-  // 役満の基本成立条件を確認
-
-  const baseYakumanButtons =
-    getYakumanButtons(displayContext);
+  const baseYakumanButtons = getYakumanButtons(displayContext);
 
   selectedYakuman = selectedYakuman.filter(
     id => baseYakumanButtons.some(
@@ -842,36 +661,23 @@ function renderYakuButtons() {
     )
   );
 
-  // 選択済みの役満を基準に複合判定
-
-  const yakumanButtons =
-    getYakumanButtons(
-      displayContext,
-      selectedYakuman
-    );
+  const yakumanButtons = getYakumanButtons(
+    displayContext,
+    selectedYakuman
+  );
 
   $("win-context").textContent = ready
     ? [
         `${context.roundWind}場`,
         `${context.seatWind}家`,
-        context.open
-          ? "副露あり"
-          : "門前",
-        context.riichi
-          ? "立直中"
-          : "立直なし"
+        context.open ? "副露あり" : "門前",
+        context.riichi ? "立直中" : "立直なし"
       ].join(" / ")
     : "和了者を選択すると手役を入力できます";
 
-  // 通常役ボタン
-
   $("yaku-buttons").replaceChildren();
 
-  getYakuButtons(
-    displayContext,
-    selectedYaku
-  ).forEach(yaku => {
-
+  getYakuButtons(displayContext, selectedYaku).forEach(yaku => {
     const button = element(
       "button",
       "",
@@ -881,15 +687,12 @@ function renderYakuButtons() {
     button.type = "button";
 
     const automatic =
-      yaku.id === "tsumo" ||
-      yaku.id === "riichi";
+      yaku.id === "tsumo" || yaku.id === "riichi";
 
     const active =
       ready &&
       yaku.active &&
       selectedYakuman.length === 0;
-
-    // 自動追加役・複合不可役を無効化
 
     button.disabled =
       !ready ||
@@ -897,32 +700,18 @@ function renderYakuButtons() {
       automatic ||
       (!active && !yaku.available);
 
-    button.classList.toggle(
-      "active",
-      active
-    );
+    button.classList.toggle("active", active);
 
-    button.setAttribute(
-      "aria-pressed",
-      String(active)
-    );
+    button.setAttribute("aria-pressed", String(active));
 
     button.title = !ready
-
       ? "和了者を選択してください"
-
       : selectedYakuman.length > 0
-
         ? "役満選択中"
-
         : automatic && active
-
           ? "自動追加役"
-
           : yaku.conflictNames.length
-
             ? `${yaku.conflictNames.join("・")}と複合不可`
-
             : yaku.disabledReason;
 
     button.onclick = () => {
@@ -936,44 +725,27 @@ function renderYakuButtons() {
         renderYakuButtons();
 
       } catch (error) {
-        $("point-preview").textContent =
-          error.message;
+        $("point-preview").textContent = error.message;
       }
     };
 
     $("yaku-buttons").appendChild(button);
-
   });
-
-  // 役満ボタン
 
   $("yakuman-buttons").replaceChildren();
 
   yakumanButtons.forEach(yaku => {
-    const button = element(
-      "button",
-      "",
-      yaku.name
-    );
+    const button = element("button", "", yaku.name);
 
     button.type = "button";
 
-    const active =
-      selectedYakuman.includes(yaku.id);
+    const active = selectedYakuman.includes(yaku.id);
 
-    button.disabled =
-      !ready ||
-      (!active && !yaku.available);
+    button.disabled = !ready || (!active && !yaku.available);
 
-    button.classList.toggle(
-      "active",
-      active
-    );
+    button.classList.toggle("active", active);
 
-    button.setAttribute(
-      "aria-pressed",
-      String(active)
-    );
+    button.setAttribute("aria-pressed", String(active));
 
     button.title = yaku.conflictNames.length
       ? `${yaku.conflictNames.join("・")}と複合不可`
@@ -990,29 +762,20 @@ function renderYakuButtons() {
         renderYakuButtons();
 
       } catch (error) {
-        $("point-preview").textContent =
-          error.message;
+        $("point-preview").textContent = error.message;
       }
     };
 
     $("yakuman-buttons").appendChild(button);
   });
 
-  // ドラ入力の制御
+  const hasYakuman = selectedYakuman.length > 0;
 
-  const hasYakuman =
-    selectedYakuman.length > 0;
-
-  $("dora").disabled =
-    !ready || hasYakuman;
-
-  $("aka").disabled =
-    !ready || hasYakuman;
+  $("dora").disabled = !ready || hasYakuman;
+  $("aka").disabled = !ready || hasYakuman;
 
   $("ura").disabled =
-    !ready ||
-    hasYakuman ||
-    !context?.riichi;
+    !ready || hasYakuman || !context?.riichi;
 
   if (!context?.riichi) {
     $("ura").value = "0";
@@ -1021,23 +784,17 @@ function renderYakuButtons() {
   updateWinPreview();
 }
 
-// ====================
 // 和了計算
-// ====================
 
 function readNumber(id) {
   if ($(id).value.trim() === "") {
-    throw new Error(
-      "数値を入力してください"
-    );
+    throw new Error("数値を入力してください");
   }
 
   const value = Number($(id).value);
 
   if (!Number.isInteger(value)) {
-    throw new Error(
-      "整数を入力してください"
-    );
+    throw new Error("整数を入力してください");
   }
 
   return value;
@@ -1047,58 +804,37 @@ function getWinInput() {
   const context = getWinContext();
 
   if (!context) {
-    throw new Error(
-      "和了者を選択してください"
-    );
+    throw new Error("和了者を選択してください");
   }
 
   if (winMethod === "ron") {
     if (selectedLoser < 0) {
-      throw new Error(
-        "放銃者を選択してください"
-      );
+      throw new Error("放銃者を選択してください");
     }
 
     if (selectedWinner === selectedLoser) {
-      throw new Error(
-        "和了者と放銃者が重複しています"
-      );
+      throw new Error("和了者と放銃者が重複しています");
     }
   }
 
-  const hasYakuman =
-    selectedYakuman.length > 0;
+  const hasYakuman = selectedYakuman.length > 0;
 
   const calculation = calculateYaku({
     selected: selectedYaku,
     yakuman: selectedYakuman,
-
-    dora: hasYakuman
-      ? 0
-      : readNumber("dora"),
-
-    aka: hasYakuman
-      ? 0
-      : readNumber("aka"),
-
+    dora: hasYakuman ? 0 : readNumber("dora"),
+    aka: hasYakuman ? 0 : readNumber("aka"),
     ura: hasYakuman || !context.riichi
       ? 0
       : readNumber("ura"),
-
     fu: Number($("fu").value)
-
   }, context);
 
   return {
     ...calculation,
-
     method: winMethod,
-
     winner: selectedWinner,
-
-    loser: winMethod === "ron"
-      ? selectedLoser
-      : null
+    loser: winMethod === "ron" ? selectedLoser : null
   };
 }
 
@@ -1109,12 +845,9 @@ function updateWinPreview() {
 
   if (selectedWinner < 0) {
     $("fu").disabled = true;
-
     $("han-preview").textContent = "―";
-
     $("point-preview").textContent =
       "和了者を選択してください";
-
     return;
   }
 
@@ -1125,11 +858,7 @@ function updateWinPreview() {
     $("fu").disabled = true;
 
   } else if (selectedYaku.includes("pinfu")) {
-    $("fu").value =
-      winMethod === "tsumo"
-        ? "20"
-        : "30";
-
+    $("fu").value = winMethod === "tsumo" ? "20" : "30";
     $("fu").disabled = true;
   }
 
@@ -1141,8 +870,6 @@ function updateWinPreview() {
     $("fu").value = "30";
   }
 
-  // 役満選択中は符入力を無効化
-
   if (selectedYakuman.length > 0) {
     $("fu").disabled = true;
   }
@@ -1152,12 +879,8 @@ function updateWinPreview() {
 
     const points = calculateWin({
       ...input,
-
-      dealer:
-        input.winner === getDealer(match),
-
+      dealer: input.winner === getDealer(match),
       honba: match.honba,
-
       kyotaku: match.kyotaku
     });
 
@@ -1182,14 +905,10 @@ function updateWinPreview() {
     let description;
 
     if (winMethod === "ron") {
-      description =
-        `${formatScore(points.ron)}点`;
+      description = `${formatScore(points.ron)}点`;
 
-    } else if (
-      input.winner === getDealer(match)
-    ) {
-      description =
-        `${formatScore(points.each)}点オール`;
+    } else if (input.winner === getDealer(match)) {
+      description = `${formatScore(points.each)}点オール`;
 
     } else {
       description =
@@ -1205,36 +924,27 @@ function updateWinPreview() {
 
   } catch (error) {
     $("han-preview").textContent = "―";
-
-    $("point-preview").textContent =
-      error.message;
+    $("point-preview").textContent = error.message;
   }
 }
 
-["dora", "aka", "ura", "fu"]
-  .forEach(id => {
-    $(id).oninput = updateWinPreview;
-  });
+["dora", "aka", "ura", "fu"].forEach(id => {
+  $(id).oninput = updateWinPreview;
+});
 
 $("win-confirm").onclick = async () => {
   try {
     const input = getWinInput();
 
-    if (
-      await execute(
-        match => applyWin(match, input)
-      )
-    ) {
+    if (await execute(match => applyWin(match, input))) {
       $("win-dialog").close();
 
     } else {
-      $("point-preview").textContent =
-        $("status").textContent;
+      $("point-preview").textContent = $("status").textContent;
     }
 
   } catch (error) {
-    $("point-preview").textContent =
-      error.message;
+    $("point-preview").textContent = error.message;
   }
 };
 
@@ -1242,9 +952,7 @@ $("win-cancel").onclick = () => {
   $("win-dialog").close();
 };
 
-// ====================
 // 流局入力
-// ====================
 
 function renderTenpaiButtons() {
   const match = getMatch();
@@ -1259,16 +967,12 @@ function renderTenpaiButtons() {
       (tenpai[i] ? "聴牌" : "ノーテン")
     );
 
-    button.classList.toggle(
-      "active",
-      tenpai[i]
-    );
+    button.classList.toggle("active", tenpai[i]);
 
     button.disabled = player.riichi;
 
     button.onclick = () => {
       tenpai[i] = !tenpai[i];
-
       renderTenpaiButtons();
     };
 
@@ -1301,9 +1005,7 @@ function renderTenpaiButtons() {
 }
 
 $("draw-btn").onclick = () => {
-  tenpai = getMatch().players.map(
-    player => player.riichi
-  );
+  tenpai = getMatch().players.map(player => player.riichi);
 
   renderTenpaiButtons();
 
@@ -1311,16 +1013,11 @@ $("draw-btn").onclick = () => {
 };
 
 $("draw-confirm").onclick = async () => {
-  if (
-    await execute(
-      match => applyDraw(match, tenpai)
-    )
-  ) {
+  if (await execute(match => applyDraw(match, tenpai))) {
     $("draw-dialog").close();
 
   } else {
-    $("draw-preview").textContent =
-      $("status").textContent;
+    $("draw-preview").textContent = $("status").textContent;
   }
 };
 
@@ -1328,29 +1025,20 @@ $("draw-cancel").onclick = () => {
   $("draw-dialog").close();
 };
 
-// ====================
-// 操作取り消し
-// ====================
+// 取り消し
 
 $("undo-btn").onclick = () => {
   execute(match => undo(match));
 };
 
-// ====================
 // 手動訂正
-// ====================
 
 $("correct-btn").onclick = () => {
   const match = getMatch();
 
-  $("correct-kyoku").value =
-    match.kyoku;
-
-  $("correct-honba").value =
-    match.honba;
-
-  $("correct-kyotaku").value =
-    match.kyotaku;
+  $("correct-kyoku").value = match.kyoku;
+  $("correct-honba").value = match.honba;
+  $("correct-kyotaku").value = match.kyotaku;
 
   $("correct-scores").replaceChildren();
 
@@ -1372,10 +1060,7 @@ $("correct-btn").onclick = () => {
 
     input.oninput = updateCorrectTotal;
 
-    $("correct-scores").append(
-      label,
-      input
-    );
+    $("correct-scores").append(label, input);
   });
 
   updateCorrectTotal();
@@ -1386,9 +1071,7 @@ $("correct-btn").onclick = () => {
 function readCorrection() {
   return {
     kyoku: readNumber("correct-kyoku"),
-
     honba: readNumber("correct-honba"),
-
     kyotaku: readNumber("correct-kyotaku"),
 
     scores: WINDS.map((wind, i) =>
@@ -1414,29 +1097,18 @@ function updateCorrectTotal() {
       correction.kyoku <= 7 &&
       correction.kyotaku >= getMatch().players
         .filter(p => p.riichi).length &&
-      correction.scores.every(
-        s => s % 100 === 0
-      );
+      correction.scores.every(s => s % 100 === 0);
 
     $("correct-total").textContent =
       `合計：${formatScore(total)}点`;
 
-    $("correct-total").classList.toggle(
-      "error",
-      !valid
-    );
+    $("correct-total").classList.toggle("error", !valid);
 
-    $("correct-confirm").disabled =
-      !valid;
+    $("correct-confirm").disabled = !valid;
 
   } catch (error) {
-    $("correct-total").textContent =
-      error.message;
-
-    $("correct-total").classList.add(
-      "error"
-    );
-
+    $("correct-total").textContent = error.message;
+    $("correct-total").classList.add("error");
     $("correct-confirm").disabled = true;
   }
 }
@@ -1453,21 +1125,15 @@ $("correct-confirm").onclick = async () => {
   try {
     const correction = readCorrection();
 
-    if (
-      await execute(match =>
-        correctMatch(match, correction)
-      )
-    ) {
+    if (await execute(match => correctMatch(match, correction))) {
       $("correct-dialog").close();
 
     } else {
-      $("correct-total").textContent =
-        $("status").textContent;
+      $("correct-total").textContent = $("status").textContent;
     }
 
   } catch (error) {
-    $("correct-total").textContent =
-      error.message;
+    $("correct-total").textContent = error.message;
   }
 };
 
@@ -1475,34 +1141,19 @@ $("correct-cancel").onclick = () => {
   $("correct-dialog").close();
 };
 
-// ====================
 // 対局履歴
-// ====================
 
 function createHistoryRow(hand) {
-  const row = element(
-    "div",
-    "hand-record"
-  );
+  const row = element("div", "hand-record");
 
-  row.appendChild(
-    element(
-      "div",
-      "hand-round",
-      hand.round
-    )
-  );
+  row.appendChild(element("div", "hand-round", hand.round));
 
   const result = hand.result;
 
   if (result.type === "win") {
-    const winner =
-      hand.players[result.winner].name;
+    const winner = hand.players[result.winner].name;
 
-    const method =
-      result.method === "ron"
-        ? "ロン"
-        : "ツモ";
+    const method = result.method === "ron" ? "ロン" : "ツモ";
 
     row.appendChild(
       element(
@@ -1523,34 +1174,22 @@ function createHistoryRow(hand) {
       );
     }
 
-    const yakuNames = result.yaku.map(
-      yaku => yaku.name
-    );
+    const yakuNames = result.yaku.map(yaku => yaku.name);
 
     if (result.dora) {
-      yakuNames.push(
-        `ドラ${result.dora}`
-      );
+      yakuNames.push(`ドラ${result.dora}`);
     }
 
     if (result.aka) {
-      yakuNames.push(
-        `赤ドラ${result.aka}`
-      );
+      yakuNames.push(`赤ドラ${result.aka}`);
     }
 
     if (result.ura) {
-      yakuNames.push(
-        `裏ドラ${result.ura}`
-      );
+      yakuNames.push(`裏ドラ${result.ura}`);
     }
 
     row.appendChild(
-      element(
-        "div",
-        "",
-        yakuNames.join("・")
-      )
+      element("div", "", yakuNames.join("・"))
     );
 
     row.appendChild(
@@ -1601,43 +1240,28 @@ function renderHistory(match) {
   $("last-hand").replaceChildren();
 
   if (!match.hands.length) {
-    $("last-hand").textContent =
-      "まだ記録がありません";
-
+    $("last-hand").textContent = "まだ記録がありません";
     return;
   }
 
-  const last =
-    match.hands[match.hands.length - 1];
+  const last = match.hands[match.hands.length - 1];
 
-  $("last-hand").appendChild(
-    createHistoryRow(last)
-  );
+  $("last-hand").appendChild(createHistoryRow(last));
 
-  [...match.hands].reverse()
-    .forEach(hand => {
-      $("hand-history").appendChild(
-        createHistoryRow(hand)
-      );
-    });
+  [...match.hands].reverse().forEach(hand => {
+    $("hand-history").appendChild(createHistoryRow(hand));
+  });
 }
 
-// ====================
 // 終局結果
-// ====================
 
 function renderFinalResults(match) {
   $("final-results").replaceChildren();
 
-  if (match.status !== "finished") {
-    return;
-  }
+  if (match.status !== "finished") return;
 
   match.results.forEach(result => {
-    const row = element(
-      "div",
-      "final-row"
-    );
+    const row = element("div", "final-row");
 
     const rank = element(
       "div",
@@ -1647,13 +1271,7 @@ function renderFinalResults(match) {
 
     const nameBox = element("div");
 
-    nameBox.appendChild(
-      element(
-        "strong",
-        "",
-        result.name
-      )
-    );
+    nameBox.appendChild(element("strong", "", result.name));
 
     nameBox.appendChild(
       element(
@@ -1670,34 +1288,19 @@ function renderFinalResults(match) {
       result.leaguePoint.toFixed(1)
     );
 
-    point.classList.toggle(
-      "positive",
-      result.leaguePoint > 0
-    );
+    point.classList.toggle("positive", result.leaguePoint > 0);
+    point.classList.toggle("negative", result.leaguePoint < 0);
 
-    point.classList.toggle(
-      "negative",
-      result.leaguePoint < 0
-    );
-
-    row.append(
-      rank,
-      nameBox,
-      point
-    );
+    row.append(rank, nameBox, point);
 
     $("final-results").appendChild(row);
   });
 }
 
-// ====================
 // 次の試合
-// ====================
 
 $("new-match-btn").onclick = async () => {
-  if (getMatch()?.status !== "finished") {
-    return;
-  }
+  if (getMatch()?.status !== "finished") return;
 
   if (
     !window.confirm(
@@ -1724,13 +1327,9 @@ $("new-match-btn").onclick = async () => {
     $("match-id").value = "";
 
     createSetupFields();
-
     render();
 
-    status(
-      "次の試合を設定してください",
-      "success"
-    );
+    status("次の試合を設定してください", "success");
 
   } catch (error) {
     status(error.message, "error");
@@ -1740,46 +1339,40 @@ $("new-match-btn").onclick = async () => {
   }
 };
 
-// ====================
 // 画面更新
-// ====================
 
 function render() {
   const match = getMatch();
 
   $("setup-panel").hidden = !!match;
-
   $("match-panel").hidden = !match;
 
   $("finish-panel").hidden =
-    !match ||
-    match.status !== "finished";
+    !match || match.status !== "finished";
 
   if (!match) return;
 
-  const playing =
-    match.status === "playing";
+  const playing = match.status === "playing";
 
-  $("round-name").textContent =
-    getRoundName(match);
+  $("round-name").textContent = getRoundName(match);
 
   $("kyotaku-display").textContent =
     `供託：${match.kyotaku}本`;
 
   renderPlayers(match);
 
+  // ドラ設定画面
+
+  renderDoraPanel(match, execute);
+
   const total = checkTotalScore(match);
 
   $("total-score").textContent =
     `持ち点＋供託：${formatScore(total.total)}点`;
 
-  $("total-score").classList.toggle(
-    "error",
-    !total.valid
-  );
+  $("total-score").classList.toggle("error", !total.valid);
 
-  $("undo-btn").disabled =
-    !match.undoHistory.length;
+  $("undo-btn").disabled = !match.undoHistory.length;
 
   [
     "ron-btn",
@@ -1791,13 +1384,10 @@ function render() {
   });
 
   renderHistory(match);
-
   renderFinalResults(match);
 }
 
-// ====================
 // 初期化
-// ====================
 
 createSetupFields();
 render();
