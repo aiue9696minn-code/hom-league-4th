@@ -1,10 +1,14 @@
-// HOM.LEAGUE 4th Season
-// OBS Bottom Engine v1.0
+// HOM.LEAGUE
+// OBS Bottom Engine v1.1
 
 import {
   subscribeLive,
   subscribeConnection
 } from "./firebase-sync.js";
+
+import {
+  getDisplayYakuNames
+} from "./yaku-display.js";
 
 const $ = id => document.getElementById(id);
 
@@ -14,16 +18,14 @@ const table =
 
 const WINDS = ["東", "南", "西", "北"];
 
-// 和了表示の時間
 const SHOW_MS = 7000;
-
-// トランジションの時間
 const FADE_MS = 300;
 
 let initialized = false;
 let previousMatch = "";
 let previousHand = "";
 let previousNumber = 0;
+let previousFinished = false;
 
 let target = "score";
 let swapTimer, returnTimer;
@@ -37,11 +39,13 @@ let errorMessage = "";
 // ====================
 
 function fmt(value) {
+
   return value != null &&
     Number.isFinite(Number(value))
 
     ? Number(value).toLocaleString("ja-JP")
     : "―";
+
 }
 
 // ====================
@@ -70,7 +74,10 @@ function teamStyle(node, value) {
     g * .7152 +
     b * .0722 > .179;
 
-  node.style.setProperty("--team-color", color);
+  node.style.setProperty(
+    "--team-color",
+    color
+  );
 
   node.style.setProperty(
     "--team-text",
@@ -81,6 +88,7 @@ function teamStyle(node, value) {
     "--team-shade",
     dark ? "#fff" : "#000"
   );
+
 }
 
 // ====================
@@ -122,20 +130,114 @@ const cards = WINDS.map(() => {
   $("players").append(card);
 
   return card;
+
 });
 
 // ====================
-// 通常時の点数表示
+// 持ち点・最終ポイント表示
 // ====================
 
-function renderPlayers(data, sameMatch) {
+function renderScore(score, player, result) {
+
+  const validFinal =
+    result?.rank != null &&
+    Number.isInteger(Number(result.rank)) &&
+    result.leaguePoint != null &&
+    Number.isFinite(Number(result.leaguePoint));
+
+  score.classList.toggle(
+    "score-final",
+    validFinal
+  );
+
+  // 通常時の持ち点表示
+
+  if (!validFinal) {
+
+    score.textContent = fmt(player.score);
+
+    score.classList.toggle(
+      "negative",
+      Number(player.score) < 0
+    );
+
+    return;
+
+  }
+
+  // 最終成績
+
+  const point = Number(result.leaguePoint);
+
+  const rank = document.createElement("span");
+
+  rank.className = "finish-rank";
+
+  rank.textContent =
+    `${result.rank}位${result.tied ? "タイ" : ""}`;
+
+  rank.classList.toggle(
+    "is-tied",
+    result.tied === true
+  );
+
+  const value = document.createElement("span");
+
+  value.className = "finish-point";
+
+  value.textContent =
+    (point > 0 ? "+" : "") +
+    point.toFixed(1);
+
+  const unit = document.createElement("span");
+
+  unit.className = "finish-unit";
+  unit.textContent = "pt";
+
+  score.replaceChildren(
+    rank,
+    value,
+    unit
+  );
+
+  score.classList.toggle(
+    "negative",
+    point < 0
+  );
+
+}
+
+// ====================
+// 選手カード更新
+// ====================
+
+function renderPlayers(
+  data,
+  sameMatch,
+  showFinal = true
+) {
+
+  const finished =
+    data?.status === "finished";
+
+  const results = new Map(
+
+    Object.values(data?.results || {})
+      .filter(result => result?.id != null)
+      .map(result => [
+        String(result.id),
+        result
+      ])
+
+  );
 
   cards.forEach((card, i) => {
 
     const p = data?.players?.[i] || {};
 
     const playing =
-      !!data && data.status !== "finished";
+      !!data &&
+      data.status !== "finished";
 
     const riichi =
       playing && p.riichi === true;
@@ -148,15 +250,34 @@ function renderPlayers(data, sameMatch) {
 
     teamStyle(card, p.teamColor);
 
-    card.classList.toggle("dealer", dealer);
-    card.classList.toggle("riichi", riichi);
+    card.classList.toggle(
+      "dealer",
+      dealer
+    );
+
+    card.classList.toggle(
+      "riichi",
+      riichi
+    );
 
     if (!riichi || !sameMatch) {
-      card.classList.remove("riichi-enter");
+
+      card.classList.remove(
+        "riichi-enter"
+      );
+
     }
 
-    if (sameMatch && riichi && !wasRiichi) {
-      card.classList.add("riichi-enter");
+    if (
+      sameMatch &&
+      riichi &&
+      !wasRiichi
+    ) {
+
+      card.classList.add(
+        "riichi-enter"
+      );
+
     }
 
     card.querySelector(".seat").textContent =
@@ -171,11 +292,15 @@ function renderPlayers(data, sameMatch) {
     const score =
       card.querySelector(".player-score");
 
-    score.textContent = fmt(p.score);
+    const result =
+      showFinal && finished
+        ? results.get(String(p.id))
+        : null;
 
-    score.classList.toggle(
-      "negative",
-      Number(p.score) < 0
+    renderScore(
+      score,
+      p,
+      result
     );
 
     card.querySelector(".dealer-flag").hidden =
@@ -186,7 +311,9 @@ function renderPlayers(data, sameMatch) {
 
     card.querySelector(".open-flag").hidden =
       !(playing && p.open === true);
+
   });
+
 }
 
 // ====================
@@ -214,22 +341,30 @@ function renderWin(hand, data) {
   );
 
   $("win-team").textContent =
-    liveWinner.teamName || winner.teamId || "";
+    liveWinner.teamName ||
+    winner.teamId ||
+    "";
 
   $("win-name").textContent =
-    winner.name || liveWinner.name || "選手";
+    winner.name ||
+    liveWinner.name ||
+    "選手";
 
   $("win-round").textContent =
     hand.round || "";
 
-  // 本場・供託を除いた基本の和了点
+  // 本場・供託を除いた和了点
 
   const ron = r.method === "ron";
 
   const base = ron
+
     ? p.ron
+
     : p.each != null
+
       ? p.each * 3
+
       : p.parent + p.child * 2;
 
   $("win-points").textContent =
@@ -250,10 +385,14 @@ function renderWin(hand, data) {
 
         ? fmt(p.each) + "オール"
 
-        : fmt(p.child) + " / " + fmt(p.parent));
+        : fmt(p.child) +
+          " / " +
+          fmt(p.parent));
 
   $("win-total").textContent =
-    "本場・供託込み：" + fmt(p.total) + "点";
+    "本場・供託込み：" +
+    fmt(p.total) +
+    "点";
 
   // 翻・符・満貫以上の表示
 
@@ -268,30 +407,19 @@ function renderWin(hand, data) {
 
       : [
           r.limit,
-          r.han != null ? r.han + "翻" : "",
-          r.fu ? r.fu + "符" : ""
+          r.han != null
+            ? r.han + "翻"
+            : "",
+          r.fu
+            ? r.fu + "符"
+            : ""
         ]
         .filter(Boolean)
         .join("　");
 
-  // 手役・ドラ
+  // 和了役を共通ルールで並び替え
 
-  const names =
-    Object.values(r.yaku || {})
-      .map(y => y?.name)
-      .filter(Boolean);
-
-  if (r.dora > 0) {
-    names.push("ドラ" + r.dora);
-  }
-
-  if (r.aka > 0) {
-    names.push("赤ドラ" + r.aka);
-  }
-
-  if (r.ura > 0) {
-    names.push("裏ドラ" + r.ura);
-  }
+  const names = getDisplayYakuNames(r);
 
   const yaku = $("win-yaku");
 
@@ -313,17 +441,25 @@ function renderWin(hand, data) {
     yaku.append(tag);
 
   });
+
 }
 
 // ====================
 // トランジション
 // ====================
 
-function switchView(next, prepare) {
+function switchView(
+  next,
+  prepare,
+  force = false
+) {
 
   if (
+
+    !force &&
     next === "score" &&
     target === "score"
+
   ) return;
 
   target = next;
@@ -331,31 +467,40 @@ function switchView(next, prepare) {
   clearTimeout(swapTimer);
   clearTimeout(returnTimer);
 
-  // 現在の画面をフェードアウト
+  // フェードアウト
 
-  $("score-view").classList.remove("active");
-  $("win-view").classList.remove("active");
+  $("score-view").classList.remove(
+    "active"
+  );
 
-  // フェードアウト後に表示を切り替える
+  $("win-view").classList.remove(
+    "active"
+  );
+
+  // フェードイン
 
   swapTimer = setTimeout(() => {
 
     if (prepare) prepare();
 
-    $(next + "-view").classList.add("active");
-
-    // 和了表示から通常表示へ戻る
+    $(next + "-view").classList.add(
+      "active"
+    );
 
     if (next === "win") {
 
       returnTimer = setTimeout(
+
         () => switchView("score"),
+
         SHOW_MS
+
       );
 
     }
 
   }, FADE_MS);
+
 }
 
 // ====================
@@ -367,17 +512,23 @@ function updateStatus() {
   const message =
     errorMessage ||
     (
+
       online === false
 
         ? "再接続中..."
 
         : !currentData
+
           ? "データ待機中..."
+
           : ""
+
     );
 
   $("status").textContent = message;
+
   $("status").hidden = !message;
+
 }
 
 // ====================
@@ -412,38 +563,105 @@ function receive(data) {
     !!data &&
     match === previousMatch;
 
-  renderPlayers(data, sameMatch);
+  const finished =
+    data?.status === "finished";
 
-  if (!sameMatch) {
+  const newFinal =
+    sameMatch &&
+    finished &&
+    !previousFinished;
 
-    switchView("score");
+  const newWin =
+    sameMatch &&
+    key !== previousHand &&
+    number >= previousNumber &&
+    hand?.result?.type === "win";
 
-  } else if (key !== previousHand) {
+  if (newFinal && newWin) {
 
-    if (
-      number >= previousNumber &&
-      hand?.result?.type === "win"
-    ) {
+    // 最終局の和了を先に表示
 
-      switchView(
-        "win",
-        () => renderWin(hand, data)
+    renderPlayers(
+      data,
+      sameMatch,
+      false
+    );
+
+    switchView("win", () => {
+
+      renderWin(hand, data);
+
+      // 和了表示中に最終成績を準備
+
+      renderPlayers(
+        currentData,
+        false
       );
 
-    } else {
+    });
+
+  } else if (newFinal) {
+
+    // 流局で終局した場合など
+
+    switchView(
+
+      "score",
+
+      () => renderPlayers(
+        currentData,
+        false
+      ),
+
+      true
+
+    );
+
+  } else {
+
+    renderPlayers(
+      data,
+      sameMatch
+    );
+
+    if (!sameMatch) {
 
       switchView("score");
 
+    } else if (key !== previousHand) {
+
+      if (newWin) {
+
+        switchView(
+
+          "win",
+
+          () => renderWin(
+            hand,
+            data
+          )
+
+        );
+
+      } else {
+
+        switchView("score");
+
+      }
+
     }
+
   }
 
   previousMatch = match;
   previousHand = key;
   previousNumber = number;
+  previousFinished = finished;
 
   initialized = true;
 
   updateStatus();
+
 }
 
 // ====================
@@ -455,6 +673,7 @@ renderPlayers(null, false);
 subscribeConnection(value => {
 
   online = value;
+
   updateStatus();
 
 });
@@ -468,7 +687,8 @@ subscribeLive(
   error => {
 
     errorMessage =
-      "取得エラー：" + error.message;
+      "取得エラー：" +
+      error.message;
 
     updateStatus();
 
