@@ -529,24 +529,6 @@ function getYakuNames(result) {
   return getDisplayYakuNames(result);
 }
 
-    .map(yaku => yaku?.name)
-    .filter(Boolean);
-
-  if (result.dora > 0) {
-    names.push(`ドラ${result.dora}`);
-  }
-
-  if (result.aka > 0) {
-    names.push(`赤ドラ${result.aka}`);
-  }
-
-  if (result.ura > 0) {
-    names.push(`裏ドラ${result.ura}`);
-  }
-
-  return names;
-}
-
 function getHandValue(result) {
   if (result.yakuman > 0) {
     return result.yakuman === 1
