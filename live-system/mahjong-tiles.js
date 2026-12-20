@@ -1,5 +1,5 @@
 // HOM.LEAGUE 4th Season
-// Mahjong Tiles v4.0
+// Mahjong Tiles v4.1
 
 const KANJI = [
   "一", "二", "三", "四", "五",
@@ -7,8 +7,7 @@ const KANJI = [
 ];
 
 const HONORS = [
-  "東", "南", "西", "北",
-  "白", "發", "中"
+  "東", "南", "西", "北", "白", "發", "中"
 ];
 
 const SUITS = {
@@ -17,53 +16,17 @@ const SUITS = {
   s: "索"
 };
 
-// 数牌の画像ファイル名
-
-const SUIT_FILES = {
-  m: [
-    "Man1.png",
-    "Man2.png",
-    "Man3.webp",
-    "Man4.webp",
-    "Man5.webp",
-    "Man6.webp",
-    "Man7.webp",
-    "Man8.webp",
-    "Man9.webp"
-  ],
-
-  p: [
-    "Pin1.webp",
-    "Pin2.webp",
-    "Pin3.webp",
-    "Pin4.webp",
-    "Pin5.webp",
-    "Pin6.webp",
-    "Pin7.png",
-    "Pin8.png",
-    "Pin9.png"
-  ],
-
-  s: [
-    "Sou1.png",
-    "Sou2.webp",
-    "Sou3.webp",
-    "Sou4.webp",
-    "Sou5.webp",
-    "Sou6.webp",
-    "Sou7.webp",
-    "Sou8.webp",
-    "Sou9.webp"
-  ]
+const SUIT_PREFIX = {
+  m: "Man",
+  p: "Pin",
+  s: "Sou"
 };
 
-// 字牌の画像ファイル名
-
 const HONOR_FILES = [
-  "Ton.webp",
+  "Ton.png",
   "Nan.png",
   "Shaa.png",
-  "Pei.webp",
+  "Pei.png",
   "Haku.png",
   "Hatsu.png",
   "Chun.png"
@@ -93,13 +56,11 @@ export const TILES = [
 
 ];
 
-// 牌情報の取得
+// 牌情報取得
 
 export function getTile(id) {
 
-  const tile = TILES.find(
-    t => t.id === id
-  );
+  const tile = TILES.find(t => t.id === id);
 
   if (!tile) {
     throw new Error("不正な牌です：" + id);
@@ -108,14 +69,11 @@ export function getTile(id) {
   return tile;
 }
 
-// ドラ表示牌の変換
+// ドラ表示牌からドラへ変換
 
 export function indicatorToDora(id) {
 
-  const {
-    suit,
-    number
-  } = getTile(id);
+  const { suit, number } = getTile(id);
 
   if (suit !== "z") {
     return (number % 9 + 1) + suit;
@@ -125,28 +83,20 @@ export function indicatorToDora(id) {
     return (number % 4 + 1) + "z";
   }
 
-  return (
-    number === 7
-      ? 5
-      : number + 1
-  ) + "z";
-
+  return (number === 7 ? 5 : number + 1) + "z";
 }
 
-// 画像URLの取得
+// 画像URL
 
 export function tileImageURL(id) {
 
-  const {
-    suit,
-    number
-  } = getTile(id);
+  const { suit, number } = getTile(id);
 
   const filename = suit === "z"
 
     ? HONOR_FILES[number - 1]
 
-    : SUIT_FILES[suit][number - 1];
+    : SUIT_PREFIX[suit] + number + ".png";
 
   return new URL(
     "./tiles-v2/" + filename,
@@ -155,19 +105,16 @@ export function tileImageURL(id) {
 
 }
 
-// 牌画像の生成
+// 牌画像生成
 
 export function createTile(id, width = 48) {
 
   const tile = getTile(id);
 
-  const img =
-    document.createElement("img");
+  const img = document.createElement("img");
 
   img.className = "mahjong-tile";
-
   img.src = tileImageURL(id);
-
   img.alt = tile.name;
   img.title = tile.name;
 
@@ -181,7 +128,7 @@ export function createTile(id, width = 48) {
 
 }
 
-// 複数牌の生成
+// 複数牌生成
 
 export function createTiles(ids, width = 48) {
 
