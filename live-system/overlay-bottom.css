@@ -349,3 +349,59 @@ html, body {
     animation: none;
   }
 }
+/* 終局時の順位・最終ポイント */
+
+.player-score.score-final {
+  gap: clamp(4px, .6vw, 12px);
+}
+
+.finish-rank {
+  color: var(--gold);
+
+  font-size: clamp(
+    18px,
+    min(1.9vw, 12vh),
+    34px
+  );
+
+  font-weight: 900;
+  flex: none;
+}
+
+/* 同順位の場合 */
+
+.finish-rank.is-tied {
+  font-size: clamp(
+    15px,
+    min(1.3vw, 9vh),
+    25px
+  );
+}
+
+/* 最終ポイント */
+
+.finish-point {
+  font-size: clamp(
+    28px,
+    min(3.9vw, 26vh),
+    72px
+  );
+
+  font-weight: 950;
+  line-height: 1.1;
+}
+
+/* ポイント単位 */
+
+.finish-unit {
+  color: #fff;
+
+  font-size: clamp(
+    14px,
+    min(1.3vw, 9vh),
+    24px
+  );
+
+  font-weight: 800;
+  align-self: center;
+}
