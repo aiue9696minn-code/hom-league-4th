@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HOM.LEAGUE OBS SIDE</title>
+
+<style>
+:root {
+  --logo-space: 220px;
+  --edge: 10px;
+  --navy: #101e36;
+  --gold: #e6c477;
+  --muted: #b9c7dc;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: #fff;
+  font-family: "Noto Sans JP", "Meiryo", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+main {
+  padding: var(--logo-space) var(--edge) 0;
+}
+
+.info-panel {
+  background: linear-gradient(155deg, #223756, var(--navy) 70%);
+  border: 1px solid #bca36a;
+  border-radius: 10px;
+  padding: 12px 10px 15px;
+}
+
+#round {
+  text-align: center;
+  font-weight: 900;
+  font-size: 48px;
+  line-height: 1.3;
+  color: var(--gold);
+}
+
+#round.small {
+  font-size: 27px;
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.count {
+  background: #0d192b;
+  text-align: center;
+  padding: 8px 4px;
+  border-radius: 6px;
+}
+
+.label {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.count-value {
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.count-value small {
+  font-size: 17px;
+}
+
+.dora-section {
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px solid #52637c;
+}
+
+.dora-title {
+  color: var(--gold);
+  text-align: center;
+  font-size: 20px;
+  font-weight: 900;
+  margin: 0 0 10px;
+  letter-spacing: 0.08em;
+}
+
+#dora-tiles {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  min-height: 65px;
+}
+
+#dora-tiles img {
+  display: block;
+  flex: 0 1 auto;
+  max-width: calc((100% - 16px) / 5);
+  filter: drop-shadow(0 2px 2px #0005);
+}
+
+#dora-empty {
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+  width: 100%;
+}
+
+.dora-enter {
+  animation: dora-slide .35s ease-out both;
+}
+
+@keyframes dora-slide {
+  from {
+    transform: translateX(-9px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+#connection-status {
+  color: #e6c477;
+  text-align: center;
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dora-enter {
+    animation: none;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<main>
+  <section class="info-panel">
+
+    <div id="round" class="small">
+      試合開始前
+    </div>
+
+    <div class="counts">
+
+      <div class="count">
+        <div class="label">本場</div>
+        <div class="count-value">
+          <span id="honba">―</span><small> 本</small>
+        </div>
+      </div>
+
+      <div class="count">
+        <div class="label">供託</div>
+        <div class="count-value">
+          <span id="kyotaku">―</span><small> 本</small>
+        </div>
+      </div>
+
+    </div>
+
+    <section class="dora-section">
+      <h2 class="dora-title">ドラ</h2>
+      <div id="dora-tiles"></div>
+    </section>
+
+    <div id="connection-status" role="status">
+      接続中...
+    </div>
+
+  </section>
+</main>
+
+<script type="module">
+
+import {
+  subscribeLive,
+  subscribeConnection
+} from "./firebase-sync.js";
+
+import {
+  createTile,
+  indicatorToDora
+} from "./mahjong-tiles.js";
+
+const $ = id => document.getElementById(id);
+
+const params = new URLSearchParams(location.search);
+const table = params.get("table") === "B" ? "B" : "A";
+
+// ロゴ用の上部余白
+if (params.has("top")) {
+  const n = Number(params.get("top"));
+
+  if (Number.isFinite(n) && n >= 0 && n <= 460) {
+    document.documentElement.style.setProperty(
+      "--logo-space", n + "px"
+    );
+  }
+}
+
+let currentHand = null;
+let displayed = [];
+let online = null;
+let received = false;
+let errorMessage = "";
+
+// 接続状態
+
+function updateConnection() {
+  const message = errorMessage ||
+    (online === false
+      ? "再接続中..."
+      : !received
+        ? "接続中..."
+        : "");
+
+  $("connection-status").textContent = message;
+  $("connection-status").hidden = !message;
+}
+
+// ドラ表示牌を実際のドラに変換
+
+function actualDora(data) {
+  if (!data || data.status === "finished") {
+    return [];
+  }
+
+  const result = [];
+
+  Object.values(data.doraIndicators || {})
+    .slice(0, 5)
+    .forEach(id => {
+      try {
+        result.push(indicatorToDora(id));
+      } catch {}
+    });
+
+  return result;
+}
+
+// ドラ牌の表示
+
+function renderDora(ids, handKey) {
+
+  const sameHand =
+    currentHand !== null &&
+    handKey === currentHand;
+
+  const sameList =
+    displayed.length === ids.length &&
+    displayed.every((id, i) => id === ids[i]);
+
+  if (sameHand && sameList) {
+    return;
+  }
+
+  const canAppend =
+    sameHand &&
+    displayed.length > 0 &&
+    ids.length > displayed.length &&
+    displayed.every((id, i) => id === ids[i]);
+
+  const row = $("dora-tiles");
+
+  if (canAppend) {
+
+    ids.slice(displayed.length).forEach(id => {
+      const img = createTile(id, 50);
+      img.classList.add("dora-enter");
+      row.append(img);
+    });
+
+  } else {
+
+    row.replaceChildren();
+
+    if (!ids.length) {
+
+      const empty = document.createElement("div");
+      empty.id = "dora-empty";
+      empty.textContent = "未設定";
+
+      row.append(empty);
+
+    } else {
+
+      ids.forEach(id => {
+        const img = createTile(id, 50);
+
+        if (sameHand && displayed.length === 0) {
+          img.classList.add("dora-enter");
+        }
+
+        row.append(img);
+      });
+
+    }
+  }
+
+  currentHand = handKey;
+  displayed = [...ids];
+}
+
+// Firebaseからデータを受信
+
+function receive(data) {
+
+  received = true;
+  errorMessage = "";
+
+  const playing = !!data &&
+    data.status !== "finished";
+
+  const k = Number(data?.kyoku);
+
+  $("round").textContent = !data
+    ? "試合開始前"
+    : !playing
+      ? "試合終了"
+      : Number.isInteger(k) && k >= 0 && k < 8
+        ? (k < 4 ? "東" : "南") + (k % 4 + 1) + "局"
+        : "局待ち";
+
+  $("round").classList.toggle("small", !playing);
+
+  $("honba").textContent =
+    playing ? data.honba ?? 0 : "―";
+
+  $("kyotaku").textContent =
+    playing ? data.kyotaku ?? 0 : "―";
+
+  const key = playing
+    ? JSON.stringify([
+        data.matchId,
+        data.kyoku,
+        data.honba
+      ])
+    : null;
+
+  renderDora(actualDora(data), key);
+  updateConnection();
+}
+
+// リアルタイム同期
+
+subscribeConnection(value => {
+  online = value;
+  updateConnection();
+});
+
+subscribeLive(table, receive, error => {
+  errorMessage = "接続エラー";
+  updateConnection();
+});
+
+</script>
+
+</body>
+</html>
