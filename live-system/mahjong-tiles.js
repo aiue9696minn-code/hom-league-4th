@@ -1,13 +1,14 @@
 // HOM.LEAGUE 4th Season
-// Mahjong Tiles v3.0
+// Mahjong Tiles v4.0
 
 const KANJI = [
-  "一","二","三","四","五",
-  "六","七","八","九"
+  "一", "二", "三", "四", "五",
+  "六", "七", "八", "九"
 ];
 
 const HONORS = [
-  "東","南","西","北","白","發","中"
+  "東", "南", "西", "北",
+  "白", "發", "中"
 ];
 
 const SUITS = {
@@ -16,21 +17,59 @@ const SUITS = {
   s: "索"
 };
 
-// 字牌の画像ファイル
+// 数牌の画像ファイル名
+
+const SUIT_FILES = {
+  m: [
+    "Man1.png",
+    "Man2.png",
+    "Man3.webp",
+    "Man4.webp",
+    "Man5.webp",
+    "Man6.webp",
+    "Man7.webp",
+    "Man8.webp",
+    "Man9.webp"
+  ],
+
+  p: [
+    "Pin1.webp",
+    "Pin2.webp",
+    "Pin3.webp",
+    "Pin4.webp",
+    "Pin5.webp",
+    "Pin6.webp",
+    "Pin7.png",
+    "Pin8.png",
+    "Pin9.png"
+  ],
+
+  s: [
+    "Sou1.png",
+    "Sou2.webp",
+    "Sou3.webp",
+    "Sou4.webp",
+    "Sou5.webp",
+    "Sou6.webp",
+    "Sou7.webp",
+    "Sou8.webp",
+    "Sou9.webp"
+  ]
+};
+
+// 字牌の画像ファイル名
 
 const HONOR_FILES = [
-  "p_ji_e_1.gif",
-  "p_ji_s_1.gif",
-  "p_ji_w_1.gif",
-  "p_ji_n_1.gif",
-  "p_no_1.gif",
-  "p_ji_h_1.gif",
-  "p_ji_c_1.gif"
+  "Ton.webp",
+  "Nan.png",
+  "Shaa.png",
+  "Pei.webp",
+  "Haku.png",
+  "Hatsu.png",
+  "Chun.png"
 ];
 
-// ====================
-// 全34種類の牌データ
-// ====================
+// 全34種類の牌
 
 export const TILES = [
 
@@ -54,9 +93,7 @@ export const TILES = [
 
 ];
 
-// ====================
 // 牌情報の取得
-// ====================
 
 export function getTile(id) {
 
@@ -71,9 +108,7 @@ export function getTile(id) {
   return tile;
 }
 
-// ====================
 // ドラ表示牌の変換
-// ====================
 
 export function indicatorToDora(id) {
 
@@ -82,33 +117,23 @@ export function indicatorToDora(id) {
     number
   } = getTile(id);
 
-  // 萬子・筒子・索子
-  // 9の次は1
-
   if (suit !== "z") {
     return (number % 9 + 1) + suit;
   }
 
-  // 風牌
-  // 東 → 南 → 西 → 北 → 東
-
   if (number <= 4) {
     return (number % 4 + 1) + "z";
   }
-
-  // 三元牌
-  // 白 → 發 → 中 → 白
 
   return (
     number === 7
       ? 5
       : number + 1
   ) + "z";
+
 }
 
-// ====================
-// 牌画像のファイル名
-// ====================
+// 画像URLの取得
 
 export function tileImageURL(id) {
 
@@ -121,18 +146,16 @@ export function tileImageURL(id) {
 
     ? HONOR_FILES[number - 1]
 
-    : `p_${suit}s${number}_1.gif`;
+    : SUIT_FILES[suit][number - 1];
 
   return new URL(
-    "./tiles/" + filename,
+    "./tiles-v2/" + filename,
     import.meta.url
   ).href;
 
 }
 
-// ====================
 // 牌画像の生成
-// ====================
 
 export function createTile(id, width = 48) {
 
@@ -152,13 +175,13 @@ export function createTile(id, width = 48) {
 
   img.style.width = width + "px";
   img.style.height = "auto";
+  img.style.objectFit = "contain";
 
   return img;
+
 }
 
-// ====================
 // 複数牌の生成
-// ====================
 
 export function createTiles(ids, width = 48) {
 
