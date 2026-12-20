@@ -297,3 +297,32 @@ export async function clearActiveMatch(table) {
     [`activeMatches/${table}`]: null
   });
 }
+// ====================
+// 試合中止
+// ====================
+
+export async function cancelActiveMatch(table, expectedMatch) {
+
+  requireAuth();
+  validateTable(table);
+
+  const latest = await loadMatch(table);
+
+  if (
+    !latest ||
+    latest.status !== "playing" ||
+    !expectedMatch ||
+    latest.matchId !== expectedMatch.matchId ||
+    latest.startedAt !== expectedMatch.startedAt
+  ) {
+    throw new Error(
+      "試合の状態が変更されています。画面を再読み込みしてください"
+    );
+  }
+
+  await update(ref(db), {
+    [`activeMatches/${table}`]: null,
+    [`live/${table}`]: null
+  });
+
+}
