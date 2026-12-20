@@ -1,3 +1,6 @@
+import {
+  getDisplayYakuNames
+} from "./yaku-display.js";
 // HOM.LEAGUE 4th Season
 // Live Display Engine v1.3
 
@@ -523,9 +526,9 @@ function renderPlayers(data) {
 // ====================
 
 function getYakuNames(result) {
-  const names = Object.values(
-    result.yaku || {}
-  )
+  return getDisplayYakuNames(result);
+}
+
     .map(yaku => yaku?.name)
     .filter(Boolean);
 
