@@ -4,25 +4,25 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FINAL | HOM.LEAGUE 3rd Season</title>
 <style>
-:root{color-scheme:dark;background:#101114;color:#f6f2e8;font:16px system-ui,sans-serif}
-*{box-sizing:border-box}
-main{max-width:980px;margin:auto;padding:24px 16px 56px}
-header{padding:32px 0;border-bottom:1px solid #49412e}
-header b{color:#e8c575;letter-spacing:.18em}
-h1{font-size:clamp(3.5rem,12vw,8rem);line-height:.9;margin:18px 0;color:#f2ce80;letter-spacing:-.05em}
-h2{margin:0 0 16px}
-a{color:#f2ce80}
-section{margin-top:24px;padding:20px;background:#191b20;border:1px solid #36373c;border-radius:14px}
-p{line-height:1.65;color:#ccc9bf}
-.row{display:grid;grid-template-columns:2rem minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;border-left:4px solid var(--team,#555);background:#22242b;margin-top:7px;border-radius:6px}
-.row strong{overflow-wrap:anywhere}
-.out{color:#b6b6ba;border-color:#666;background:#252527}
-.num{font-variant-numeric:tabular-nums;white-space:nowrap}
-.sub{display:block;color:#c7c2b6;font-size:.82rem;margin-top:3px}
-details{padding:12px 0;border-top:1px solid #36373c}
-summary{cursor:pointer}
-button{background:#292a30;color:inherit;border:1px solid #68615a;border-radius:7px;padding:8px 14px;font:inherit;cursor:pointer}
-.status{min-height:1.6em}
+@import url('https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@400;700;800;900&family=Orbitron:wght@600;700;800;900&display=swap');
+:root{color-scheme:dark;background:#0b0d10;color:#f6f7f9;font:16px "M PLUS 1p",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0}main{max-width:1200px;margin:auto;padding:18px 18px 52px}
+header,section{background:#171b20;border:1px solid #2a3038;border-radius:16px;box-shadow:0 18px 45px #0005}
+header{padding:clamp(20px,5vw,48px);border-top:3px solid #ff3535;background:linear-gradient(115deg,#28171d,#171b20 55%,#11151a)}
+header b,h1,.num,.row>span,.status{font-family:"Orbitron","M PLUS 1p",sans-serif}
+header b{font-size:.85rem;letter-spacing:.1em;color:#f0b3ba}
+h1{font-size:clamp(2.9rem,9vw,5.8rem);line-height:1;margin:12px 0;font-weight:900}
+h2{margin:0 0 15px;font:400 clamp(1.15rem,3.5vw,1.5rem) "Dela Gothic One","M PLUS 1p",sans-serif}
+a,button{display:inline-block;color:#f6f7f9;background:#11151a;border:1px solid #3a444f;border-radius:9px;padding:9px 13px;font:700 .875rem "M PLUS 1p",sans-serif;text-decoration:none}
+button,summary{cursor:pointer}a:hover,button:hover:not(:disabled){background:#2c343e}button:disabled{opacity:.55;cursor:wait}:focus-visible{outline:2px solid #ff909a;outline-offset:3px}
+section{margin-top:18px;padding:clamp(12px,3vw,22px)}p{line-height:1.65;color:#b8c2ce}.status{min-height:1.6em;font-size:.9rem}
+.row{display:grid;grid-template-columns:2.1rem minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px;border:1px solid #2a333e;border-left:4px solid var(--team,#555e6b);background:#11151a;margin-top:7px;border-radius:9px}
+.row>span{text-align:center;font-weight:800}.row>strong:first-of-type{overflow-wrap:anywhere;font-weight:900;padding:8px;border-radius:6px;background:linear-gradient(100deg,color-mix(in srgb,var(--team,#596479) 43%,#11151a),#11151a 95%)}
+#ranking .row:not(.out)>span{background:#b32839;border-radius:6px;padding:5px 0}
+.out{color:#bdc1c7;border-left-color:#60646b;background:#181a1e}.out>strong:first-of-type{background:#22252a}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:800}.sub{display:block;color:#d1d7df;font-size:.82rem;margin-top:4px;font-weight:700}
+details{padding:12px 0;border-top:1px solid #303844}summary{font-weight:800}
+@media(max-width:480px){main{padding:10px 10px 36px}.row{gap:6px;padding:6px;grid-template-columns:1.65rem minmax(0,1fr) auto}.row>strong:first-of-type{padding:6px;font-size:.875rem}.num{font-size:.78rem}.sub{font-size:.75rem}}
 </style>
 <main>
   <header>
