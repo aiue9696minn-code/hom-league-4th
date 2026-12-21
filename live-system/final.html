@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FINAL | HOM.LEAGUE 3rd Season</title>
+<style>
+:root{color-scheme:dark;background:#101114;color:#f6f2e8;font:16px system-ui,sans-serif}
+*{box-sizing:border-box}
+main{max-width:980px;margin:auto;padding:24px 16px 56px}
+header{padding:32px 0;border-bottom:1px solid #49412e}
+header b{color:#e8c575;letter-spacing:.18em}
+h1{font-size:clamp(3.5rem,12vw,8rem);line-height:.9;margin:18px 0;color:#f2ce80;letter-spacing:-.05em}
+h2{margin:0 0 16px}
+a{color:#f2ce80}
+section{margin-top:24px;padding:20px;background:#191b20;border:1px solid #36373c;border-radius:14px}
+p{line-height:1.65;color:#ccc9bf}
+.row{display:grid;grid-template-columns:2rem minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;border-left:4px solid var(--team,#555);background:#22242b;margin-top:7px;border-radius:6px}
+.row strong{overflow-wrap:anywhere}
+.out{color:#b6b6ba;border-color:#666;background:#252527}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.sub{display:block;color:#c7c2b6;font-size:.82rem;margin-top:3px}
+details{padding:12px 0;border-top:1px solid #36373c}
+summary{cursor:pointer}
+button{background:#292a30;color:inherit;border:1px solid #68615a;border-radius:7px;padding:8px 14px;font:inherit;cursor:pointer}
+.status{min-height:1.6em}
+</style>
+<main>
+  <header>
+    <b>HOM.LEAGUE · 3rd SEASON</b>
+    <h1>FINAL</h1>
+    <p>進出4チーム · 全16試合 · レギュラーptの半分を持ち越し</p>
+    <a href="https://homleague-3rd-season.kind-rook-9169.chatgpt.site/">レギュラー成績を見る</a>
+  </header>
+  <p id="status" class="status" role="status">データを読み込み中…</p>
+  <button id="refresh" type="button">再読み込み</button>
+  <section><h2>チーム順位</h2><div id="ranking"></div></section>
+  <section><h2>試合結果</h2><div id="matches"></div></section>
+  <section><h2>FINAL個人成績</h2><div id="players"></div></section>
+</main>
+<script>
+"use strict";
+
+const regularURL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vR5zf2HvJGhj2EXRquM5qMdypZpoALCTsZsOpg4O_mU-DbYUIvJWMlrksOVAcK7UwaO0AZxBS-SRLob/pub?gid=1001379806&single=true&output=csv";
+const finalURL = "https://homleague-4th-season-default-rtdb.asia-southeast1.firebasedatabase.app/publicResults/s3Final.json";
+
+const colors = new Map(Object.entries({
+  "ツキMAKURI": "#AD00FF",
+  "ストラスギア": "#0038FF",
+  "絆": "#007E66",
+  "Resurge": "#FFC519",
+  "Mavericks": "#D9D9D9",
+  "The Unstoppables": "#FF3131",
+  "Undefeated Victors": "#8497FE",
+  "ブライト・イグニッション": "#FF741F"
+}));
+
+const $ = id => document.getElementById(id);
+const fmt = n => (n > 0 ? "+" : "") + (n / 10).toFixed(1) + " pt";
+
+function node(tag, text, cls) {
+  const el = document.createElement(tag);
+  if (text != null) el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+}
+
+function csv(text) {
+  const rows = [];
+  let row = [], cell = "", quoted = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') {
+      quoted = true;
+    } else if (c === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (c === "\n") {
+      rows.push([...row, cell]);
+      row = [];
+      cell = "";
+    } else if (c !== "\r") {
+      cell += c;
+    }
+  }
+
+  if (quoted) throw Error("レギュラーデータの形式が不正です");
+  if (row.length || cell) rows.push([...row, cell]);
+  return rows;
+}
+
+function regular(text) {
+  const [header, ...rows] = csv(text);
+  const at = label => header?.findIndex(v => v.replace(/^\uFEFF/, "").trim() === label) ?? -1;
+  const [game, team, pt, player] = ["試合番号", "チーム", "リーグポイント", "選手"].map(at);
+
+  if ([game, team, pt, player].includes(-1)) {
+    throw Error("レギュラーデータの列が見つかりません");
+  }
+
+  const games = new Map();
+  const totals = new Map([...colors.keys()].map(t => [t, 0]));
+
+  for (const row of rows) {
+    const n = Number(row[game]);
+    const t = row[team]?.trim();
+    const p = row[pt]?.trim().replaceAll(",", "");
+    const name = row[player]?.trim();
+
+    if (!Number.isInteger(n) || n < 1 || n > 112 ||
+        !totals.has(t) || !name || !p || !Number.isFinite(Number(p))) continue;
+
+    if (!games.has(n)) games.set(n, new Map());
+    const g = games.get(n);
+    if (g.has(t)) throw Error("レギュラーに重複したチーム結果があります");
+    g.set(t, Math.round(Number(p) * 10));
+  }
+
+  if (games.size !== 112 || [...games.values()].some(g => g.size !== 4)) {
+    throw Error("レギュラー112試合の確定結果を確認できません");
+  }
+
+  for (const g of games.values()) {
+    for (const [t, p] of g) totals.set(t, totals.get(t) + p);
+  }
+
+  const order = [...totals].sort((a, b) => b[1] - a[1]);
+  if (order[3][1] === order[4][1]) {
+    throw Error("4位と5位が同点です。公式の進出チーム確認が必要です");
+  }
+  return order;
+}
+
+function aggregate(order, data) {
+  if (data !== null && (typeof data !== "object" || Array.isArray(data))) {
+    throw Error("FINAL結果の形式が不正です");
+  }
+
+  const finalists = new Map(order.slice(0, 4).map(([team, pt]) => [
+    team, { team, carry: Math.ceil(pt / 2), earned: 0 }
+  ]));
+  const people = new Map();
+  const games = [];
+
+  for (const [id, match] of Object.entries(data || {})) {
+    const n = match?.matchNumber;
+    const r = match?.results;
+
+    if (!Number.isInteger(n) || n < 1 || n > 16 ||
+        id !== "S3-FINAL-" + String(n).padStart(2, "0") ||
+        !Array.isArray(r) || r.length !== 4 ||
+        new Set(r.map(x => x?.teamName)).size !== 4 ||
+        new Set(r.map(x => x?.playerId)).size !== 4 ||
+        r.some(x => !finalists.has(x?.teamName) ||
+          typeof x.name !== "string" || !x.name.trim() || !x.playerId ||
+          !Number.isFinite(x.score) || !Number.isFinite(x.leaguePoint) ||
+          !Number.isInteger(x.rank) || x.rank < 1 || x.rank > 4)) {
+      throw Error("FINALの試合データに不整合があります：" + id);
+    }
+
+    games.push({ n, results: [...r].sort((a, b) => a.rank - b.rank) });
+
+    for (const x of r) {
+      const units = Math.round(x.leaguePoint * 10);
+      finalists.get(x.teamName).earned += units;
+      if (!people.has(x.playerId)) {
+        people.set(x.playerId, {
+          name: x.name, team: x.teamName, pt: 0, games: 0, top: 0
+        });
+      }
+      const p = people.get(x.playerId);
+      if (p.team !== x.teamName) throw Error("選手の所属チームが試合間で一致しません");
+      p.pt += units;
+      p.games++;
+      p.top += Number(x.rank === 1);
+    }
+  }
+
+  return {
+    teams: [...finalists.values()].sort((a, b) => (b.carry + b.earned) - (a.carry + a.earned)),
+    out: order.slice(4),
+    games: games.sort((a, b) => b.n - a.n),
+    people: [...people.values()].sort((a, b) => b.pt - a.pt)
+  };
+}
+
+function row(place, name, value, { team, sub, out } = {}) {
+  const el = node("div", null, "row" + (out ? " out" : ""));
+  if (team && !out) el.style.setProperty("--team", colors.get(team) || "#555");
+  const title = node("strong", name);
+  if (sub) title.append(node("small", sub, "sub"));
+  el.append(node("span", place), title, node("strong", value, "num"));
+  return el;
+}
+
+function render(d) {
+  const ranking = $("ranking");
+  ranking.replaceChildren();
+  d.teams.forEach((t, i) => ranking.append(
+    row(i + 1, t.team, fmt(t.carry + t.earned), {
+      team: t.team, sub: "持ち越し " + fmt(t.carry) + " ／ FINAL " + fmt(t.earned)
+    })
+  ));
+  ranking.append(node("p", "レギュラー敗退"));
+  d.out.forEach(([t]) => ranking.append(row("—", t, "―", { out: true })));
+
+  const matches = $("matches");
+  matches.replaceChildren();
+  for (const g of d.games) {
+    const card = node("details");
+    card.append(node("summary", "第" + g.n + "試合"));
+    for (const x of g.results) {
+      card.append(row(x.rank, x.name, fmt(Math.round(x.leaguePoint * 10)), {
+        team: x.teamName, sub: x.teamName + " ／ " + x.score.toLocaleString("ja-JP") + "点"
+      }));
+    }
+    matches.append(card);
+  }
+  if (!d.games.length) matches.append(node("p", "確定した試合はまだありません。"));
+
+  const players = $("players");
+  players.replaceChildren();
+  d.people.forEach((p, i) => players.append(
+    row(i + 1, p.name, fmt(p.pt), {
+      team: p.team, sub: p.team + " ／ " + p.games + "試合 ／ 1着 " + p.top + "回"
+    })
+  ));
+  if (!d.people.length) players.append(node("p", "初戦の確定後に表示します。"));
+}
+
+async function read(url) {
+  const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(12000) });
+  if (!r.ok) throw Error("データ取得に失敗しました（HTTP " + r.status + "）");
+  return r;
+}
+
+let loaded = false;
+async function refresh() {
+  $("refresh").disabled = true;
+  try {
+    const [regularResponse, finalResponse] = await Promise.all([read(regularURL), read(finalURL)]);
+    const d = aggregate(regular(await regularResponse.text()), await finalResponse.json());
+    render(d);
+    loaded = true;
+    $("status").textContent = d.games.length + " ／ 16試合確定";
+  } catch (e) {
+    $("status").textContent = "更新できませんでした。" +
+      (loaded ? "前回取得した結果を表示中。 " : " ") + e.message;
+  } finally {
+    $("refresh").disabled = false;
+  }
+}
+
+$("refresh").onclick = refresh;
+refresh();
+setInterval(() => {
+  if (!document.hidden && !$("refresh").disabled) refresh();
+}, 60000);
+</script>
+</html>
