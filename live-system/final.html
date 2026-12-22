@@ -48,7 +48,7 @@ details{padding:12px 0;border-top:1px solid #303844}summary{font-weight:800}
 "use strict";
 
 const regularURL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vR5zf2HvJGhj2EXRquM5qMdypZpoALCTsZsOpg4O_mU-DbYUIvJWMlrksOVAcK7UwaO0AZxBS-SRLob/pub?gid=1001379806&single=true&output=csv";
-const finalURL = "https://homleague-4th-season-default-rtdb.asia-southeast1.firebasedatabase.app/publicResults/s3Final.json";
+const finalURL = "https://homleague-4th-season-default-rtdb.asia-southeast1.firebasedatabase.app/statistics/officialMatches.json";
 
 const colors = new Map(Object.entries({
   "ツキMAKURI": "#AD00FF",
@@ -160,20 +160,35 @@ function aggregate(order, data) {
   const games = [];
 
   for (const [id, match] of Object.entries(data || {})) {
-    const n = match?.matchNumber;
-    const r = match?.results;
+    // 共通の公式戦成績から、3期FINALだけを表示する。
+    const isS3Final = match?.season === 3 && match?.stage === "final";
+    if (!isS3Final && !id.startsWith("S3-FINAL-")) continue;
 
-    if (!Number.isInteger(n) || n < 1 || n > 16 ||
+    const n = match?.matchNumber;
+    const rows = match?.players;
+
+    if (!isS3Final || match?.official !== true || match.matchId !== id ||
+        !Number.isInteger(n) || n < 1 || n > 16 ||
         id !== "S3-FINAL-" + String(n).padStart(2, "0") ||
-        !Array.isArray(r) || r.length !== 4 ||
-        new Set(r.map(x => x?.teamName)).size !== 4 ||
-        new Set(r.map(x => x?.playerId)).size !== 4 ||
-        r.some(x => !finalists.has(x?.teamName) ||
-          typeof x.name !== "string" || !x.name.trim() || !x.playerId ||
-          !Number.isFinite(x.score) || !Number.isFinite(x.leaguePoint) ||
+        !Array.isArray(rows) || rows.length !== 4 ||
+        new Set(rows.map(x => x?.teamName)).size !== 4 ||
+        new Set(rows.map(x => x?.id)).size !== 4 ||
+        rows.some(x => !finalists.has(x?.teamName) ||
+          typeof x.name !== "string" || !x.name.trim() ||
+          typeof x.id !== "string" || !x.id.trim() ||
+          !Number.isInteger(x.score) || !Number.isSafeInteger(x.points10) ||
           !Number.isInteger(x.rank) || x.rank < 1 || x.rank > 4)) {
       throw Error("FINALの試合データに不整合があります：" + id);
     }
+
+    const r = rows.map(x => ({
+      playerId: x.id,
+      name: x.name,
+      teamName: x.teamName,
+      score: x.score,
+      rank: x.rank,
+      leaguePoint: x.points10 / 10
+    }));
 
     games.push({ n, results: [...r].sort((a, b) => a.rank - b.rank) });
 
