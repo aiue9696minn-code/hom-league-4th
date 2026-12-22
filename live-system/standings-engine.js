@@ -183,7 +183,16 @@ export function regularStageRows(regular) {
   const teams=regular.order.map(([name,total10])=>({
     id:name,name,total10,points10:total10,carry10:0,games:null
   }));
-  const people=[...regular.people].sort((a,b)=>b.points10-a.points10||
+  const people=(regular.fullStats?Object.values(regular.fullStats).map(p=>({
+    ...p,
+    fourthAvoidance:p.games>0&&p.rankCounts?(p.games-p.rankCounts[3])/p.games:null,
+    averageRank:p.games>0&&p.rankCounts?p.rankCounts.reduce((n,c,i)=>n+c*(i+1),0)/p.games:null,
+    winRate:p.rounds>0&&Number.isFinite(p.wins)?p.wins/p.rounds:null,
+    dealRate:p.rounds>0&&Number.isFinite(p.deals)?p.deals/p.rounds:null,
+    riichiRate:p.rounds>0&&Number.isFinite(p.riichiCount)?p.riichiCount/p.rounds:null,
+    averageWinPoints:p.wins>0&&Number.isFinite(p.winPointsRecorded)?p.winPointsRecorded/p.wins:null,
+    averageDealPoints:p.deals>0&&Number.isFinite(p.dealPoints)?p.dealPoints/p.deals:null
+  })):regular.people).slice().sort((a,b)=>b.points10-a.points10||
     a.games-b.games||a.name.localeCompare(b.name,"ja"));
   return {
     teams:ranks(teams,(a,b)=>a.total10===b.total10),

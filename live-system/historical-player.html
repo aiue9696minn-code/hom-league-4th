@@ -527,6 +527,7 @@ try{
     getHistoricalPlayerStats,
     getHistoricalRanking,
     getHistoricalStatsMeta,
+    getHistoricalLiveStatus,
     formatHistoricalNumber,
     formatHistoricalRate
   } = await import("./historical-stats-engine.js");
@@ -535,24 +536,11 @@ try{
 
   const id = params.get("id");
 
-  const career = getHistoricalPlayerStats(id,"all");
-
-  if(!career){
-
-    $("message").textContent =
-      "指定された選手の成績が見つかりません。個人成績一覧から選手を選んでください。";
-
-  }else{
-
-    const requested = Number(params.get("season"));
-
-    let season = career.seasons.includes(requested)
-      ? requested
-      : "all";
-
-    const records = career.seasons
-      .map(s => getHistoricalPlayerStats(id,s))
-      .filter(Boolean);
+  let career = getHistoricalPlayerStats(id,"all");
+  const requested=Number(params.get("season"));
+  let season=career?.seasons.includes(requested)?requested:"all";
+  let records=[];
+  {
 
     const num = (v,d=0) => formatHistoricalNumber(v,d);
 
@@ -765,7 +753,10 @@ try{
     // ページ表示
 
     function render(){
-
+      career=getHistoricalPlayerStats(id,"all");
+      if(!career){$("message").hidden=false;$("profile").hidden=true;$("message").textContent="選手成績を読み込み中、または未登録です。";return;}
+      if(season!=="all"&&!career.seasons.includes(season))season="all";
+      records=career.seasons.map(s=>getHistoricalPlayerStats(id,s)).filter(Boolean);
       const stats = getHistoricalPlayerStats(id,season);
 
       const meta = getHistoricalStatsMeta(season);
@@ -852,13 +843,8 @@ try{
 
       const notes = [];
 
-      if(meta.provisional){
-
-        notes.push(
-          "3期は第27節終了時点の暫定成績です。"
-        );
-
-      }
+      notes.push(getHistoricalLiveStatus());
+      if(meta.provisional)notes.push("一部の3期成績は未確認です。");
 
       if(meta.missingPlayerMatches){
 
@@ -895,6 +881,13 @@ try{
     }
 
     render();
+    const {watchHistoricalUpdates}=await import("./historical-live-feed.js");
+    let firstLive=true;
+    watchHistoricalUpdates(()=>{
+      const latest=getHistoricalPlayerStats(id,"all");
+      if(firstLive&&latest?.seasons.includes(requested)){season=requested;firstLive=false;}
+      render();
+    });
 
   }
 

@@ -6,7 +6,7 @@ import {
   finalCarry, aggregateStage, regularStageRows
 } from "./standings-engine.js";
 
-const DB = "https://homleague-4th-season-default-rtdb.asia-southeast1.firebasedatabase.app";
+import {startPublicFeed,readRegularLive} from "./public-stats-feed.js";
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const qSeason = Number(params.get("season"));
@@ -83,9 +83,11 @@ function brandShades(color){
 }
 function applyTeamTheme(node,p,animated=false){
   const theme=teamStyle(p);
-  const {front,back}=brandShades(theme.color);
+  const {front,back}=brandShades(p.eliminated===true?"#8a9098":theme.color);
   node.classList.add(animated?"team-themed":"player-themed");
-  node.style.setProperty("--team",theme.color);
+  const out=p.eliminated===true;
+  node.style.setProperty("--team",out?"#7d8590":theme.color);
+  if(out)node.classList.add("eliminated");
   node.style.setProperty("--team-bg",`rgb(${front.join(",")})`);
   node.style.setProperty("--team-deep",`rgb(${back.join(",")})`);
   node.style.setProperty("--team-front-rgb",front.join(","));
@@ -191,21 +193,29 @@ function getStandings(){
     catch(error){teamError=state.errors.regular||(state.regular?error.message:"レギュラー成績の持ち越しを確認中…");}
   }
   try{
-    return {...aggregateStage({season:state.season,stage:state.stage,
-      records:state.records,schedule:state.schedule||[],carry}),teamError};
+    const data=aggregateStage({season:state.season,stage:state.stage,
+      records:state.records,schedule:state.schedule||[],carry});
+    if(carry&&state.regular){
+      data.teams.push(...state.regular.order.slice(4).map(([name,total10],i)=>({
+        id:name,name,rank:i+5,total10,carry10:null,points10:null,games:null,eliminated:true
+      })));
+    }
+    return {...data,teamError};
   }catch(e){return {teams:[],players:[],teamError:e.message,playerError:e.message};}
 }
 function renderTeamPreview(data){
   const c=$("team-preview");
   if(data.teamError||!data.teams.length){empty(c,data.teamError||"公式成績・対戦カードの登録後に表示します。");return;}
-  c.replaceChildren(...data.teams.slice(0,5).map(t=>{
+  const shown=data.teams.some(t=>t.eliminated)?data.teams:data.teams.slice(0,5);
+  c.replaceChildren(...shown.map(t=>{
     const r=element("div",null,"team-row");
     applyTeamTheme(r,t,true);
     const title=element("span",t.name,"team-title");
-    if(state.season===3&&state.stage==="final")
+    if(t.eliminated)title.append(element("small","敗退 ／ REGULAR 最終ポイント","team-sub"));
+    else if(state.season===3&&state.stage==="final")
       title.append(element("small","持ち越し "+pt(t.carry10)+" ／ FINAL "+pt(t.points10),"team-sub"));
     else if(t.games===0)title.append(element("small","未対局","team-sub"));
-    r.append(element("span",t.rank??"—","rank"),logo(t,"team-icon"),title,
+    r.append(element("span",t.rank??"—","rank"),title,
       element("strong",pt(t.total10),"points "+tone(t.total10)));
     return r;
   }));
@@ -258,20 +268,21 @@ function table(container,headers,rows,cls="",themes=[],animated=false){
 function renderTeams(data){
   const c=$("team-full");
   $("team-note").textContent=state.season===3&&state.stage==="final"
-    ?"レギュラーポイントの半分を持ち越し、小数第2位は切り上げ。"
+    ?"レギュラーポイントの半分を持ち越し、小数第2位は切り上げ。敗退チーム（グレー）はREGULAR最終ポイントを表示。"
     :state.season===3&&state.stage==="regular"?"レギュラー全112試合の結果。":
       "公式試合と公開対戦カードから集計。未登録チームは表示されません。";
   if(data.teamError||!data.teams.length){empty(c,data.teamError||"公式成績・対戦カードの登録後に表示します。");return;}
   table(c,["順位","チーム","総ポイント","持ち越し","ステージpt","試合数"],
     data.teams.map(t=>{
-      const n=element("span",null,"table-team");n.append(logo(t,"team-icon"),element("span",t.name));
+      const n=element("span",null,"table-team");n.append(element("span",t.name));
+      if(t.eliminated)n.append(element("small","敗退","team-out-label"));
       return [t.rank??"—",n,element("strong",pt(t.total10),"team-total"),pt(t.carry10),pt(t.points10),t.games??"—"];
     }),"team-ranking-table",data.teams,true);
 }
 function renderPlayers(data){
   const c=$("player-full");
   $("player-note").textContent=data.legacyRegular
-    ?"レギュラー試合結果から算出したポイント・試合数のみ表示。詳細は既存のレギュラー成績サイトを参照してください。"
+    ?(state.regular?.fullStats?"公開REGULAR試合・局データ（第28節まで）。未確定項目は —。":"公開REGULAR試合結果のみ取得済み。詳細は既存のレギュラー成績サイトを参照してください。")
     :"公式戦の終局から集計。打点は本場込み・供託除外。pt順位は並び替え後も維持します。";
   if(data.playerError||!data.players.length){empty(c,data.playerError||"公式試合終了後に個人成績を表示します。");return;}
   const key=state.playerSort;
@@ -295,34 +306,34 @@ function render(){
   $("data-status").textContent=issues.length?
     (state.refreshing?"更新中…":"取得できないデータあり："+issues.join(" ／ ")):
     state.refreshing?"更新中…":(state.records===null?"データ取得中…":
-      (stats.games?stats.games.length+"試合確定":"公式成績を表示中"));
+      (state.season===3&&state.stage==="regular"?((state.regular?.matches??"—")+"試合確定（REGULAR）"):stats.games?stats.games.length+"試合確定"+(state.resultsLive?" · リアルタイム":""):"公式成績を表示中"));
 }
 
-async function read(url,asText=false){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
-  try{
-    const response=await fetch(url,{cache:"no-store",signal:controller.signal});
-    if(!response.ok)throw new Error("HTTP "+response.status);
-    return asText?await response.text():await response.json();
-  }finally{clearTimeout(timer);}
-}
+let feed=null;
+let regularBusy=false;
 async function refresh(){
-  if(state.refreshing)return;
-  state.refreshing=true;$("refresh").disabled=true;render();
-  const tasks=[
-    ["schedule",DB+"/statistics/schedule.json","対戦カード",v=>Object.values(v||{})],
-    ["results",DB+"/statistics/officialMatches.json","公式成績",v=>Object.values(v||{})],
-    ["settings",DB+"/statistics/competitionSettings.json","大会設定",v=>v||{}]
-  ];
-  if(state.season===3)tasks.push(["regular",SEASON3_REGULAR_URL,"3期レギュラー",readSeason3Regular,true]);
-  await Promise.all(tasks.map(async ([key,url,label,transform,asText])=>{
-    try{
-      const value=transform(await read(url,asText));
+  if(regularBusy)return;
+  regularBusy=true;state.refreshing=true;$("refresh").disabled=true;
+  feed?.refresh();
+  try{
+    if(state.season===3){
+      state.regular=await readRegularLive();delete state.errors.regular;
+      if(state.regular.regularMeta?.detailUnavailable)state.errors.regular="3期詳細成績の一部を取得できませんでした";
+      else if(state.regular.regularMeta?.partialHandData)state.errors.regular="3期第28節の局データに未確認項目があります";
+    }
+  }catch{state.errors.regular="3期レギュラーを取得できませんでした";}
+  finally{regularBusy=false;state.refreshing=false;$("refresh").disabled=false;render();}
+}
+const feedLabels={schedule:"対戦カード",results:"公式成績",settings:"大会設定"};
+function connectPublicFeed(){
+  feed=startPublicFeed({
+    onData(key,value,live){
       state[key==="results"?"records":key]=value;delete state.errors[key];
-    }catch(e){state.errors[key]=label+"を取得できませんでした";}
-  }));
-  state.refreshing=false;$("refresh").disabled=false;render();
-  if(state.season===3&&!state.regular&&!tasks.some(([key])=>key==="regular"))refresh();
+      if(key==="results")state.resultsLive=live;
+      render();
+    },
+    onError(key){state.errors[key]=feedLabels[key]+"を取得できませんでした";render();}
+  });
 }
 $("season-select").onchange=()=>{
   state.season=Number($("season-select").value);
@@ -334,5 +345,5 @@ $("date-select").onchange=()=>{state.date=$("date-select").value;renderSchedule(
 $("player-sort").onchange=()=>{state.playerSort=$("player-sort").value;renderPlayers(getStandings());};
 $("refresh").onclick=refresh;
 window.addEventListener("hashchange",()=>{renderView();window.scrollTo({top:0});});
-render();refresh();
-setInterval(()=>{if(!document.hidden)refresh();},60000);
+render();connectPublicFeed();refresh();
+setInterval(()=>{if(!document.hidden&&state.season===3)refresh();},60000);

@@ -2,7 +2,7 @@
 // 1〜3期の個人成績・通算成績を集計する。
 // 元データは変更しない。率は 0〜1、未確定値は null。
 
-import { HISTORICAL_PLAYERS } from "./historical-players.js";
+import { HISTORICAL_PLAYERS, getHistoricalPlayerByName } from "./historical-players.js";
 
 import {
   HISTORICAL_STATS,
@@ -14,19 +14,15 @@ import {
   SEASON3_STATS_META
 } from "./historical-stats-season3.js";
 
-const DATA = {
-  ...HISTORICAL_STATS,
-  3: SEASON3_STATS
-};
+let DATA={...HISTORICAL_STATS,3:SEASON3_STATS};
+let META={...HISTORICAL_STATS_META,3:SEASON3_STATS_META};
+let PLAYERS=[...HISTORICAL_PLAYERS];
+export const AVAILABLE_SEASONS=Object.keys(DATA).map(Number).sort((a,b)=>a-b);
+let regularSource=null,officialSource=[];
+let updateState="公式成績を接続中…";
+export function setHistoricalLiveStatus(status){updateState=status;}
+export function getHistoricalLiveStatus(){return updateState;}
 
-const META = {
-  ...HISTORICAL_STATS_META,
-  3: SEASON3_STATS_META
-};
-
-export const AVAILABLE_SEASONS = Object.freeze(
-  Object.keys(DATA).map(Number).sort((a, b) => a - b)
-);
 
 const SUM_FIELDS = [
   "games", "points10", "rounds", "wins",
@@ -40,6 +36,58 @@ const SUM_FIELDS = [
   "finalScoreSum"
 ];
 
+// Rebuild from immutable base + complete official-result snapshot. Replayed or corrected
+// snapshots replace prior results instead of adding them twice.
+export function updateHistoricalSources({regular,records}={}){
+  if(regular!==undefined)regularSource=regular;
+  if(records!==undefined)officialSource=Array.isArray(records)?records:[];
+  DATA={...HISTORICAL_STATS,3:{...(regularSource?.fullStats||SEASON3_STATS)}};
+  META={...HISTORICAL_STATS_META,3:{...(regularSource?.fullStats?regularSource.regularMeta:SEASON3_STATS_META)}};
+  const people=new Map(HISTORICAL_PLAYERS.map(p=>[p.id,{...p}]));
+  for(const r of Object.values(DATA[3]))if(!people.has(r.playerId))people.set(r.playerId,{id:r.playerId,name:r.name,seasons:[3]});
+  const seen=new Set();
+  const maxFields=["highestScore","maxWinPoints","maxDealPoints"];
+  function identify(p,s){
+    // 3rd-season roster has verified historical names/aliases. For future seasons
+    // an explicit historical ID is required to join careers, avoiding name collisions.
+    if(people.has(p.id))return p.id;
+    if(s===3){
+      const known=getHistoricalPlayerByName(p.name==="こぱちそ"?"こばちそ":p.name,3);
+      if(known)return known.id;
+    }
+    const id="L:"+p.id;
+    if(!people.has(id))people.set(id,{id,name:p.name,seasons:[]});
+    return id;
+  }
+  for(const m of officialSource){
+    const s=m?.season;
+    if(m?.official!==true||!Number.isInteger(s)||s<3||!["regular","semifinal","final"].includes(m.stage)||!m.matchId||seen.has(m.matchId)||!Array.isArray(m.players)||m.players.length!==4||new Set(m.players.map(p=>p?.id)).size!==4)continue;
+    // All 3rd regular games already belong to the legacy source; never count again.
+    if(s===3&&m.stage==="regular")continue;
+    if(m.players.some(p=>!p?.id||!p.name||!Number.isSafeInteger(p.points10)||!Number.isInteger(p.rank)||p.rank<1||p.rank>4||!Number.isInteger(p.score)))continue;
+    const ids=m.players.map(p=>identify(p,s));
+    if(new Set(ids).size!==4)continue;
+    seen.add(m.matchId);
+    if(!DATA[s])DATA[s]={};
+    if(!META[s])META[s]={season:s,matches:0,recordedPlayerMatches:0,missingPlayerMatches:0,provisional:false};
+    META[s]={...META[s],matches:(META[s].matches||0)+1,recordedPlayerMatches:(META[s].recordedPlayerMatches||0)+4};
+    m.players.forEach((p,i)=>{
+      const id=ids[i],row={playerId:id,season:s,games:1,rankCounts:[0,0,0,0],highestScore:p.score,finalScoreSum:p.score};
+      row.rankCounts[p.rank-1]=1;
+      for(const k of SUM_FIELDS)if(!["games","finalScoreSum"].includes(k))row[k]=isNumber(p[k])?p[k]:null;
+      for(const k of ["maxWinPoints","maxDealPoints"])row[k]=isNumber(p[k])?p[k]:null;
+      if(DATA[s][id]){
+        const old=DATA[s][id],merged={...old,...row};
+        for(const k of SUM_FIELDS)merged[k]=sum([old,row],k);
+        for(const k of maxFields)merged[k]=max([old,row],k);
+        merged.rankCounts=rankCounts([old,row]);
+        DATA[s][id]=merged;
+      }else DATA[s][id]=row;
+    });
+  }
+  PLAYERS=[...people.values()];
+  AVAILABLE_SEASONS.splice(0,AVAILABLE_SEASONS.length,...Object.keys(DATA).map(Number).sort((a,b)=>a-b));
+}
 function isNumber(value) {
   return typeof value === "number" &&
          Number.isFinite(value);
@@ -168,7 +216,7 @@ function buildStats(player, seasons, scope) {
 
     const season = seasons[0];
 
-    if (season === 3) {
+    if (season >= 3) {
 
       averageWinPoints = divide(
         totals.winPointsRecorded,
@@ -352,7 +400,7 @@ export function getHistoricalPlayerStats(
 
   const seasons = selectSeasons(season);
 
-  const player = HISTORICAL_PLAYERS.find(
+  const player = PLAYERS.find(
     p => p.id === playerId
   );
 
@@ -380,7 +428,7 @@ export function getHistoricalRanking(
   const scope =
     season === "all" ? "all" : seasons[0];
 
-  const ranking = HISTORICAL_PLAYERS
+  const ranking = PLAYERS
 
     .map(player =>
       buildStats(player, seasons, scope)

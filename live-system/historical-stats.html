@@ -448,6 +448,7 @@ try{
     AVAILABLE_SEASONS,
     getHistoricalRanking,
     getHistoricalStatsMeta,
+    getHistoricalLiveStatus,
     formatHistoricalRate,
     formatHistoricalNumber
   } = await import("./historical-stats-engine.js");
@@ -505,11 +506,8 @@ try{
 
   const params = new URLSearchParams(location.search);
 
-  let season = AVAILABLE_SEASONS.includes(
-    Number(params.get("season"))
-  )
-    ? Number(params.get("season"))
-    : "all";
+  const requestedSeason=Number(params.get("season"));
+  let season = AVAILABLE_SEASONS.includes(requestedSeason)?requestedSeason:"all";
 
   let group = "basic";
 
@@ -612,13 +610,8 @@ try{
 
     const notes = [];
 
-    if(m.provisional){
-
-      notes.push(
-        "3期は第27節（2026年12月13日）終了時点の暫定成績です。"
-      );
-
-    }
+    notes.push(getHistoricalLiveStatus());
+    if(m.provisional)notes.push("一部の3期成績は未確認です。");
 
     if(m.missingPlayerMatches){
 
@@ -859,6 +852,13 @@ try{
   $("search").addEventListener("input",render);
 
   render();
+  const {watchHistoricalUpdates}=await import("./historical-live-feed.js");
+  let firstLive=true;
+  watchHistoricalUpdates(()=>{
+    if(firstLive&&AVAILABLE_SEASONS.includes(requestedSeason)){season=requestedSeason;firstLive=false;}
+    if(season!=="all"&&!AVAILABLE_SEASONS.includes(season))season="all";
+    render();
+  });
 
 }catch(error){
 

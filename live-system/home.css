@@ -85,3 +85,27 @@ footer{border-top:1px solid var(--line);max-width:1250px;margin:auto;padding:16p
 @media(prefers-reduced-motion:reduce){
   .team-themed.has-flow-logo{animation:none;background-position:left top,center center,left top}
 }
+
+/* Continuous team bands: no individual rounded edges or inter-row gaps. */
+.team-list{gap:0;border-radius:8px;overflow:hidden}
+.team-row.team-themed{
+  grid-template-columns:46px minmax(0,1fr) auto;
+  min-height:82px;padding:10px 16px;gap:14px;
+  border:0;border-left:5px solid var(--team,#637998);border-radius:0;
+}
+.team-row .team-title{font-size:clamp(1.15rem,2.4vw,1.65rem);line-height:1.3}
+.team-row .team-sub{font-size:clamp(.75rem,1.45vw,.92rem);line-height:1.4;margin-top:5px}
+.team-row .points{font-size:clamp(1rem,2.1vw,1.4rem)}
+.team-ranking-table tbody td{border-bottom:0;padding:12px 14px;height:68px}
+.team-ranking-table .table-team{font-size:clamp(1rem,2.1vw,1.45rem);font-weight:900;gap:10px;line-height:1.3}
+.team-out-label{font:700 .69rem var(--league-text);color:#c8cdd4;white-space:nowrap}
+.team-themed.eliminated{color:#e2e5e9}
+.team-themed.eliminated .points,.team-themed.eliminated .team-total{color:#e2e5e9}
+@media(max-width:760px){
+ .team-row.team-themed{grid-template-columns:30px minmax(0,1fr) auto;min-height:74px;padding:8px 8px;gap:8px}
+ .team-row .team-title{font-size:clamp(.92rem,3.5vw,1.2rem)}
+ .team-row .team-sub{font-size:.69rem;overflow-wrap:anywhere}
+ .team-row .points{font-size:clamp(.82rem,3.1vw,1.06rem);padding:4px 5px}
+ .team-ranking-table tbody td{padding:8px 10px;height:60px}
+}
+/* Keep the colored original logos, including eliminated-team logos. */
