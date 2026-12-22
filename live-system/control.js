@@ -24,6 +24,14 @@ import {
 } from "./control-roster.js";
 
 import {
+  buildScheduledMatch,
+  matchesScheduledRoster,
+  loadScheduledMatch,
+  saveScheduledMatch,
+  removeScheduledMatch
+} from "./schedule-sync.js";
+
+import {
   signInWithEmailAndPassword,
   onAuthStateChanged,
   signOut
@@ -306,16 +314,132 @@ $("table-b").onclick = () => switchTable("B");
 // 試合設定
 // ====================
 
+let rosterFields = null;
+
 function createSetupFields() {
 
   resetCompetitionSetup(currentTable);
 
-  createRosterFields(
+  rosterFields = createRosterFields(
     $("setup-players"),
     WINDS
   );
 
+  $("schedule-date").value = "";
+  $("schedule-time").value = "";
+  $("schedule-status").textContent = "";
+
 }
+
+// ====================
+// 対戦カード・日程
+// ====================
+
+async function assertScheduleEditable(matchId) {
+  const latest = await loadAllMatches();
+
+  if (Object.values(latest).some(m => m?.matchId === matchId) ||
+      await loadFinishedMatch(matchId)) {
+    throw new Error("開始済み・終了済みの試合は事前登録を変更できません");
+  }
+}
+
+function verifyScheduleConnection(generation) {
+  if (generation !== authGeneration || !auth.currentUser || !connected) {
+    throw new Error("接続状態が変更されました");
+  }
+}
+
+async function runScheduleOperation(operation) {
+  const generation = authGeneration;
+  let locked = false;
+
+  try {
+    requireReady();
+
+    if (getMatch()) throw new Error("試合が設定済みです");
+
+    const table = currentTable;
+    const competition = readCompetitionSetup(table);
+
+    if (!competition.official) {
+      throw new Error("事前登録する公式戦のステージを選択してください");
+    }
+
+    setBusy(true);
+    locked = true;
+    $("schedule-status").textContent = "処理中…";
+
+    const message = await operation({
+      competition, table, generation, roster: rosterFields
+    });
+
+    if (generation === authGeneration) {
+      $("schedule-status").textContent = message || "";
+    }
+  } catch (error) {
+    if (generation === authGeneration) {
+      $("schedule-status").textContent = "処理できませんでした：" + error.message;
+    }
+  } finally {
+    if (locked && generation === authGeneration) setBusy(false);
+  }
+}
+
+$("schedule-save").onclick = () => runScheduleOperation(async ({
+  competition, table, generation
+}) => {
+  const date = $("schedule-date").value;
+  const time = $("schedule-time").value;
+  const players = await readRosterPlayers(WINDS);
+  const record = buildScheduledMatch(competition, table, date, time, players);
+
+  await assertScheduleEditable(competition.matchId);
+  const old = await loadScheduledMatch(competition.matchId);
+
+  if (old && !window.confirm("同じ試合の公開対戦カードを上書きしますか？")) {
+    return "上書きを取りやめました";
+  }
+
+  verifyScheduleConnection(generation);
+  await saveScheduledMatch(record);
+  return `${competition.matchId} の日程・対戦カードを公開登録しました`;
+});
+
+$("schedule-load").onclick = () => runScheduleOperation(async ({
+  competition, table, generation, roster
+}) => {
+  const card = await loadScheduledMatch(competition.matchId);
+  if (!card) throw new Error("この試合は事前登録されていません");
+  if (card.table !== table) {
+    throw new Error(`${card.table}卓で登録されています。操作する卓を切り替えてください`);
+  }
+
+  verifyScheduleConnection(generation);
+  await roster.applySelections(card.players);
+
+  verifyScheduleConnection(generation);
+  $("schedule-date").value = card.date;
+  $("schedule-time").value = card.time || "";
+  return "登録済みの開催日・選手を読み込みました";
+});
+
+$("schedule-remove").onclick = () => runScheduleOperation(async ({
+  competition, generation
+}) => {
+  await assertScheduleEditable(competition.matchId);
+  const old = await loadScheduledMatch(competition.matchId);
+
+  if (!old) throw new Error("この試合は事前登録されていません");
+
+  if (!window.confirm("この公開対戦カードを取り消しますか？ 試合成績は変更されません。")) {
+    return "取り消しを中断しました";
+  }
+
+  verifyScheduleConnection(generation);
+  await removeScheduledMatch(competition.matchId);
+  return "対戦カードの登録を取り消しました";
+});
 
 $("start-btn").onclick = async () => {
 
@@ -358,6 +482,16 @@ $("start-btn").onclick = async () => {
     locked = true;
 
     const players = await readRosterPlayers(WINDS);
+
+    if (competition.official) {
+      const scheduled = await loadScheduledMatch(matchId);
+
+      if (scheduled && !matchesScheduledRoster(scheduled, table, players)) {
+        throw new Error(
+          "登録済みの対戦カードと卓・選手が一致しません。カードを読み込むか事前登録を修正してください"
+        );
+      }
+    }
 
     const match = createMatch(players);
 
