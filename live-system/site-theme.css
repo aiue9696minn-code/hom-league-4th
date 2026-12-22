@@ -1,0 +1,55 @@
+/* HOM.LEAGUE - shared public site typography and navigation */
+@import url('https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+1p:wght@400;500;700;800;900&family=Orbitron:wght@600;700;800;900&display=swap');
+
+:root{
+  --league-text:"M PLUS 1p",system-ui,"Hiragino Kaku Gothic ProN",sans-serif;
+  --league-heading:"Dela Gothic One",var(--league-text);
+  --league-number:"Orbitron",var(--league-text);
+  --league-gold:#e6c477;
+  --league-muted:#a9b8ce;
+}
+
+body.league-public{font-family:var(--league-text);font-variant-numeric:tabular-nums}
+.league-public button,.league-public input,.league-public select{font-family:var(--league-text)}
+.league-header{background:#101c30f5;border-bottom:1px solid #b79a5a;position:sticky;top:0;z-index:20;backdrop-filter:blur(16px)}
+.league-header-inner{box-sizing:border-box;width:min(1320px,100%);margin:0 auto;padding:6px 24px;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.league-brand{display:block;flex:none;line-height:0}
+.league-brand img{display:block;width:144px;height:80px;object-fit:contain}
+.league-brand img[hidden]{display:none}
+.league-nav{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;min-width:0}
+.league-nav a{color:var(--league-muted);text-decoration:none;white-space:nowrap;display:block;text-align:center;padding:16px 13px;border-bottom:3px solid transparent;font:700 .82rem/1.4 var(--league-number)}
+.league-nav a[aria-current="page"]{color:#fff;border-color:var(--league-gold)}
+.league-nav a:hover{color:#fff;background:#ffffff08;text-decoration:none}
+.league-nav a:focus-visible,.league-brand:focus-visible{outline:2px solid var(--league-gold);outline-offset:3px}
+.league-page-heading{font-family:var(--league-heading);font-weight:400;line-height:1.4}
+.live-public .league-page-heading{font-size:clamp(1.5rem,4vw,2.2rem);margin:0 0 16px}
+.live-public .section-title,.live-public .draw-title{font-family:var(--league-heading);font-weight:400}
+.live-public .round-name,.live-public .kyotaku-display,.live-public #table-name,.live-public .player-score,.live-public .hand-value,.live-public .hand-payment,.live-public .change-point,.live-public .final-rank,.live-public .final-score,.live-public .final-point,.live-public .footer-description{font-family:var(--league-number);font-variant-numeric:tabular-nums}
+.live-public .player-name,.live-public .final-name{font-weight:900}
+.live-public .footer-title{font-family:var(--league-number)}
+.historical-public h1,.profile-public h2{font-family:var(--league-heading);font-weight:400}
+.historical-public .stat strong,.historical-public #body td:not(:nth-child(2)),.profile-public .card strong,.profile-public .metric strong,.profile-public .rank-number,.profile-public .point-value,.profile-public #season-table td:not(:first-child){font-family:var(--league-number);font-variant-numeric:tabular-nums}
+.historical-public .tabs button,.profile-public .tabs button,.profile-public .point-row>span:first-child{font-family:var(--league-number)}
+.profile-public #name{font-family:var(--league-text);font-weight:900}
+.profile-public .profile-back{display:inline-block;margin-bottom:14px;font-size:.84rem;font-weight:700}
+.profile-public .card strong,.profile-public .metric strong{overflow-wrap:anywhere}
+@media(max-width:820px){
+  .league-header{position:static}
+  .league-header-inner{flex-direction:column;align-items:center;gap:0;padding:3px 12px 0}
+  .league-brand img{width:112px;height:60px}
+  .league-nav{width:100%;justify-content:center;gap:0 3px}
+  .league-nav a{font-size:.71rem;padding:10px 8px}
+}
+@media(max-width:600px){
+  .live-public .final-header,.live-public .final-row{grid-template-columns:36px minmax(0,1fr) 100px}
+  .live-public .final-point{font-size:clamp(18px,4.2vw,21px)}
+}
+@media(max-width:380px){
+  .live-public .final-header,.live-public .final-row{grid-template-columns:32px minmax(0,1fr) 90px}
+  .league-nav a{font-size:.67rem;padding:8px 6px}
+  .live-public .player-score{font-size:clamp(20px,6.4vw,25px)}
+  .live-public .final-point{font-size:18px}
+}
+@media(prefers-reduced-motion:reduce){
+  .league-header *{animation:none!important;transition:none!important}
+}
