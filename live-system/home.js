@@ -81,20 +81,19 @@ function brandShades(color){
   const front=mix(amount),back=mix(amount*.64);
   return {front,back};
 }
-function applyTeamTheme(node,p,animated=false,index=0){
+function applyTeamTheme(node,p,animated=false){
   const theme=teamStyle(p);
   const {front,back}=brandShades(theme.color);
   node.classList.add(animated?"team-themed":"player-themed");
   node.style.setProperty("--team",theme.color);
   node.style.setProperty("--team-bg",`rgb(${front.join(",")})`);
   node.style.setProperty("--team-deep",`rgb(${back.join(",")})`);
-  node.style.setProperty("--team-front-overlay",`rgba(${front.join(",")},.86)`);
-  node.style.setProperty("--team-back-overlay",`rgba(${back.join(",")},.86)`);
+  node.style.setProperty("--team-front-rgb",front.join(","));
+  node.style.setProperty("--team-back-rgb",back.join(","));
   if(animated&&theme.logo){
     node.classList.add("has-flow-logo");
     node.style.setProperty("--team-logo",`url(${JSON.stringify(theme.logo)})`);
-    // Offset each team so the visible logos don't move in lockstep.
-    node.style.setProperty("--flow-delay",`-${5+(index*2)%14}s`);
+    // All team logos share the same animation phase and position.
   }
 }
 function playerBrand(p,teams){
@@ -199,9 +198,9 @@ function getStandings(){
 function renderTeamPreview(data){
   const c=$("team-preview");
   if(data.teamError||!data.teams.length){empty(c,data.teamError||"公式成績・対戦カードの登録後に表示します。");return;}
-  c.replaceChildren(...data.teams.slice(0,5).map((t,i)=>{
+  c.replaceChildren(...data.teams.slice(0,5).map(t=>{
     const r=element("div",null,"team-row");
-    applyTeamTheme(r,t,true,i);
+    applyTeamTheme(r,t,true);
     const title=element("span",t.name,"team-title");
     if(state.season===3&&state.stage==="final")
       title.append(element("small","持ち越し "+pt(t.carry10)+" ／ FINAL "+pt(t.points10),"team-sub"));
@@ -249,7 +248,7 @@ function table(container,headers,rows,cls="",themes=[],animated=false){
   head.append(tr);const body=element("tbody");
   rows.forEach((row,index)=>{
     const tr=element("tr");
-    if(themes[index])applyTeamTheme(tr,themes[index],animated,index);
+    if(themes[index])applyTeamTheme(tr,themes[index],animated);
     row.forEach((v,i)=>{const td=element("td",null,i===0?"rank":(cls==="team-ranking-table"?i>=2:i>2)?"numeric":"");
       if(v instanceof Node)td.append(v);else td.textContent=String(v??"—");tr.append(td);});
     body.append(tr);
