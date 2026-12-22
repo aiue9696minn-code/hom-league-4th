@@ -109,3 +109,10 @@ footer{border-top:1px solid var(--line);max-width:1250px;margin:auto;padding:16p
  .team-ranking-table tbody td{padding:8px 10px;height:60px}
 }
 /* Keep the colored original logos, including eliminated-team logos. */
+
+/* Light Mavericks branding, distinct from the neutral charcoal rows. */
+.team-themed.light-team,.player-themed.light-team{color:#172030}
+.team-themed.light-team .team-sub,.player-themed.light-team .award-team{color:#273348}
+.team-ranking-table tbody .light-team td,.player-table tbody .player-themed.light-team td{color:#172030}
+.team-ranking-table tbody .light-team .team-total{text-shadow:none}
+.award-row.player-themed.light-team{color:#172030}

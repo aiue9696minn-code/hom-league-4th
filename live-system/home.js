@@ -1,3 +1,4 @@
+import {metricHighlights} from "./stat-highlights.js";
 import {
   OFFICIAL_STAGES, STAGE_LABELS, getCompetitionSettings
 } from "./competition-config.js";
@@ -83,11 +84,14 @@ function brandShades(color){
 }
 function applyTeamTheme(node,p,animated=false){
   const theme=teamStyle(p);
-  const {front,back}=brandShades(p.eliminated===true?"#8a9098":theme.color);
-  node.classList.add(animated?"team-themed":"player-themed");
   const out=p.eliminated===true;
-  node.style.setProperty("--team",out?"#7d8590":theme.color);
+  const white=!out&&String(p.teamName||p.team||p.name||"").trim().toLowerCase()==="mavericks";
+  const {front,back}=out?{front:[48,49,53],back:[29,30,33]}:
+    white?{front:[243,245,248],back:[204,211,222]}:brandShades(theme.color);
+  node.classList.add(animated?"team-themed":"player-themed");
+  node.style.setProperty("--team",out?"#595c63":white?"#f8f9fa":theme.color);
   if(out)node.classList.add("eliminated");
+  if(white)node.classList.add("light-team");
   node.style.setProperty("--team-bg",`rgb(${front.join(",")})`);
   node.style.setProperty("--team-deep",`rgb(${back.join(",")})`);
   node.style.setProperty("--team-front-rgb",front.join(","));
@@ -211,12 +215,11 @@ function renderTeamPreview(data){
     const r=element("div",null,"team-row");
     applyTeamTheme(r,t,true);
     const title=element("span",t.name,"team-title");
-    if(t.eliminated)title.append(element("small","敗退 ／ REGULAR 最終ポイント","team-sub"));
-    else if(state.season===3&&state.stage==="final")
+    if(!t.eliminated&&state.season===3&&state.stage==="final")
       title.append(element("small","持ち越し "+pt(t.carry10)+" ／ FINAL "+pt(t.points10),"team-sub"));
-    else if(t.games===0)title.append(element("small","未対局","team-sub"));
+    else if(!t.eliminated&&t.games===0)title.append(element("small","未対局","team-sub"));
     r.append(element("span",t.rank??"—","rank"),title,
-      element("strong",pt(t.total10),"points "+tone(t.total10)));
+      element("strong",pt(t.eliminated?null:t.total10),"points "+(t.eliminated?"":tone(t.total10))));
     return r;
   }));
 }
@@ -251,7 +254,7 @@ function renderAwards(data){
     return box;
   }));
 }
-function table(container,headers,rows,cls="",themes=[],animated=false){
+function table(container,headers,rows,cls="",themes=[],animated=false,highlights=[]){
   const t=element("table",null,cls);
   const head=element("thead"),tr=element("tr");
   headers.forEach(x=>tr.append(element("th",x)));
@@ -260,6 +263,7 @@ function table(container,headers,rows,cls="",themes=[],animated=false){
     const tr=element("tr");
     if(themes[index])applyTeamTheme(tr,themes[index],animated);
     row.forEach((v,i)=>{const td=element("td",null,i===0?"rank":(cls==="team-ranking-table"?i>=2:i>2)?"numeric":"");
+      if(highlights[index]?.[i])td.classList.add(highlights[index][i]);
       if(v instanceof Node)td.append(v);else td.textContent=String(v??"—");tr.append(td);});
     body.append(tr);
   });
@@ -268,15 +272,15 @@ function table(container,headers,rows,cls="",themes=[],animated=false){
 function renderTeams(data){
   const c=$("team-full");
   $("team-note").textContent=state.season===3&&state.stage==="final"
-    ?"レギュラーポイントの半分を持ち越し、小数第2位は切り上げ。敗退チーム（グレー）はREGULAR最終ポイントを表示。"
+    ?"レギュラーポイントの半分を持ち越し、小数第2位は切り上げ。グレー行はFINAL対象外。"
     :state.season===3&&state.stage==="regular"?"レギュラー全112試合の結果。":
       "公式試合と公開対戦カードから集計。未登録チームは表示されません。";
   if(data.teamError||!data.teams.length){empty(c,data.teamError||"公式成績・対戦カードの登録後に表示します。");return;}
   table(c,["順位","チーム","総ポイント","持ち越し","ステージpt","試合数"],
     data.teams.map(t=>{
       const n=element("span",null,"table-team");n.append(element("span",t.name));
-      if(t.eliminated)n.append(element("small","敗退","team-out-label"));
-      return [t.rank??"—",n,element("strong",pt(t.total10),"team-total"),pt(t.carry10),pt(t.points10),t.games??"—"];
+      return [t.rank??"—",n,element("strong",pt(t.eliminated?null:t.total10),"team-total"),
+        pt(t.eliminated?null:t.carry10),pt(t.eliminated?null:t.points10),t.eliminated?"—":t.games??"—"];
     }),"team-ranking-table",data.teams,true);
 }
 function renderPlayers(data){
@@ -291,12 +295,15 @@ function renderPlayers(data){
     if(!isNum(av))return isNum(bv)?1:0;if(!isNum(bv))return -1;
     return key==="dealRate"?av-bv:bv-av;
   });
+  const metricKeys=["rank",null,null,"points10","games","firstCount","secondCount","thirdCount","fourthCount","averageRank","fourthAvoidance","winRate","dealRate","riichiRate","averageWinPoints","averageDealPoints","highestScore"];
+  const countKeys=["firstCount","secondCount","thirdCount","fourthCount"];
+  const heat=metricHighlights(data.players,metricKeys.filter(Boolean).map(key=>({key,read:r=>countKeys.includes(key)?r.rankCounts?.[countKeys.indexOf(key)]:r[key]})));
   table(c,["pt順位","選手","チーム","総pt","試合数","1着","2着","3着","4着",
     "平均順位","4着回避率","和了率","放銃率","立直率","平均和了打点","平均放銃打点","最高スコア"],
     sorted.map(p=>[p.rank,p.name,p.team,pt(p.points10),p.games,
       ...(p.rankCounts||["—","—","—","—"]),isNum(p.averageRank)?p.averageRank.toFixed(2):"—",
       percent(p.fourthAvoidance),percent(p.winRate),percent(p.dealRate),percent(p.riichiRate),
-      integer(p.averageWinPoints),integer(p.averageDealPoints),integer(p.highestScore)]),"player-table",sorted.map(p=>playerBrand(p,data.teams)));
+      integer(p.averageWinPoints),integer(p.averageDealPoints),integer(p.highestScore)]),"player-table",sorted.map(p=>playerBrand(p,data.teams)),false,sorted.map(p=>metricKeys.map(k=>heat.get(p)?.get(k))));
 }
 function render(){
   renderSelectors();renderView();renderSchedule();

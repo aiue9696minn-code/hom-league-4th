@@ -144,52 +144,31 @@ button:focus-visible,a:focus-visible{
 .pos{color:var(--green)}
 .neg{color:var(--red)}
 
-/* 着順分布 */
-
+/* 着順分布: each rank shares one horizontal 100% bar */
 .rank-bar{
-  display:grid;
-  gap:12px;
-  height:auto;
-  overflow:visible;
-  background:transparent
+  display:flex; min-height:42px; overflow:hidden;
+  background:#26354b; border-radius:6px; align-items:stretch;
 }
-
-.rank-row{
-  display:grid;
-  grid-template-columns:42px minmax(0,1fr) 115px;
-  gap:10px;
-  align-items:center
+.rank-segment{
+  display:flex; flex:0 0 auto; min-width:0; align-items:center;
+  justify-content:center; overflow:hidden; white-space:nowrap;
+  font:800 clamp(.7rem,1.7vw,.95rem) var(--league-number);
+  color:#172030;
 }
-
-.rank-label{
-  font-weight:700;
-  white-space:nowrap
-}
-
-.rank-track{
-  height:16px;
-  background:#26354b;
-  border-radius:4px;
-  overflow:hidden
-}
-
-.rank-fill{
-  height:100%;
-  border-radius:4px
-}
-
-.rank-number{
-  text-align:right;
-  font-size:.85rem;
-  white-space:nowrap
-}
-
 .rank-1{background:#e6c477}
 .rank-2{background:#bbc6d6}
 .rank-3{background:#c99975}
 .rank-4{background:#a24b5a;color:white}
-
-#legend{display:none}
+#legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:12px}
+#legend[hidden]{display:none}
+.rank-legend-item{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:.82rem}
+.rank-swatch{width:12px;height:12px;border-radius:2px;flex:none}
+.rank-legend-value{font-weight:800;color:var(--text)}
+.rank-empty{padding:10px;color:var(--muted);font-size:.85rem}
+@media(max-width:480px){
+  #legend{gap:8px 12px}
+  .rank-legend-item{font-size:.74rem}
+}
 
 /* 詳細スタッツ */
 
@@ -349,7 +328,7 @@ th:first-child,td:first-child{
 }
 
 </style>
-<link rel="stylesheet" href="./site-theme.css?v=1">
+<link rel="stylesheet" href="./site-theme.css?v=2">
 </head>
 
 <body class="league-public profile-public">
@@ -398,6 +377,7 @@ th:first-child,td:first-child{
 
       <div class="rank-bar"
            id="rank-bar"
+           role="img"
            aria-label="着順分布">
       </div>
 
@@ -612,54 +592,36 @@ try{
     // 着順分布
 
     function renderRank(stats){
-
-      $("rank-bar").replaceChildren();
-
-      $("legend").replaceChildren();
-
-      if(!stats.rankCounts || !stats.games){
-        return;
+      const graph=$("rank-bar"),legend=$("legend");
+      graph.replaceChildren();
+      legend.replaceChildren();
+      const counts=stats.rankCounts;
+      if(!Array.isArray(counts)||counts.length!==4||!stats.games||
+        counts.some(n=>!Number.isFinite(n)||n<0)||counts.reduce((a,b)=>a+b,0)!==stats.games){
+        legend.hidden=true;
+        const empty=node("span","着順記録なし");empty.className="rank-empty";
+        graph.append(empty);graph.setAttribute("aria-label","着順記録なし");return;
       }
-
-      stats.rankCounts.forEach((count,i)=>{
-
-        const fraction = count/stats.games;
-
-        const row = node("div");
-
-        row.className = "rank-row";
-
-        const label = node("span",(i+1)+"着");
-
-        label.className = "rank-label";
-
-        const track = node("div");
-
-        track.className = "rank-track";
-
-        track.setAttribute("aria-hidden","true");
-
-        const bar = node("div");
-
-        bar.className = "rank-fill rank-"+(i+1);
-
-        bar.style.width = (fraction*100)+"%";
-
-        track.append(bar);
-
-        const value = node(
-          "span",
-          count+"回 / "+rate(fraction)
-        );
-
-        value.className = "rank-number";
-
-        row.append(label,track,value);
-
-        $("rank-bar").append(row);
-
+      legend.hidden=false;
+      const descriptions=[];
+      counts.forEach((count,i)=>{
+        const fraction=count/stats.games, label=(i+1)+"着", pct=rate(fraction);
+        descriptions.push(label+" "+count+"回 "+pct);
+        if(count>0){
+          const segment=node("div",fraction>=.14?pct:"");
+          segment.className="rank-segment rank-"+(i+1);
+          segment.style.flexBasis=(fraction*100)+"%";
+          segment.title=label+" "+count+"回 / "+pct;
+          segment.setAttribute("aria-hidden","true");
+          graph.append(segment);
+        }
+        const item=node("div");item.className="rank-legend-item";
+        const swatch=node("span");swatch.className="rank-swatch rank-"+(i+1);swatch.setAttribute("aria-hidden","true");
+        const rank=node("span",label);rank.className="rank-legend-label";
+        const value=node("span",pct+" ("+count+"回)");value.className="rank-legend-value";
+        item.append(swatch,rank,value);legend.append(item);
       });
-
+      graph.setAttribute("aria-label","着順分布："+descriptions.join("、"));
     }
 
     // シーズン比較

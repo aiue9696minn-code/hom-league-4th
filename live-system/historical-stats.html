@@ -328,7 +328,7 @@ td:nth-child(2){font-weight:700}
 }
 
 </style>
-<link rel="stylesheet" href="./site-theme.css?v=1">
+<link rel="stylesheet" href="./site-theme.css?v=2">
 </head>
 
 <body class="league-public historical-public">
@@ -409,6 +409,7 @@ td:nth-child(2){font-weight:700}
     読み込み中...
   </p>
 
+  <div class="stat-key" aria-label="成績の色分け"><span><i class="stat-key-swatch top"></i>上位3</span><span><i class="stat-key-swatch worst"></i>下位3</span></div>
   <div class="table-wrap"
        id="table-wrap"
        tabindex="0"
@@ -428,6 +429,7 @@ td:nth-child(2){font-weight:700}
 </main>
 
 <script type="module">
+import {metricHighlights,lowerIsBetter} from "./stat-highlights.js";
 
 const $ = id => document.getElementById(id);
 
@@ -680,6 +682,7 @@ try{
       .toLowerCase();
 
     const ranking = getHistoricalRanking(season);
+    const heat=metricHighlights(ranking,columns.filter(([, ,type])=>type!=="text").map(([key])=>({key})));
 
     const filtered = ranking.filter(p =>
       (p.name+" "+p.playerId)
@@ -744,7 +747,7 @@ try{
 
         ascending = sortKey === key
           ? !ascending
-          : ["rank","name","averageRank"].includes(key);
+          : (key==="name"||lowerIsBetter(key));
 
         sortKey = key;
 
@@ -798,8 +801,8 @@ try{
           td.classList.add("na");
         }
 
-        if(key === "rank" && p.rank <= 3){
-          td.classList.add("top-rank");
+        if(heat.get(p)?.has(key)){
+          td.classList.add(heat.get(p).get(key));
         }
 
         if(type === "point" && value > 0){

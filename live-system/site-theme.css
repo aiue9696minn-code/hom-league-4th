@@ -53,3 +53,25 @@ body.league-public{font-family:var(--league-text);font-variant-numeric:tabular-n
 @media(prefers-reduced-motion:reduce){
   .league-header *{animation:none!important;transition:none!important}
 }
+
+/* Consistent and contrast-safe metric highlights across the public tables. */
+:root{--stat-top-bg:#e88ab9;--stat-worst-bg:#81d3f0}
+.stat-key{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:8px 0 10px;font-size:.8rem;color:var(--league-muted)}
+.stat-key span{display:inline-flex;align-items:center;gap:6px}
+.stat-key-swatch{width:12px;height:12px;border-radius:2px;display:inline-block}
+.stat-key-swatch.top{background:var(--stat-top-bg)}
+.stat-key-swatch.worst{background:var(--stat-worst-bg)}
+.home-public .player-table tbody .player-themed td.stat-top3,
+.historical-public #body td.stat-top3{background:var(--stat-top-bg);color:#271329!important;font-weight:800}
+.home-public .player-table tbody .player-themed td.stat-worst3,
+.historical-public #body td.stat-worst3{background:var(--stat-worst-bg);color:#122c3a!important;font-weight:800}
+.home-public .player-table tbody .player-themed td.stat-top3,
+.home-public .player-table tbody .player-themed td.stat-worst3{box-shadow:none}
+.home-public .team-sub,.home-public .match-title,.home-public .match-time,
+.home-public #data-status,.home-public .selectors select,.historical-public #status,
+.historical-public th button,.profile-public .rank-segment,.profile-public .rank-legend-label,
+.profile-public .rank-legend-value,.profile-public .player-id,.profile-public #season-table td:first-child,
+.live-public .hand-total,.live-public .hand-round,.live-public .update-info,.live-public .match-id-row,
+.live-public .table-tab,.live-public .round-details{
+  font-family:var(--league-number);font-variant-numeric:tabular-nums
+}
