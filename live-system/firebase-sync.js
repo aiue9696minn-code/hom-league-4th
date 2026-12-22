@@ -1,4 +1,4 @@
-// HOM.LEAGUE — Firebase Sync
+// HOM.LEAGUE — Firebase Sync v1.4
 import { db, auth } from "./firebase-config.js";
 import {
   ref,
@@ -8,6 +8,9 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 import { createLiveData } from "./match-engine.js";
+import { buildOfficialMatchSummary } from "./match-stats.js";
+
+const OFFICIAL_RESULTS_PATH = "statistics/officialMatches";
 
 function requireAuth() {
   if (!auth.currentUser) {
@@ -70,92 +73,6 @@ function createTeamLiveData(match) {
   };
 }
 
-function addS3FinalResult(updates, match) {
-  const number = match.matchNumber;
-
-  if (
-    match.season !== 3 ||
-    match.stage !== "final" ||
-    match.official !== true ||
-    !Number.isInteger(number) ||
-    number < 1 ||
-    number > 16 ||
-    match.matchId !== `S3-FINAL-${String(number).padStart(2, "0")}`
-  ) {
-    return;
-  }
-
-  const path = `publicResults/s3Final/${match.matchId}`;
-
-  // 終局を取り消したら、公開結果も取り下げる。
-  if (match.status !== "finished") {
-    updates[path] = null;
-    return;
-  }
-
-  const hands = Object.values(match.hands || {});
-  const results = match.results.map(result => {
-    const player = match.players.find(p => p.id === result.id);
-    const teamName = player?.teamName?.trim();
-
-    if (!teamName) {
-      throw new Error("FINALの選手にチーム名が設定されていません");
-    }
-
-    const stats = {
-      hands: 0,
-      riichi: 0,
-      open: 0,
-      wins: 0,
-      dealIns: 0,
-      riichiWins: 0,
-      openWins: 0,
-      damaWins: 0
-    };
-
-    for (const hand of hands) {
-      const seats = hand?.players;
-      if (!seats) continue;
-
-      const key = Object.keys(seats).find(k => seats[k]?.id === result.id);
-      if (key === undefined) continue;
-
-      const index = Number(key);
-      const seat = seats[key];
-      const outcome = hand.result;
-
-      stats.hands++;
-      if (seat.riichi) stats.riichi++;
-      if (seat.open) stats.open++;
-
-      if (outcome?.type !== "win") continue;
-
-      if (outcome.winner === index) {
-        stats.wins++;
-        if (outcome.category === "riichi") stats.riichiWins++;
-        if (outcome.category === "open") stats.openWins++;
-        if (outcome.category === "dama") stats.damaWins++;
-      }
-
-      if (outcome.method === "ron" && outcome.loser === index) {
-        stats.dealIns++;
-      }
-    }
-
-    return {
-      playerId: result.id,
-      name: result.name,
-      teamName,
-      score: result.score,
-      rank: result.rank,
-      leaguePoint: result.leaguePoint,
-      stats
-    };
-  });
-
-  updates[path] = { matchNumber: number, results };
-}
-
 export async function saveMatch(table, match) {
   requireAuth();
   validateTable(table);
@@ -188,7 +105,16 @@ export async function saveMatch(table, match) {
     updates[`matches/${match.matchId}`] = null;
   }
 
-  addS3FinalResult(updates, match);
+  // すべてのシーズン・公式ステージを共通の保存先に集約する。
+  // 同じ試合IDを上書きし、終局取り消し時には公開成績も取り下げる。
+  // テスト対局は公開しない。
+  if (match.official === true) {
+    const summary = buildOfficialMatchSummary(match, table);
+    updates[`${OFFICIAL_RESULTS_PATH}/${match.matchId}`] = summary
+      ? { ...summary, savedAt: serverTimestamp() }
+      : null;
+  }
+
   await update(ref(db), updates);
 }
 
@@ -284,4 +210,19 @@ export async function cancelActiveMatch(table, expectedMatch) {
     [`activeMatches/${table}`]: null,
     [`live/${table}`]: null
   });
+}
+
+
+// 公式成績の監視（公開ページ用）
+export function subscribeOfficialResults(callback, onError) {
+  return onValue(
+    ref(db, OFFICIAL_RESULTS_PATH),
+    snapshot => {
+      callback(Object.values(snapshot.val() || {}).filter(record =>
+        record?.official === true &&
+        ["regular", "final"].includes(record.stage)
+      ));
+    },
+    onError
+  );
 }
