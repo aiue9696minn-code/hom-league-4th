@@ -328,7 +328,7 @@ td:nth-child(2){font-weight:700}
 }
 
 </style>
-<link rel="stylesheet" href="./site-theme.css?v=3">
+<link rel="stylesheet" href="./site-theme.css?v=4">
 </head>
 
 <body class="league-public historical-public">
@@ -409,7 +409,7 @@ td:nth-child(2){font-weight:700}
     読み込み中...
   </p>
 
-  <div class="stat-key" aria-label="成績の色分け"><span><i class="stat-key-swatch top"></i>上位3</span><span><i class="stat-key-swatch worst"></i>下位3</span></div>
+  <div class="stat-key" aria-label="成績の色分け"><span><i class="stat-key-swatch top"></i>上位3</span><span><i class="stat-key-swatch worst"></i>下位3</span><span class="stat-key-note">太く長い順に1〜3位</span></div>
   <div class="table-wrap"
        id="table-wrap"
        tabindex="0"
@@ -429,7 +429,7 @@ td:nth-child(2){font-weight:700}
 </main>
 
 <script type="module">
-import {metricHighlights,lowerIsBetter} from "./stat-highlights.js";
+import {metricHighlights,lowerIsBetter,decorateMetricCell} from "./stat-highlights.js?v=2";
 
 const $ = id => document.getElementById(id);
 
@@ -801,9 +801,7 @@ try{
           td.classList.add("na");
         }
 
-        if(heat.get(p)?.has(key)){
-          td.classList.add(heat.get(p).get(key));
-        }
+        decorateMetricCell(td,heat.get(p)?.get(key));
 
         if(type === "point" && value > 0){
           td.classList.add("pos");

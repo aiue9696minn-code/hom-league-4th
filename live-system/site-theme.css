@@ -54,24 +54,32 @@ body.league-public{font-family:var(--league-text);font-variant-numeric:tabular-n
   .league-header *{animation:none!important;transition:none!important}
 }
 
-/* Highlight the number, not its cell: retain team colors and dark table rows. */
+/* Compact rank markers: text and team backgrounds retain their original color. */
 :root{
-  --stat-top-text:#ffc4e4;
-  --stat-worst-text:#a2e9ff;
-  --stat-top-on-light:#92204f;
-  --stat-worst-on-light:#075876;
+  --stat-top-line:#f49ac9;
+  --stat-worst-line:#81d3f0;
+  --stat-top-on-light:#a42563;
+  --stat-worst-on-light:#096789;
 }
 .stat-key{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:8px 0 10px;font-size:.8rem;color:var(--league-muted)}
 .stat-key span{display:inline-flex;align-items:center;gap:6px}
-.stat-key-swatch{width:12px;height:12px;border-radius:2px;display:inline-block}
-.stat-key-swatch.top{background:var(--stat-top-text)}
-.stat-key-swatch.worst{background:var(--stat-worst-text)}
-.home-public .player-table tbody .player-themed td.stat-top3,
-.historical-public #body td.stat-top3{color:var(--stat-top-text)!important;font-weight:800}
-.home-public .player-table tbody .player-themed td.stat-worst3,
-.historical-public #body td.stat-worst3{color:var(--stat-worst-text)!important;font-weight:800}
-.home-public .player-table tbody .player-themed.light-team td.stat-top3{color:var(--stat-top-on-light)!important}
-.home-public .player-table tbody .player-themed.light-team td.stat-worst3{color:var(--stat-worst-on-light)!important}
+.stat-key-swatch{width:18px;height:3px;border-radius:2px;display:inline-block}
+.stat-key-swatch.top{background:var(--stat-top-line)}
+.stat-key-swatch.worst{background:var(--stat-worst-line)}
+.stat-key .stat-key-note{font-size:.74rem}
+td:is(.stat-top-1,.stat-top-2,.stat-top-3){--stat-line:var(--stat-top-line)}
+td:is(.stat-worst-1,.stat-worst-2,.stat-worst-3){--stat-line:var(--stat-worst-line)}
+.light-team td:is(.stat-top-1,.stat-top-2,.stat-top-3){--stat-line:var(--stat-top-on-light)}
+.light-team td:is(.stat-worst-1,.stat-worst-2,.stat-worst-3){--stat-line:var(--stat-worst-on-light)}
+td:is(.stat-top-1,.stat-worst-1){--stat-line-height:5px;--stat-line-width:max(95%,22px)}
+td:is(.stat-top-2,.stat-worst-2){--stat-line-height:3px;--stat-line-width:max(70%,16px)}
+td:is(.stat-top-3,.stat-worst-3){--stat-line-height:2px;--stat-line-width:max(45%,10px)}
+.stat-mark{position:relative;display:inline-block}
+.stat-mark::after{
+  content:"";position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);
+  width:var(--stat-line-width);height:var(--stat-line-height);
+  background:var(--stat-line);border-radius:3px;pointer-events:none;
+}
 .home-public .player-table tbody td:nth-child(2),
 .home-public .player-table tbody td:nth-child(3){font-family:var(--league-text);font-weight:800}
 .home-public .team-sub,.home-public .match-title,.home-public .match-time,

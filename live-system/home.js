@@ -1,4 +1,4 @@
-import {metricHighlights} from "./stat-highlights.js";
+import {metricHighlights,decorateMetricCell} from "./stat-highlights.js?v=2";
 import {
   OFFICIAL_STAGES, STAGE_LABELS, getCompetitionSettings
 } from "./competition-config.js";
@@ -263,8 +263,8 @@ function table(container,headers,rows,cls="",themes=[],animated=false,highlights
     const tr=element("tr");
     if(themes[index])applyTeamTheme(tr,themes[index],animated);
     row.forEach((v,i)=>{const td=element("td",null,i===0?"rank":(cls==="team-ranking-table"?i>=2:i>2)?"numeric":"");
-      if(highlights[index]?.[i])td.classList.add(highlights[index][i]);
-      if(v instanceof Node)td.append(v);else td.textContent=String(v??"—");tr.append(td);});
+      if(v instanceof Node)td.append(v);else td.textContent=String(v??"—");
+      decorateMetricCell(td,highlights[index]?.[i]);tr.append(td);});
     body.append(tr);
   });
   t.append(head,body);container.replaceChildren(t);
