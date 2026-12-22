@@ -44,25 +44,64 @@ function dayLabel(date){
   }).format(d);
 }
 function teamStyle(p) {
-  const name=p.teamName||p.name;
+  const name=p.teamName||p.team||p.name;
   const base=state.season===3?SEASON3_TEAMS[name]:null;
-  const c=p.teamColor||base?.color||"#637998";
+  const validColor=c=>typeof c==="string"&&/^#[0-9a-f]{6}$/i.test(c);
+  const fallbackLogo=base?.logo?
+    "https://homleague-3rd-season.kind-rook-9169.chatgpt.site/team-logos/"+base.logo+".webp":"";
   return {
-    color:/^#[0-9a-f]{6}$/i.test(c)?c:"#637998",
-    logo:p.teamLogo||(base?.logo?
-      "https://homleague-3rd-season.kind-rook-9169.chatgpt.site/team-logos/"+base.logo+".webp":"")
+    color:validColor(p.teamColor)?p.teamColor:validColor(base?.color)?base.color:"#637998",
+    logo:resolveLogo(p.teamLogo)||resolveLogo(fallbackLogo)
   };
+}
+function resolveLogo(url) {
+  if(typeof url!=="string"||!url.trim())return "";
+  try{
+    const resolved=new URL(url,new URL("./live-system/",location.href));
+    return ["https:","http:"].includes(resolved.protocol)?resolved.href:"";
+  }catch{return "";}
 }
 function logo(p,cls) {
   const {logo:url}=teamStyle(p);
   if(!url)return element("span",null,cls);
-  try {
-    const resolved=new URL(url,new URL("./live-system/",location.href));
-    if(!["https:","http:"].includes(resolved.protocol))return element("span",null,cls);
-    const img=element("img",null,cls);
-    img.alt="";img.loading="lazy";img.src=resolved.href;img.onerror=()=>img.replaceWith(element("span",null,cls));
-    return img;
-  } catch{return element("span",null,cls);}
+  const img=element("img",null,cls);
+  img.alt="";img.loading="lazy";img.src=url;
+  img.onerror=()=>img.replaceWith(element("span",null,cls));
+  return img;
+}
+// Make team hues dark enough for white text, including pale team colors.
+function brandShades(color){
+  const rgb=color.match(/[0-9a-f]{2}/gi).map(x=>parseInt(x,16));
+  const base=[11,19,34];
+  const mix=amount=>rgb.map((v,i)=>Math.round(base[i]+(v-base[i])*amount));
+  const light=v=>v<=10?v/3294.6:Math.pow((v/255+.055)/1.055,2.4);
+  const lum=values=>values.reduce((sum,v,i)=>sum+light(v)*[.2126,.7152,.0722][i],0);
+  let amount=.58;
+  while(lum(mix(amount))>.092&&amount>.15)amount-=.025;
+  const front=mix(amount),back=mix(amount*.64);
+  return {front,back};
+}
+function applyTeamTheme(node,p,animated=false,index=0){
+  const theme=teamStyle(p);
+  const {front,back}=brandShades(theme.color);
+  node.classList.add(animated?"team-themed":"player-themed");
+  node.style.setProperty("--team",theme.color);
+  node.style.setProperty("--team-bg",`rgb(${front.join(",")})`);
+  node.style.setProperty("--team-deep",`rgb(${back.join(",")})`);
+  node.style.setProperty("--team-front-overlay",`rgba(${front.join(",")},.86)`);
+  node.style.setProperty("--team-back-overlay",`rgba(${back.join(",")},.86)`);
+  if(animated&&theme.logo){
+    node.classList.add("has-flow-logo");
+    node.style.setProperty("--team-logo",`url(${JSON.stringify(theme.logo)})`);
+    // Offset each team so the visible logos don't move in lockstep.
+    node.style.setProperty("--flow-delay",`-${5+(index*2)%14}s`);
+  }
+}
+function playerBrand(p,teams){
+  // Official standings store team branding separately from the player summary.
+  // Legacy regular-season rows identify the team by name.
+  return teams.find(t=>p.teamId&&t.id===p.teamId)||
+    teams.find(t=>t.name===p.team)||{teamName:p.team,teamColor:p.teamColor,teamLogo:p.teamLogo};
 }
 function setQuery(){
   const u=new URL(location.href);
@@ -160,9 +199,9 @@ function getStandings(){
 function renderTeamPreview(data){
   const c=$("team-preview");
   if(data.teamError||!data.teams.length){empty(c,data.teamError||"公式成績・対戦カードの登録後に表示します。");return;}
-  c.replaceChildren(...data.teams.slice(0,5).map(t=>{
+  c.replaceChildren(...data.teams.slice(0,5).map((t,i)=>{
     const r=element("div",null,"team-row");
-    r.style.setProperty("--team",teamStyle(t).color);
+    applyTeamTheme(r,t,true,i);
     const title=element("span",t.name,"team-title");
     if(state.season===3&&state.stage==="final")
       title.append(element("small","持ち越し "+pt(t.carry10)+" ／ FINAL "+pt(t.points10),"team-sub"));
@@ -195,7 +234,7 @@ function renderAwards(data){
     const list=awardRows(data.players,key);
     if(!list.length){box.append(element("p","対象データなし","hint"));return box;}
     for(const p of list.slice(0,3)){
-      const row=element("div",null,"award-row");const name=element("span",p.name,"award-name");
+      const row=element("div",null,"award-row");applyTeamTheme(row,playerBrand(p,data.teams));const name=element("span",p.name,"award-name");
       name.append(element("small",p.team,"award-team"));
       row.append(element("span",p.awardRank,"rank"),name,element("strong",format(p[key]),"award-value"));box.append(row);
     }
@@ -203,14 +242,15 @@ function renderAwards(data){
     return box;
   }));
 }
-function table(container,headers,rows,cls=""){
+function table(container,headers,rows,cls="",themes=[],animated=false){
   const t=element("table",null,cls);
   const head=element("thead"),tr=element("tr");
   headers.forEach(x=>tr.append(element("th",x)));
   head.append(tr);const body=element("tbody");
-  rows.forEach(row=>{
+  rows.forEach((row,index)=>{
     const tr=element("tr");
-    row.forEach((v,i)=>{const td=element("td",null,i===0?"rank":i>2?"numeric":"");
+    if(themes[index])applyTeamTheme(tr,themes[index],animated,index);
+    row.forEach((v,i)=>{const td=element("td",null,i===0?"rank":(cls==="team-ranking-table"?i>=2:i>2)?"numeric":"");
       if(v instanceof Node)td.append(v);else td.textContent=String(v??"—");tr.append(td);});
     body.append(tr);
   });
@@ -226,8 +266,8 @@ function renderTeams(data){
   table(c,["順位","チーム","総ポイント","持ち越し","ステージpt","試合数"],
     data.teams.map(t=>{
       const n=element("span",null,"table-team");n.append(logo(t,"team-icon"),element("span",t.name));
-      return [t.rank??"—",n,pt(t.total10),pt(t.carry10),pt(t.points10),t.games??"—"];
-    }));
+      return [t.rank??"—",n,element("strong",pt(t.total10),"team-total"),pt(t.carry10),pt(t.points10),t.games??"—"];
+    }),"team-ranking-table",data.teams,true);
 }
 function renderPlayers(data){
   const c=$("player-full");
@@ -246,7 +286,7 @@ function renderPlayers(data){
     sorted.map(p=>[p.rank,p.name,p.team,pt(p.points10),p.games,
       ...(p.rankCounts||["—","—","—","—"]),isNum(p.averageRank)?p.averageRank.toFixed(2):"—",
       percent(p.fourthAvoidance),percent(p.winRate),percent(p.dealRate),percent(p.riichiRate),
-      integer(p.averageWinPoints),integer(p.averageDealPoints),integer(p.highestScore)]),"player-table");
+      integer(p.averageWinPoints),integer(p.averageDealPoints),integer(p.highestScore)]),"player-table",sorted.map(p=>playerBrand(p,data.teams)));
 }
 function render(){
   renderSelectors();renderView();renderSchedule();
