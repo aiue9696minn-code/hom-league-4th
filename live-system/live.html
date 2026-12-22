@@ -10,7 +10,7 @@
         content="#101e36">
 
   <meta name="description"
-        content="HOM.LEAGUE 4th Season リアルタイム対局速報">
+        content="HOM.LEAGUE リアルタイム対局速報">
 
   <title>HOM.LEAGUE LIVE SCORE</title>
 
@@ -30,88 +30,8 @@
   }
 
   body{
-    font-family:system-ui,"Noto Sans JP","Hiragino Kaku Gothic ProN",sans-serif;
+    font-family:var(--league-text);
     font-variant-numeric:tabular-nums
-  }
-
-  /* ヘッダー */
-
-  .site-header{
-    padding:0 24px;
-    background:linear-gradient(110deg,#1f3454,#101b2e 70%);
-    border-bottom:1px solid #b79a5a;
-    text-align:left
-  }
-
-  .header-inner{
-    max-width:1100px;
-    min-height:108px;
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:20px
-  }
-
-  .live-brand{
-    display:flex;
-    align-items:center;
-    gap:12px;
-    min-width:0
-  }
-
-  /* ホームへ戻るロゴ */
-
-  .home-logo{
-    display:flex;
-    align-items:center;
-    flex:none
-  }
-
-  .home-logo img{
-    width:146px;
-    height:98px;
-    object-fit:contain;
-    display:block
-  }
-
-  .home-logo:hover{
-    opacity:.85
-  }
-
-  .site-header h1{
-    color:var(--white);
-    font-size:clamp(21px,3vw,30px);
-    letter-spacing:.02em;
-    font-weight:850;
-    line-height:1.3
-  }
-
-  .season-label{
-    margin-top:4px;
-    color:var(--gold);
-    font-size:12px;
-    letter-spacing:.08em
-  }
-
-  /* ナビゲーション */
-
-  .live-nav{
-    display:flex;
-    align-items:center;
-    gap:12px;
-    flex:none
-  }
-
-  .live-nav a{
-    color:var(--gold);
-    text-decoration:none;
-    font-size:14px;
-    font-weight:650;
-    white-space:nowrap
-  }
-
-  .live-nav a:hover{
-    text-decoration:underline
   }
 
   /* メイン画面 */
@@ -221,37 +141,6 @@
 
   @media(max-width:600px){
 
-    .site-header{
-      padding:0 12px
-    }
-
-    .header-inner{
-      min-height:78px;
-      gap:8px
-    }
-
-    .live-brand{
-      gap:6px
-    }
-
-    .home-logo img{
-      width:90px;
-      height:68px
-    }
-
-    .site-header h1{
-      font-size:19px
-    }
-
-    .season-label{
-      font-size:10px;
-      letter-spacing:.04em
-    }
-
-    .live-nav a{
-      font-size:12px
-    }
-
     .live-container{
       padding-top:14px
     }
@@ -271,18 +160,6 @@
 
   @media(max-width:350px){
 
-    .home-logo img{
-      width:70px
-    }
-
-    .site-header h1{
-      font-size:17px
-    }
-
-    .live-nav a{
-      font-size:11px
-    }
-
     .player-score{
       font-size:24px
     }
@@ -291,59 +168,37 @@
 
   </style>
 
+<link rel="stylesheet" href="./site-theme.css?v=1">
 </head>
 
-<body data-page="display">
+<body class="league-public live-public" data-page="display">
 
   <!-- ==================== -->
   <!-- ヘッダー -->
   <!-- ==================== -->
 
-  <header class="site-header">
-
-    <div class="header-inner">
-
-      <div class="live-brand">
-
-        <a class="home-logo"
-           href="../index.html"
-           aria-label="HOM.LEAGUE ホームへ戻る">
-
-          <img src="./HOM_LEAGUE_logo_transparent.png"
-               alt="HOM.LEAGUE">
-
-        </a>
-
-        <div>
-
-          <h1>LIVE速報</h1>
-
-          <p class="season-label">
-            4th Season / LIVE SCORE
-          </p>
-
-        </div>
-
-      </div>
-
-      <nav class="live-nav"
-           aria-label="サイトメニュー">
-
-        <a href="./historical-stats.html">
-          個人成績
-        </a>
-
-      </nav>
-
-    </div>
-
-  </header>
+  <header class="league-header">
+  <div class="league-header-inner">
+    <a class="league-brand" href="../index.html#home" aria-label="HOM.LEAGUE ホームへ戻る">
+      <img src="./HOM_LEAGUE_logo_transparent.png" alt="HOM.LEAGUE">
+    </a>
+    <nav class="league-nav" aria-label="メインメニュー">
+      <a href="../index.html#home">HOME</a>
+      <a href="../index.html#team-ranking">TEAM RANKING</a>
+      <a href="../index.html#player-stats">PLAYER STATS</a>
+      <a href="./live.html" aria-current="page">LIVE速報</a>
+      <a href="./historical-stats.html">歴代成績</a>
+    </nav>
+  </div>
+</header>
 
   <!-- ==================== -->
   <!-- メイン画面 -->
   <!-- ==================== -->
 
   <main class="live-container">
+
+    <h1 class="league-page-heading">LIVE速報</h1>
 
     <!-- 卓切り替え -->
 
@@ -590,7 +445,7 @@
 
     <p class="footer-title">
 
-      HOM.LEAGUE 4th Season
+      HOM.LEAGUE
 
     </p>
 
