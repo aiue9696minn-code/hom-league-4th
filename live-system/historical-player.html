@@ -17,7 +17,7 @@
 
 body{
   margin:0;background:var(--bg);color:var(--text);
-  font-family:system-ui,"Noto Sans JP",sans-serif;
+  font-family:var(--league-text);
   font-variant-numeric:tabular-nums
 }
 
@@ -349,39 +349,29 @@ th:first-child,td:first-child{
 }
 
 </style>
+<link rel="stylesheet" href="./site-theme.css?v=1">
 </head>
 
-<body>
+<body class="league-public profile-public">
 
-<header>
-  <div class="wrap header-inner">
-
-    <div class="brand">
-
-      <a href="../index.html"
-         aria-label="HOM.LEAGUE ホームへ戻る">
-
-        <img id="logo"
-             src="./HOM_LEAGUE_logo_transparent.png"
-             alt="HOM.LEAGUE ロゴ">
-
-      </a>
-
-      <div>
-        HOM.LEAGUE
-        <small>PLAYER PROFILE</small>
-      </div>
-
-    </div>
-
-    <a id="back" href="./historical-stats.html">
-      ← 個人成績一覧
+<header class="league-header">
+  <div class="league-header-inner">
+    <a class="league-brand" href="../index.html#home" aria-label="HOM.LEAGUE ホームへ戻る">
+      <img id="logo" src="./HOM_LEAGUE_logo_transparent.png" alt="HOM.LEAGUE">
     </a>
-
+    <nav class="league-nav" aria-label="メインメニュー">
+      <a href="../index.html#home">HOME</a>
+      <a href="../index.html#team-ranking">TEAM RANKING</a>
+      <a href="../index.html#player-stats">PLAYER STATS</a>
+      <a href="./live.html">LIVE速報</a>
+      <a href="./historical-stats.html" aria-current="page">歴代成績</a>
+    </nav>
   </div>
 </header>
 
 <main class="wrap">
+
+  <a id="back" class="profile-back" href="./historical-stats.html">← 歴代成績一覧</a>
 
   <p id="message" role="status">
     読み込み中...
