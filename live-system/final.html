@@ -23,6 +23,13 @@ section{margin-top:18px;padding:clamp(12px,3vw,22px)}p{line-height:1.65;color:#b
 .num{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:800}.sub{display:block;color:#d1d7df;font-size:.82rem;margin-top:4px;font-weight:700}
 details{padding:12px 0;border-top:1px solid #303844}summary{font-weight:800}
 @media(max-width:480px){main{padding:10px 10px 36px}.row{gap:6px;padding:6px;grid-template-columns:1.65rem minmax(0,1fr) auto}.row>strong:first-of-type{padding:6px;font-size:.875rem}.num{font-size:.78rem}.sub{font-size:.75rem}}
+.row{position:relative;isolation:isolate;overflow:hidden}
+.row.has-logo::before{content:"";position:absolute;z-index:-1;inset:-35% 4% -35% 32%;background:var(--logo) center/contain no-repeat;opacity:.19;pointer-events:none;animation:final-logo-drift 18s linear infinite}
+.row.has-logo>strong:first-of-type{background:linear-gradient(100deg,color-mix(in srgb,var(--team,#596479) 38%,#11151a),transparent 90%)}
+.row.out.has-logo>strong:first-of-type{background:linear-gradient(100deg,#22252a,transparent 90%)}
+.row.out::before{filter:grayscale(1)}
+@keyframes final-logo-drift{0%{opacity:0;transform:translateX(-9%)}12%{opacity:.19}75%{opacity:.19}92%,100%{opacity:0;transform:translateX(12%)}}
+@media(prefers-reduced-motion:reduce){.row.has-logo::before{animation:none}}
 </style>
 <main>
   <header>
@@ -54,6 +61,12 @@ const colors = new Map(Object.entries({
   "ブライト・イグニッション": "#FF741F"
 }));
 
+const teamLogos = new Map(Object.entries({
+  "ツキMAKURI":"tsukimakuri", "ストラスギア":"strasgear",
+  "絆":"kizuna", "Resurge":"resurge", "Mavericks":"mavericks",
+  "The Unstoppables":"unstoppables", "Undefeated Victors":"undefeated-victors",
+  "ブライト・イグニッション":"bright-ignition"
+}));
 const $ = id => document.getElementById(id);
 const fmt = n => (n > 0 ? "+" : "") + (n / 10).toFixed(1) + " pt";
 
@@ -191,6 +204,11 @@ function aggregate(order, data) {
 function row(place, name, value, { team, sub, out } = {}) {
   const el = node("div", null, "row" + (out ? " out" : ""));
   if (team && !out) el.style.setProperty("--team", colors.get(team) || "#555");
+  const logo = teamLogos.get(team);
+  if (logo) {
+    el.classList.add("has-logo");
+    el.style.setProperty("--logo", 'url("https://homleague-3rd-season.kind-rook-9169.chatgpt.site/team-logos/' + logo + '.webp")');
+  }
   const title = node("strong", name);
   if (sub) title.append(node("small", sub, "sub"));
   el.append(node("span", place), title, node("strong", value, "num"));
@@ -206,7 +224,7 @@ function render(d) {
     })
   ));
   ranking.append(node("p", "レギュラー敗退"));
-  d.out.forEach(([t]) => ranking.append(row("—", t, "―", { out: true })));
+  d.out.forEach(([t]) => ranking.append(row("—", t, "―", { team: t, out: true })));
 
   const matches = $("matches");
   matches.replaceChildren();
