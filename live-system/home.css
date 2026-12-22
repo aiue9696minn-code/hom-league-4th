@@ -13,3 +13,62 @@ main{max-width:1250px;margin:auto;padding:34px 24px 64px}.season-bar{display:fle
 footer{border-top:1px solid var(--line);max-width:1250px;margin:auto;padding:16px 24px 25px;color:var(--muted);font:700 .72rem var(--num);display:flex;justify-content:space-between}
 @media(max-width:760px){main{padding:24px 12px 42px}.season-bar{align-items:start;flex-direction:column}.selectors{justify-content:start}.data-bar{margin:15px 0 24px}.player-card{min-height:136px;padding:10px 4px}.player-logo{width:64px;height:58px}.award-grid{grid-template-columns:1fr}.team-row{grid-template-columns:29px 37px minmax(0,1fr) auto;padding:8px 7px;gap:6px}.team-icon{width:37px;height:34px}.team-sub{font-size:.7rem}.section-head{align-items:start}.more{font-size:.73rem}footer{padding:15px 12px}}
 @media(max-width:380px){.player-card{min-height:122px}.player-logo{width:50px;height:45px}.player-name{font-size:.82rem}.seat{font-size:.65rem}.match-header{padding:9px}.section-head{flex-wrap:wrap}}
+
+/* TEAM RANKING & PLAYER STATS — season team branding */
+.team-themed{
+  --team-bg:#21314b;
+  --team-deep:#16233a;
+  background-color:var(--team-deep);
+  background-image:linear-gradient(105deg,var(--team-bg),var(--team-deep));
+  color:#fff;
+}
+.team-row.team-themed{
+  border:1px solid #ffffff1f;
+  border-left:5px solid var(--team,#637998);
+  min-height:76px;
+}
+.team-themed.has-flow-logo{
+  background-image:linear-gradient(105deg,var(--team-front-overlay),var(--team-back-overlay)),var(--team-logo),linear-gradient(105deg,var(--team-bg),var(--team-deep));
+  background-repeat:no-repeat;
+  background-size:100% 100%,clamp(160px,28vw,300px) auto,100% 100%;
+  background-position:left top,center center,left top;
+  animation:league-logo-flow 24s linear infinite;
+  animation-delay:var(--flow-delay, -5s);
+}
+@keyframes league-logo-flow{
+  from{background-position:left top,left -310px center,left top}
+  to{background-position:left top,right -310px center,left top}
+}
+.team-themed .team-sub,.player-themed .award-team{color:#e0e8f5}
+.team-themed .rank,.player-themed .rank{color:#fff}
+.team-row .rank,.award-row .rank{padding:4px 0;background:#0a1423b8;border-radius:5px}
+.team-row .points{padding:5px 8px;background:#0a1423b8;border-radius:6px}
+.team-ranking-table{min-width:690px}
+.team-ranking-table th:first-child,.team-ranking-table td:first-child{text-align:center}
+.team-ranking-table tbody td{background:transparent;color:#fff;border-bottom:1px solid #ffffff24;padding:14px 13px}
+.team-ranking-table tbody td:first-child{border-left:5px solid var(--team,#637998);font-weight:900}
+.team-ranking-table .team-icon{width:53px;height:48px;flex:none;filter:drop-shadow(0 2px 3px #0008)}
+.team-ranking-table .table-team{gap:12px;font-weight:900}
+.team-ranking-table .team-total{font-size:clamp(1.05rem,2vw,1.4rem);font-weight:900;text-shadow:0 1px 2px #0009}
+.team-ranking-table tbody tr:hover td{background:#ffffff09}
+.player-table tbody .player-themed td{
+  background-color:var(--team-deep);
+  color:#fff;
+  border-bottom:1px solid #ffffff20;
+}
+.player-table tbody .player-themed td:first-child,
+.player-table tbody .player-themed td:nth-child(2),
+.player-table tbody .player-themed td:nth-child(3){background-color:var(--team-bg)}
+.player-table tbody .player-themed td:first-child{border-left:4px solid var(--team,#637998)}
+.player-table tbody .player-themed td:nth-child(2){box-shadow:1px 0 #ffffff28}
+.player-table tbody .player-themed:hover td{box-shadow:inset 0 0 0 999px #ffffff0b}
+.player-table tbody .player-themed:hover td:nth-child(2){box-shadow:1px 0 #ffffff28,inset 0 0 0 999px #ffffff0b}
+.award-row.player-themed{background:linear-gradient(100deg,var(--team-bg),var(--team-deep));border-top:0;border-left:3px solid var(--team,#637998);border-radius:6px;margin-top:5px;padding:8px 6px;color:#fff}
+@media(max-width:760px){
+  .team-row.team-themed{min-height:65px;gap:6px}
+  .team-row .points{padding:4px 5px}
+  .team-ranking-table .team-icon{width:42px;height:38px}
+}
+@media(prefers-reduced-motion:reduce){
+  .team-themed.has-flow-logo{animation:none;background-position:left top,center center,left top}
+}
