@@ -406,6 +406,29 @@
 
       <div id="setup-players"></div>
 
+      <details class="panel" id="schedule-panel">
+        <summary>対戦カード・日程の事前登録</summary>
+
+        <div class="competition-fields">
+          <div>
+            <label for="schedule-date">開催日</label>
+            <input id="schedule-date" type="date">
+          </div>
+          <div>
+            <label for="schedule-time">開始予定時刻（任意・日本時間）</label>
+            <input id="schedule-time" type="time">
+          </div>
+        </div>
+
+        <p>上のシーズン・試合番号・卓・出場選手を登録します。試合は開始されません。</p>
+        <div class="operation-buttons">
+          <button id="schedule-save" type="button">対戦カードを公開登録</button>
+          <button id="schedule-load" type="button">登録済みカードを読み込む</button>
+          <button id="schedule-remove" type="button">登録取り消し</button>
+        </div>
+        <p id="schedule-status" role="status"></p>
+      </details>
+
       <button id="start-btn">
         試合開始
       </button>
