@@ -1,0 +1,299 @@
+import {
+  OFFICIAL_STAGES, STAGE_LABELS, getCompetitionSettings
+} from "./competition-config.js";
+import {
+  SEASON3_TEAMS, SEASON3_REGULAR_URL, readSeason3Regular,
+  finalCarry, aggregateStage, regularStageRows
+} from "./standings-engine.js";
+
+const DB = "https://homleague-4th-season-default-rtdb.asia-southeast1.firebasedatabase.app";
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const qSeason = Number(params.get("season"));
+const state = {
+  season:Number.isInteger(qSeason)&&qSeason>=1&&qSeason<=99?qSeason:3,
+  stage:OFFICIAL_STAGES.includes(params.get("stage"))?params.get("stage"):null,
+  date:null, schedule:null, records:null, settings:{}, regular:null,
+  errors:{}, refreshing:false, playerSort:"points10"
+};
+state.stage ||= state.season===3?"final":"regular";
+
+function element(tag, text, className) {
+  const e=document.createElement(tag);
+  if(text!==null&&text!==undefined)e.textContent=String(text);
+  if(className)e.className=className;
+  return e;
+}
+function empty(container,text){container.replaceChildren(element("p",text,"empty"));}
+function isNum(x){return typeof x==="number"&&Number.isFinite(x);}
+function pt(n){return isNum(n)?(n>0?"+":"")+(n/10).toFixed(1)+" pt":"—";}
+function percent(n){return isNum(n)?(n*100).toFixed(1)+"%":"—";}
+function integer(n){return isNum(n)?Math.round(n).toLocaleString("ja-JP"):"—";}
+function tone(n){return n>0?"positive":n<0?"negative":"";}
+function seasonLabel(n){const tail=n===1?"st":n===2?"nd":n===3?"rd":"th";return n+tail+" Season";}
+function todayJST(){
+  const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Tokyo",
+    year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const get=t=>parts.find(p=>p.type===t)?.value;
+  return get("year")+"-"+get("month")+"-"+get("day");
+}
+function dayLabel(date){
+  const d=new Date(date+"T00:00:00+09:00");
+  return Number.isNaN(d.getTime())?date:new Intl.DateTimeFormat("ja-JP",{
+    timeZone:"Asia/Tokyo",month:"long",day:"numeric",weekday:"short"
+  }).format(d);
+}
+function teamStyle(p) {
+  const name=p.teamName||p.name;
+  const base=state.season===3?SEASON3_TEAMS[name]:null;
+  const c=p.teamColor||base?.color||"#637998";
+  return {
+    color:/^#[0-9a-f]{6}$/i.test(c)?c:"#637998",
+    logo:p.teamLogo||(base?.logo?
+      "https://homleague-3rd-season.kind-rook-9169.chatgpt.site/team-logos/"+base.logo+".webp":"")
+  };
+}
+function logo(p,cls) {
+  const {logo:url}=teamStyle(p);
+  if(!url)return element("span",null,cls);
+  try {
+    const resolved=new URL(url,new URL("./live-system/",location.href));
+    if(!["https:","http:"].includes(resolved.protocol))return element("span",null,cls);
+    const img=element("img",null,cls);
+    img.alt="";img.loading="lazy";img.src=resolved.href;img.onerror=()=>img.replaceWith(element("span",null,cls));
+    return img;
+  } catch{return element("span",null,cls);}
+}
+function setQuery(){
+  const u=new URL(location.href);
+  u.searchParams.set("season",state.season);
+  u.searchParams.set("stage",state.stage);
+  history.replaceState(null,"",u);
+}
+function renderSelectors(){
+  const seasons=new Set([3,4,state.season]);
+  for(const x of [...(state.schedule||[]),...(state.records||[])])
+    if(Number.isInteger(x?.season)&&x.season>=1&&x.season<=99)seasons.add(x.season);
+  for(const k of Object.keys(state.settings||{})){
+    const n=Number(k);if(Number.isInteger(n)&&n>=1&&n<=99)seasons.add(n);
+  }
+  $("season-select").replaceChildren(...[...seasons].sort((a,b)=>a-b).map(n=>new Option(seasonLabel(n),n)));
+  $("season-select").value=String(state.season);
+  let config;
+  try{config=getCompetitionSettings(state.season,state.settings?.[state.season]);}
+  catch{config=getCompetitionSettings(state.season);}
+  const stages=OFFICIAL_STAGES.filter(s=>config.stages[s].enabled||
+    (state.records||[]).some(r=>r?.season===state.season&&r.stage===s&&r.official));
+  if(!stages.includes(state.stage))state.stage=state.season===3?"final":"regular";
+  $("stage-select").replaceChildren(...stages.map(s=>new Option(STAGE_LABELS[s],s)));
+  $("stage-select").value=state.stage;
+  $("season-label").textContent="HOM.LEAGUE "+seasonLabel(state.season).toUpperCase()+" · "+STAGE_LABELS[state.stage];
+}
+function renderView(){
+  const requested=location.hash.slice(1);
+  const view=["home","team-ranking","player-stats"].includes(requested)?requested:"home";
+  for(const id of ["home","team-ranking","player-stats"])$(id).hidden=id!==view;
+  document.querySelectorAll("[data-view]").forEach(a=>{
+    if(a.dataset.view===view)a.setAttribute("aria-current","page");
+    else a.removeAttribute("aria-current");
+  });
+  $("page-title").textContent={home:"HOME","team-ranking":"TEAM RANKING","player-stats":"PLAYER STATS"}[view];
+}
+function renderSchedule(){
+  const container=$("match-cards");
+  const items=(state.schedule||[]).filter(x=>x?.official===true&&
+    x.season===state.season&&x.stage===state.stage&&
+    ["A","B"].includes(x.table)&&Number.isInteger(x.matchNumber)&&
+    Array.isArray(x.players)&&x.players.length===4&&
+    x.players.every(p=>p&&typeof p.name==="string"&&typeof p.teamName==="string")&&
+    /^\d{4}-\d{2}-\d{2}$/.test(x.date||""));
+  const dates=[...new Set(items.map(x=>x.date))].sort();
+  $("date-field").hidden=!dates.length;
+  if(!dates.length){
+    empty(container,state.schedule===null?(state.errors.schedule||"出場選手を読み込み中…"):
+      "対戦カードが公開されると、ここに出場選手を表示します。");
+    return;
+  }
+  if(!dates.includes(state.date))state.date=dates.find(d=>d>=todayJST())||dates.at(-1);
+  $("date-select").replaceChildren(...dates.map(d=>new Option(dayLabel(d),d)));
+  $("date-select").value=state.date;
+  const cards=items.filter(x=>x.date===state.date).sort((a,b)=>
+    (a.time||"").localeCompare(b.time||"")||a.matchNumber-b.matchNumber||a.table.localeCompare(b.table));
+  container.replaceChildren(...cards.map(x=>{
+    const card=element("article",null,"match-card");
+    const head=element("div",null,"match-header");
+    const title=element("div",null,"match-title");
+    title.append(element("span","第"+x.matchNumber+"試合"),element("span",x.table+"卓","table-label"));
+    head.append(title,element("span",x.time?x.time+" 開始予定":"開始時刻未定","match-time"));
+    const grid=element("div",null,"player-grid");
+    x.players.forEach((p,i)=>{
+      const b=element("div",null,"player-card");
+      b.style.setProperty("--team",teamStyle(p).color);
+      b.append(element("span",["東家","南家","西家","北家"][i],"seat"),
+        logo(p,"player-logo"),element("span",p.teamName,"team-label"),
+        element("strong",p.name,"player-name"));
+      grid.append(b);
+    });
+    card.append(head,grid);
+    return card;
+  }));
+}
+function getStandings(){
+  if(state.season===3&&state.stage==="regular"){
+    if(!state.regular)return {teamError:state.errors.regular||"レギュラー成績を取得中…",playerError:state.errors.regular||"レギュラー成績を取得中…",teams:[],players:[]};
+    return {...regularStageRows(state.regular),legacyRegular:true};
+  }
+  if(state.records===null){
+    const msg=state.errors.results||"公式成績を読み込み中…";
+    return {teamError:msg,playerError:msg,teams:[],players:[]};
+  }
+  let carry=null,teamError="";
+  if(state.season===3&&state.stage==="final"){
+    try{carry=finalCarry(state.regular);}
+    catch(error){teamError=state.errors.regular||(state.regular?error.message:"レギュラー成績の持ち越しを確認中…");}
+  }
+  try{
+    return {...aggregateStage({season:state.season,stage:state.stage,
+      records:state.records,schedule:state.schedule||[],carry}),teamError};
+  }catch(e){return {teams:[],players:[],teamError:e.message,playerError:e.message};}
+}
+function renderTeamPreview(data){
+  const c=$("team-preview");
+  if(data.teamError||!data.teams.length){empty(c,data.teamError||"公式成績・対戦カードの登録後に表示します。");return;}
+  c.replaceChildren(...data.teams.slice(0,5).map(t=>{
+    const r=element("div",null,"team-row");
+    r.style.setProperty("--team",teamStyle(t).color);
+    const title=element("span",t.name,"team-title");
+    if(state.season===3&&state.stage==="final")
+      title.append(element("small","持ち越し "+pt(t.carry10)+" ／ FINAL "+pt(t.points10),"team-sub"));
+    else if(t.games===0)title.append(element("small","未対局","team-sub"));
+    r.append(element("span",t.rank??"—","rank"),logo(t,"team-icon"),title,
+      element("strong",pt(t.total10),"points "+tone(t.total10)));
+    return r;
+  }));
+}
+function awardRows(players,key){
+  const list=players.filter(p=>isNum(p[key]));
+  list.sort((a,b)=>b[key]-a[key]||
+    (key==="points10"?a.games-b.games:key==="fourthAvoidance"?b.games-a.games:0)||
+    (key==="points10"?(b.rankCounts?.[0]??0)-(a.rankCounts?.[0]??0):0));
+  const equal=(a,b)=>a[key]===b[key]&&
+    (key==="highestScore"||a.games===b.games)&&
+    (key!=="points10"||(a.rankCounts?.[0]??0)===(b.rankCounts?.[0]??0));
+  let rank=0;
+  return list.map((p,i)=>{if(i===0||!equal(p,list[i-1]))rank=i+1;return {...p,awardRank:rank};})
+    .filter(p=>p.awardRank<=3);
+}
+function renderAwards(data){
+  const c=$("award-preview");
+  if(data.playerError||!data.players.length){empty(c,data.playerError||"公式試合終了後に個人賞ランキングを表示します。");return;}
+  c.replaceChildren(...[
+    ["総ポイント","points10",pt],["4着回避率","fourthAvoidance",percent],
+    ["最高スコア","highestScore",v=>integer(v)+" 点"]
+  ].map(([label,key,format])=>{
+    const box=element("article",null,"award-card");box.append(element("h3",label));
+    const list=awardRows(data.players,key);
+    if(!list.length){box.append(element("p","対象データなし","hint"));return box;}
+    for(const p of list.slice(0,3)){
+      const row=element("div",null,"award-row");const name=element("span",p.name,"award-name");
+      name.append(element("small",p.team,"award-team"));
+      row.append(element("span",p.awardRank,"rank"),name,element("strong",format(p[key]),"award-value"));box.append(row);
+    }
+    if(list.length>3)box.append(element("p","ほか"+(list.length-3)+"名が3位以内","hint"));
+    return box;
+  }));
+}
+function table(container,headers,rows,cls=""){
+  const t=element("table",null,cls);
+  const head=element("thead"),tr=element("tr");
+  headers.forEach(x=>tr.append(element("th",x)));
+  head.append(tr);const body=element("tbody");
+  rows.forEach(row=>{
+    const tr=element("tr");
+    row.forEach((v,i)=>{const td=element("td",null,i===0?"rank":i>2?"numeric":"");
+      if(v instanceof Node)td.append(v);else td.textContent=String(v??"—");tr.append(td);});
+    body.append(tr);
+  });
+  t.append(head,body);container.replaceChildren(t);
+}
+function renderTeams(data){
+  const c=$("team-full");
+  $("team-note").textContent=state.season===3&&state.stage==="final"
+    ?"レギュラーポイントの半分を持ち越し、小数第2位は切り上げ。"
+    :state.season===3&&state.stage==="regular"?"レギュラー全112試合の結果。":
+      "公式試合と公開対戦カードから集計。未登録チームは表示されません。";
+  if(data.teamError||!data.teams.length){empty(c,data.teamError||"公式成績・対戦カードの登録後に表示します。");return;}
+  table(c,["順位","チーム","総ポイント","持ち越し","ステージpt","試合数"],
+    data.teams.map(t=>{
+      const n=element("span",null,"table-team");n.append(logo(t,"team-icon"),element("span",t.name));
+      return [t.rank??"—",n,pt(t.total10),pt(t.carry10),pt(t.points10),t.games??"—"];
+    }));
+}
+function renderPlayers(data){
+  const c=$("player-full");
+  $("player-note").textContent=data.legacyRegular
+    ?"レギュラー試合結果から算出したポイント・試合数のみ表示。詳細は既存のレギュラー成績サイトを参照してください。"
+    :"公式戦の終局から集計。打点は本場込み・供託除外。pt順位は並び替え後も維持します。";
+  if(data.playerError||!data.players.length){empty(c,data.playerError||"公式試合終了後に個人成績を表示します。");return;}
+  const key=state.playerSort;
+  const sorted=[...data.players].sort((a,b)=>{
+    const av=a[key],bv=b[key];
+    if(!isNum(av))return isNum(bv)?1:0;if(!isNum(bv))return -1;
+    return key==="dealRate"?av-bv:bv-av;
+  });
+  table(c,["pt順位","選手","チーム","総pt","試合数","1着","2着","3着","4着",
+    "平均順位","4着回避率","和了率","放銃率","立直率","平均和了打点","平均放銃打点","最高スコア"],
+    sorted.map(p=>[p.rank,p.name,p.team,pt(p.points10),p.games,
+      ...(p.rankCounts||["—","—","—","—"]),isNum(p.averageRank)?p.averageRank.toFixed(2):"—",
+      percent(p.fourthAvoidance),percent(p.winRate),percent(p.dealRate),percent(p.riichiRate),
+      integer(p.averageWinPoints),integer(p.averageDealPoints),integer(p.highestScore)]),"player-table");
+}
+function render(){
+  renderSelectors();renderView();renderSchedule();
+  const stats=getStandings();renderTeamPreview(stats);renderAwards(stats);renderTeams(stats);renderPlayers(stats);
+  const issues=Object.entries(state.errors)
+    .filter(([key])=>key!=="regular"||state.season===3).map(([,value])=>value).filter(Boolean);
+  $("data-status").textContent=issues.length?
+    (state.refreshing?"更新中…":"取得できないデータあり："+issues.join(" ／ ")):
+    state.refreshing?"更新中…":(state.records===null?"データ取得中…":
+      (stats.games?stats.games.length+"試合確定":"公式成績を表示中"));
+}
+
+async function read(url,asText=false){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+  try{
+    const response=await fetch(url,{cache:"no-store",signal:controller.signal});
+    if(!response.ok)throw new Error("HTTP "+response.status);
+    return asText?await response.text():await response.json();
+  }finally{clearTimeout(timer);}
+}
+async function refresh(){
+  if(state.refreshing)return;
+  state.refreshing=true;$("refresh").disabled=true;render();
+  const tasks=[
+    ["schedule",DB+"/statistics/schedule.json","対戦カード",v=>Object.values(v||{})],
+    ["results",DB+"/statistics/officialMatches.json","公式成績",v=>Object.values(v||{})],
+    ["settings",DB+"/statistics/competitionSettings.json","大会設定",v=>v||{}]
+  ];
+  if(state.season===3)tasks.push(["regular",SEASON3_REGULAR_URL,"3期レギュラー",readSeason3Regular,true]);
+  await Promise.all(tasks.map(async ([key,url,label,transform,asText])=>{
+    try{
+      const value=transform(await read(url,asText));
+      state[key==="results"?"records":key]=value;delete state.errors[key];
+    }catch(e){state.errors[key]=label+"を取得できませんでした";}
+  }));
+  state.refreshing=false;$("refresh").disabled=false;render();
+  if(state.season===3&&!state.regular&&!tasks.some(([key])=>key==="regular"))refresh();
+}
+$("season-select").onchange=()=>{
+  state.season=Number($("season-select").value);
+  state.stage=state.season===3?"final":"regular";state.date=null;
+  setQuery();render();if(state.season===3&&!state.regular)refresh();
+};
+$("stage-select").onchange=()=>{state.stage=$("stage-select").value;state.date=null;setQuery();render();};
+$("date-select").onchange=()=>{state.date=$("date-select").value;renderSchedule();};
+$("player-sort").onchange=()=>{state.playerSort=$("player-sort").value;renderPlayers(getStandings());};
+$("refresh").onclick=refresh;
+window.addEventListener("hashchange",()=>{renderView();window.scrollTo({top:0});});
+render();refresh();
+setInterval(()=>{if(!document.hidden)refresh();},60000);
