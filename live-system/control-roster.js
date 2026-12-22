@@ -149,7 +149,7 @@ export function createRosterFields(container, winds) {
     if (!uid) {
       message.textContent =
         "ログインしてください";
-      return;
+      return false;
     }
 
     refreshButton.disabled = true;
@@ -164,7 +164,7 @@ export function createRosterFields(container, winds) {
         auth.currentUser?.uid !== uid ||
         !container.contains(toolbar)
       ) {
-        return;
+        return false;
       }
 
       const roster = getActiveRoster(data);
@@ -177,9 +177,13 @@ export function createRosterFields(container, winds) {
       message.textContent =
         `${teams.length}チーム・${players.length}選手`;
 
+      return true;
+
     } catch (error) {
       message.textContent =
         "取得失敗：" + error.message;
+
+      return false;
 
     } finally {
       refreshButton.disabled = false;
@@ -195,6 +199,41 @@ export function createRosterFields(container, winds) {
   } else {
     message.textContent = "ログイン待機中";
   }
+
+  // 登録済みカードから、選手マスターを使って選択欄を復元する。
+  async function applySelections(selections) {
+    if (!Array.isArray(selections) || selections.length !== 4 ||
+        new Set(selections.map(p => p?.id)).size !== 4) {
+      throw new Error("登録済みカードの選手情報が不正です");
+    }
+
+    if (!await refresh()) {
+      throw new Error("選手マスターを取得できませんでした");
+    }
+
+    const valid = selections.every(p =>
+      teams.some(t => t.id === p.teamId) &&
+      players.some(x => x.id === p.id && x.teamId === p.teamId)
+    );
+    if (!valid) {
+      throw new Error("登録済みカードの選手が現在のマスターと一致しません");
+    }
+
+    fields.forEach((field, i) => {
+      field.team.value = selections[i].teamId;
+      field.player.value = "";
+    });
+
+    render();
+
+    fields.forEach((field, i) => {
+      field.player.value = selections[i].id;
+    });
+
+    render();
+  }
+
+  return { applySelections };
 }
 
 // ====================
