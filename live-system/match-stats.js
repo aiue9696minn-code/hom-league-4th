@@ -78,6 +78,9 @@ export function buildOfficialMatchSummary(match, table) {
       name: p.name,
       teamId: p.teamId,
       teamName: p.teamName || "",
+      // Public team branding for standings; older records remain compatible.
+      teamColor: typeof p.teamColor === "string" && /^#[0-9a-f]{6}$/i.test(p.teamColor) ? p.teamColor : "",
+      teamLogo: typeof p.teamLogo === "string" ? p.teamLogo : "",
 
       rank: r.rank,
       score: r.score,
