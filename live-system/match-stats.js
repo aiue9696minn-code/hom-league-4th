@@ -1,6 +1,8 @@
 // HOM.LEAGUE - Match Stats v1.0
 // 公式戦の終局記録から1試合分の集計データを生成する。
 
+import { OFFICIAL_STAGES } from "./competition-config.js";
+
 function list(value) {
   return Object.values(value || {});
 }
@@ -14,7 +16,7 @@ export function buildOfficialMatchSummary(match, table) {
     !match ||
     match.status !== "finished" ||
     match.official !== true ||
-    !["regular", "final"].includes(match.stage)
+    !OFFICIAL_STAGES.includes(match.stage)
   ) return null;
 
   const {
