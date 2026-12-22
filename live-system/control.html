@@ -321,6 +321,10 @@
               REGULAR
             </option>
 
+            <option value="semifinal" hidden disabled>
+              SEMI FINAL
+            </option>
+
             <option value="final">
               FINAL
             </option>
@@ -362,6 +366,43 @@
 
       <p id="competition-error"
          role="status"></p>
+
+      <details class="panel" id="competition-settings-panel">
+
+        <summary>大会設定（4期以降）</summary>
+
+        <p id="competition-config-note"></p>
+
+        <div class="competition-fields">
+
+          <div>
+            <label for="config-regular-limit">REGULAR 試合数上限</label>
+            <input id="config-regular-limit" type="number"
+                   min="1" max="999" step="1" value="999" disabled>
+          </div>
+
+          <div>
+            <label for="config-final-limit">FINAL 試合数上限</label>
+            <input id="config-final-limit" type="number"
+                   min="1" max="999" step="1" value="999" disabled>
+          </div>
+
+          <div>
+            <label>
+              <input id="config-semifinal-enabled" type="checkbox" disabled>
+              SEMI FINALを有効化
+            </label>
+            <label for="config-semifinal-limit">SEMI FINAL 試合数上限</label>
+            <input id="config-semifinal-limit" type="number"
+                   min="1" max="999" step="1" disabled>
+          </div>
+
+        </div>
+
+        <button id="config-save" type="button" disabled>大会設定を保存</button>
+        <p id="competition-config-status" role="status"></p>
+
+      </details>
 
       <div id="setup-players"></div>
 
