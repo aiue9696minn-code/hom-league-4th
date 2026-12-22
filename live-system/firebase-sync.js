@@ -9,6 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 import { createLiveData } from "./match-engine.js";
 import { buildOfficialMatchSummary } from "./match-stats.js";
+import { OFFICIAL_STAGES } from "./competition-config.js";
 
 const OFFICIAL_RESULTS_PATH = "statistics/officialMatches";
 
@@ -220,7 +221,7 @@ export function subscribeOfficialResults(callback, onError) {
     snapshot => {
       callback(Object.values(snapshot.val() || {}).filter(record =>
         record?.official === true &&
-        ["regular", "final"].includes(record.stage)
+        OFFICIAL_STAGES.includes(record.stage)
       ));
     },
     onError
