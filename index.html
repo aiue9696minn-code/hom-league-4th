@@ -3,179 +3,89 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#101e36">
-
+<meta name="theme-color" content="#0b1322">
 <title>HOM.LEAGUE | 公式サイト</title>
-
-<style>
-
-*{
-  box-sizing:border-box
-}
-
-body{
-  margin:0;
-  background:#0b1322;
-  color:#f1f4fa;
-  font-family:system-ui,"Noto Sans JP",sans-serif
-}
-
-header{
-  text-align:center;
-  padding:24px 16px 30px;
-  background:linear-gradient(135deg,#233d60,#101b2e 75%);
-  border-bottom:1px solid #b79a5a
-}
-
-header img{
-  width:min(340px,100%);
-  display:block;
-  margin:0 auto
-}
-
-header h1{
-  font-size:1.5rem;
-  margin:0;
-  letter-spacing:.06em
-}
-
-header p{
-  color:#e6c477;
-  margin:8px 0 0
-}
-
-main{
-  max-width:950px;
-  margin:auto;
-  padding:32px 18px
-}
-
-h2{
-  font-size:1.1rem;
-  margin:0 0 16px
-}
-
-nav{
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:16px
-}
-
-nav a{
-  background:#16233a;
-  border:1px solid #31415d;
-  border-top:3px solid #e6c477;
-  border-radius:8px;
-  color:#f1f4fa;
-  text-decoration:none;
-  padding:22px;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:12px
-}
-
-nav a:hover{
-  background:#1f3454;
-  border-color:#e6c477
-}
-
-nav a:focus-visible{
-  outline:2px solid #e6c477;
-  outline-offset:3px
-}
-
-nav strong{
-  display:block;
-  font-size:1.2rem
-}
-
-nav small{
-  display:block;
-  color:#a9b8ce;
-  margin-top:4px
-}
-
-.arrow{
-  color:#e6c477;
-  font-size:1.25rem
-}
-
-/* スマホ対応 */
-
-@media(max-width:540px){
-
-  nav{
-    grid-template-columns:1fr
-  }
-
-  header img{
-    width:245px
-  }
-
-}
-
-</style>
+<link rel="stylesheet" href="./live-system/home.css">
 </head>
-
 <body>
-
-<header>
-
-  <img src="./live-system/HOM_LEAGUE_logo_transparent.png"
-       alt="HOM.LEAGUE ロゴ">
-
-  <h1>HOM.LEAGUE 公式サイト</h1>
-
-  <p>4th Season</p>
-
+<header class="site-header">
+  <div class="header-inner">
+    <a href="#home" class="brand" aria-label="HOM.LEAGUE ホーム">
+      <img src="./live-system/HOM_LEAGUE_logo_transparent.png" alt="HOM.LEAGUE">
+    </a>
+    <nav aria-label="メインメニュー">
+      <a href="#home" data-view="home" aria-current="page">HOME</a>
+      <a href="#team-ranking" data-view="team-ranking">TEAM RANKING</a>
+      <a href="#player-stats" data-view="player-stats">PLAYER STATS</a>
+      <a href="./live-system/live.html">LIVE速報</a>
+      <a href="./live-system/historical-stats.html">歴代成績</a>
+    </nav>
+  </div>
 </header>
 
 <main>
+  <div class="season-bar">
+    <div>
+      <p id="season-label" class="eyebrow">HOM.LEAGUE 3rd SEASON</p>
+      <h1 id="page-title">HOME</h1>
+    </div>
+    <div class="selectors">
+      <label>シーズン<select id="season-select"><option value="3">3rd Season</option><option value="4">4th Season</option></select></label>
+      <label>ステージ<select id="stage-select"><option value="regular">REGULAR</option><option value="final" selected>FINAL</option></select></label>
+    </div>
+  </div>
 
-  <h2>試合・成績</h2>
+  <div class="data-bar">
+    <p id="data-status" role="status">データを取得中…</p>
+    <button id="refresh" type="button">更新</button>
+  </div>
 
-  <nav aria-label="メインメニュー">
+  <section id="home" class="view">
+    <div class="section-head"><div><span class="eyebrow">MATCH CARD</span><h2>出場選手</h2></div>
+      <label id="date-field" hidden>開催日<select id="date-select"></select></label>
+    </div>
+    <div id="match-cards" class="match-cards"><p class="empty">出場選手を読み込み中…</p></div>
+    <section class="home-section">
+      <div class="section-head"><div><span class="eyebrow">TEAM RANKING</span><h2>チームポイントランキング</h2></div>
+        <a href="#team-ranking" class="more">全順位を見る <span aria-hidden="true">›</span></a>
+      </div>
+      <div id="team-preview" class="team-list"><p class="empty">成績を読み込み中…</p></div>
+    </section>
+    <section class="home-section">
+      <div class="section-head"><div><span class="eyebrow">PLAYER AWARDS</span><h2>個人賞ランキング</h2></div>
+        <a href="#player-stats" class="more">個人成績を見る <span aria-hidden="true">›</span></a>
+      </div>
+      <div id="award-preview" class="award-grid"><p class="empty">成績を読み込み中…</p></div>
+    </section>
+    <div class="other-links">
+      <a href="./live-system/final.html">3rd Season FINAL 詳細</a>
+      <a href="https://homleague-3rd-season.kind-rook-9169.chatgpt.site/">3rd Season レギュラー成績</a>
+    </div>
+  </section>
 
-    <!-- LIVE速報 -->
+  <section id="team-ranking" class="view" hidden>
+    <div class="section-head"><div><span class="eyebrow">TEAM RANKING</span><h2>チームポイントランキング</h2></div></div>
+    <p id="team-note" class="hint"></p>
+    <div id="team-full" class="table-wrap"></div>
+  </section>
 
-    <a href="./live-system/live.html">
-
-      <span>
-
-        <strong>LIVE速報</strong>
-
-        <small>対局中のスコア</small>
-
-      </span>
-
-      <span class="arrow" aria-hidden="true">
-        →
-      </span>
-
-    </a>
-
-    <!-- 個人成績 -->
-
-    <a href="./live-system/historical-stats.html">
-
-      <span>
-
-        <strong>個人成績</strong>
-
-        <small>シーズン別・通算成績</small>
-
-      </span>
-
-      <span class="arrow" aria-hidden="true">
-        →
-      </span>
-
-    </a>
-
-  </nav>
-
+  <section id="player-stats" class="view" hidden>
+    <div class="section-head"><div><span class="eyebrow">PLAYER STATS</span><h2>個人成績</h2></div>
+      <label>並び替え<select id="player-sort">
+        <option value="points10">総ポイント</option>
+        <option value="fourthAvoidance">4着回避率</option>
+        <option value="highestScore">最高スコア</option>
+        <option value="winRate">和了率</option>
+        <option value="dealRate">放銃率（低い順）</option>
+        <option value="riichiRate">立直率</option>
+      </select></label>
+    </div>
+    <p id="player-note" class="hint"></p>
+    <div id="player-full" class="table-wrap"></div>
+  </section>
 </main>
 
+<footer><a href="./live-system/control.html">運営画面</a><span>HOM.LEAGUE</span></footer>
+<script type="module" src="./live-system/home.js"></script>
 </body>
 </html>
