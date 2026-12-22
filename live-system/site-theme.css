@@ -54,7 +54,7 @@ body.league-public{font-family:var(--league-text);font-variant-numeric:tabular-n
   .league-header *{animation:none!important;transition:none!important}
 }
 
-/* Compact rank markers: text and team backgrounds retain their original color. */
+/* Outline rank markers without changing cell background or number color. */
 :root{
   --stat-top-line:#f49ac9;
   --stat-worst-line:#81d3f0;
@@ -63,22 +63,22 @@ body.league-public{font-family:var(--league-text);font-variant-numeric:tabular-n
 }
 .stat-key{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:8px 0 10px;font-size:.8rem;color:var(--league-muted)}
 .stat-key span{display:inline-flex;align-items:center;gap:6px}
-.stat-key-swatch{width:18px;height:3px;border-radius:2px;display:inline-block}
-.stat-key-swatch.top{background:var(--stat-top-line)}
-.stat-key-swatch.worst{background:var(--stat-worst-line)}
+.stat-key-swatch{width:18px;height:12px;border:2px solid;border-radius:3px;display:inline-block;box-sizing:border-box}
+.stat-key-swatch.top{border-color:var(--stat-top-line)}
+.stat-key-swatch.worst{border-color:var(--stat-worst-line)}
 .stat-key .stat-key-note{font-size:.74rem}
 td:is(.stat-top-1,.stat-top-2,.stat-top-3){--stat-line:var(--stat-top-line)}
 td:is(.stat-worst-1,.stat-worst-2,.stat-worst-3){--stat-line:var(--stat-worst-line)}
 .light-team td:is(.stat-top-1,.stat-top-2,.stat-top-3){--stat-line:var(--stat-top-on-light)}
 .light-team td:is(.stat-worst-1,.stat-worst-2,.stat-worst-3){--stat-line:var(--stat-worst-on-light)}
-td:is(.stat-top-1,.stat-worst-1){--stat-line-height:5px;--stat-line-width:max(95%,22px)}
-td:is(.stat-top-2,.stat-worst-2){--stat-line-height:3px;--stat-line-width:max(70%,16px)}
-td:is(.stat-top-3,.stat-worst-3){--stat-line-height:2px;--stat-line-width:max(45%,10px)}
+td:is(.stat-top-1,.stat-worst-1){--stat-frame-width:3px}
+td:is(.stat-top-2,.stat-worst-2){--stat-frame-width:2px}
+td:is(.stat-top-3,.stat-worst-3){--stat-frame-width:1px}
 .stat-mark{position:relative;display:inline-block}
 .stat-mark::after{
-  content:"";position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);
-  width:var(--stat-line-width);height:var(--stat-line-height);
-  background:var(--stat-line);border-radius:3px;pointer-events:none;
+  content:"";position:absolute;inset:-5px -7px;box-sizing:border-box;
+  border:var(--stat-frame-width) solid var(--stat-line);
+  border-radius:5px;pointer-events:none;
 }
 .home-public .player-table tbody td:nth-child(2),
 .home-public .player-table tbody td:nth-child(3){font-family:var(--league-text);font-weight:800}
