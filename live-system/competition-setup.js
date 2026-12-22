@@ -1,209 +1,252 @@
-// HOM.LEAGUE - Competition Setup v1.0
+// HOM.LEAGUE - Competition Setup v2.0
+
+import { db, auth } from "./firebase-config.js";
+import {
+  ref, onValue, update, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
+
+import {
+  COMPETITION_SETTINGS_PATH,
+  getCompetitionSettings,
+  validateSeason,
+  buildCompetition
+} from "./competition-config.js";
+
+export { buildCompetition };
 
 const $ = id => document.getElementById(id);
-
 let currentTable = "A";
 let testId = "";
 let testIdKey = "";
 let initialized = false;
-
-export function buildCompetition({
-  season,
-  stage,
-  matchNumber,
-  table,
-  practiceId
-}) {
-
-  const s = Number(season);
-
-  if (!Number.isInteger(s) || s < 1 || s > 99) {
-    throw new Error(
-      "シーズン番号を1～99で入力してください"
-    );
-  }
-
-  if (!["test", "regular", "final"].includes(stage)) {
-    throw new Error("ステージを選択してください");
-  }
-
-  if (!["A", "B"].includes(table)) {
-    throw new Error("使用卓が不正です");
-  }
-
-  // テスト対局
-
-  if (stage === "test") {
-
-    if (
-      !practiceId ||
-      !/^TEST-[A-Za-z0-9_-]+$/.test(practiceId)
-    ) {
-      throw new Error("テスト試合IDが不正です");
-    }
-
-    return {
-      matchId: practiceId,
-      season: s,
-      stage: "test",
-      matchNumber: null,
-      official: false
-    };
-
-  }
-
-  // 公式対局
-
-  const n = Number(matchNumber);
-
-  const limit = s === 3
-    ? (stage === "final" ? 16 : 112)
-    : 999;
-
-  if (!Number.isInteger(n) || n < 1 || n > limit) {
-
-    throw new Error(
-      `試合番号を1～${limit}で入力してください`
-    );
-
-  }
-
-  return {
-    matchId: `S${s}-${stage.toUpperCase()}-${String(n).padStart(2, "0")}`,
-    season: s,
-    stage,
-    matchNumber: n,
-    official: true
-  };
-
-}
-
-// テスト試合IDの生成
+let settingsReady = false;
+let settingsData = {};
+let settingsError = "";
+let saving = false;
+let renderedSeason = null;
 
 function generateTestId(season, table) {
-
   const key = `${season}-${table}`;
 
   if (!testId || testIdKey !== key) {
-
     testId =
       `TEST-S${season}-${table}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-
     testIdKey = key;
-
   }
 
   return testId;
+}
 
+function currentSettings() {
+  const season = validateSeason($("competition-season").value);
+  return getCompetitionSettings(season, settingsData[season]);
 }
 
 // 試合設定の読み込み
-
-export function readCompetitionSetup(
-  table = currentTable
-) {
-
+export function readCompetitionSetup(table = currentTable) {
   const season = $("competition-season").value;
   const stage = $("competition-stage").value;
 
+  if (stage !== "test" && !settingsReady) {
+    throw new Error(settingsError || "大会設定を取得中です");
+  }
+
   const competition = buildCompetition({
-
     season,
-
     stage,
-
     matchNumber: $("competition-number").value,
-
     table,
-
+    settings: stage === "test" ? null : currentSettings(),
     practiceId: stage === "test"
       ? generateTestId(Number(season), table)
       : null
-
   });
 
   $("match-id").value = competition.matchId;
-
   return competition;
-
 }
 
-// 試合設定画面の更新
+function syncStageOptions(config) {
+  const select = $("competition-stage");
+  const semantic = [...select.options].find(opt => opt.value === "semifinal");
+  const enabled = settingsReady && config?.stages.semifinal.enabled === true;
 
-function updatePreview() {
+  semantic.hidden = !enabled;
+  semantic.disabled = !enabled;
 
-  const season = Number(
-    $("competition-season").value
+  if (!enabled && select.value === "semifinal") select.value = "test";
+}
+
+function refreshSettingsForm(force = false) {
+  const label = $("competition-config-note");
+  const season = Number($("competition-season").value);
+  let config = null;
+  let configError = "";
+
+  try {
+    config = currentSettings();
+  } catch (error) {
+    configError = error.message;
+  }
+
+  const editable = settingsReady && !!auth.currentUser &&
+    config !== null && season >= 4 && !saving;
+
+  if (config && (force || renderedSeason !== season)) {
+    $("config-regular-limit").value = config.stages.regular.maxMatches;
+    $("config-final-limit").value = config.stages.final.maxMatches;
+    $("config-semifinal-enabled").checked = config.stages.semifinal.enabled;
+    $("config-semifinal-limit").value =
+      config.stages.semifinal.maxMatches ?? "";
+    renderedSeason = season;
+  }
+
+  for (const id of [
+    "config-regular-limit", "config-final-limit",
+    "config-semifinal-enabled", "config-save"
+  ]) $(id).disabled = !editable;
+
+  $("config-semifinal-limit").disabled =
+    !editable || !$("config-semifinal-enabled").checked;
+
+  label.textContent = configError || (
+    !settingsReady
+      ? settingsError || "大会設定を取得中…"
+      : season <= 3
+        ? "1～3期は既存の大会方式を維持します。変更できません。"
+        : "セミファイナルは正式採用時だけ有効化してください。試合数は上限です。"
   );
 
+  if (!saving) syncStageOptions(config);
+  return config;
+}
+
+function updatePreview() {
+  const config = refreshSettingsForm();
   const stage = $("competition-stage").value;
-
   const number = $("competition-number");
-
   const test = stage === "test";
 
   $("competition-number-field").hidden = test;
-
   number.disabled = test;
-
-  number.max = season === 3
-    ? (stage === "final" ? 16 : 112)
-    : 999;
+  number.max = config?.stages[stage]?.maxMatches ?? 999;
 
   $("competition-mode-note").textContent = test
     ? "テスト対局：公式成績には集計されません。"
     : "公式対局：終局記録が自動集計の対象になります。";
 
   try {
-
     readCompetitionSetup();
-
     $("competition-error").textContent = "";
+    $("start-btn").disabled = saving;
+  } catch (error) {
+    $("match-id").value = "";
+    $("competition-error").textContent = error.message;
+    $("start-btn").disabled = true;
+  }
+}
+
+async function saveSettings() {
+  if (saving) return;
+  const message = $("competition-config-status");
+
+  try {
+    if (!auth.currentUser || !settingsReady) {
+      throw new Error("ログインして大会設定の取得を待ってください");
+    }
+
+    const season = validateSeason($("competition-season").value);
+    if (season <= 3) throw new Error("1～3期の大会設定は変更できません");
+
+    const semi = $("config-semifinal-enabled").checked;
+    const draft = getCompetitionSettings(season, {
+      version: 1,
+      season,
+      stages: {
+        regular: {
+          enabled: true,
+          maxMatches: Number($("config-regular-limit").value)
+        },
+        semifinal: {
+          enabled: semi,
+          maxMatches: semi ? Number($("config-semifinal-limit").value) : null
+        },
+        final: {
+          enabled: true,
+          maxMatches: Number($("config-final-limit").value)
+        }
+      }
+    });
+
+    if (semi && currentSettings().stages.semifinal.enabled !== true &&
+        !window.confirm(`${season}期のSEMI FINALを正式に有効化しますか？`)) return;
+
+    saving = true;
+    updatePreview();
+    message.textContent = "大会設定を保存中…";
+
+    await update(ref(db), {
+      [`${COMPETITION_SETTINGS_PATH}/${season}`]: {
+        ...draft,
+        updatedAt: serverTimestamp()
+      }
+    });
+
+    // onValue で取得した値と同じ設定を反映。
+    settingsData[season] = draft;
+    renderedSeason = null;
+    message.textContent = `${season}期の大会設定を保存しました`;
 
   } catch (error) {
-
-    $("match-id").value = "";
-
-    $("competition-error").textContent =
-      error.message;
-
+    message.textContent = "保存できませんでした：" + error.message;
+  } finally {
+    saving = false;
+    updatePreview();
   }
+}
 
+function initSettings() {
+  onValue(
+    ref(db, COMPETITION_SETTINGS_PATH),
+    snapshot => {
+      settingsData = snapshot.val() || {};
+      settingsReady = true;
+      settingsError = "";
+      refreshSettingsForm(true);
+      updatePreview();
+    },
+    error => {
+      settingsReady = false;
+      settingsError = "大会設定の取得失敗：" + error.message;
+      updatePreview();
+    }
+  );
 }
 
 // 初期化・次試合の設定
-
 export function resetCompetitionSetup(table) {
-
   currentTable = table;
 
   if (!initialized) {
-
     for (const id of [
-      "competition-season",
-      "competition-stage",
-      "competition-number"
+      "competition-season", "competition-stage", "competition-number"
     ]) {
-
-      $(id).addEventListener(
-        "input",
-        updatePreview
-      );
-
-      $(id).addEventListener(
-        "change",
-        updatePreview
-      );
-
+      $(id).addEventListener("input", updatePreview);
+      $(id).addEventListener("change", updatePreview);
     }
 
-    initialized = true;
+    $("config-semifinal-enabled").addEventListener("change", () => {
+      $("config-semifinal-limit").disabled =
+        !$("config-semifinal-enabled").checked;
+    });
+    $("config-save").addEventListener("click", saveSettings);
 
+    initialized = true;
+    initSettings();
   }
 
   testId = "";
   testIdKey = "";
-
+  refreshSettingsForm(true);
   updatePreview();
-
 }
