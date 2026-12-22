@@ -1965,7 +1965,7 @@ $("cancel-match-btn").onclick = async () => {
     // ステージを引き継ぐ
 
     if (
-      ["test", "regular", "final"].includes(
+      ["test", "regular", "semifinal", "final"].includes(
         match.stage
       )
     ) {
