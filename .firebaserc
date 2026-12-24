@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "homleague-4th-season"
+  },
+  "targets": {
+    "homleague-4th-season": {
+      "hosting": {
+        "official": [
+          "hom-league"
+        ]
+      }
+    }
+  }
+}

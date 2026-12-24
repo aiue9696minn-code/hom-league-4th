@@ -1,0 +1,22 @@
+{
+  "hosting": [
+    {
+      "target": "official",
+      "public": ".",
+      "ignore": [
+        "firebase.json",
+        ".firebaserc",
+        "README.md",
+        "**/.*",
+        "**/node_modules/**",
+        "**/*.log",
+        "**/*.zip",
+        "**/*.pem",
+        "**/*.key",
+        "**/*.p12",
+        "**/*service-account*.json",
+        "**/*credentials*.json"
+      ]
+    }
+  ]
+}
