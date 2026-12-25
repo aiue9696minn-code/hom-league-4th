@@ -1,6 +1,8 @@
+import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
 const $=id=>document.getElementById(id),q=new URLSearchParams(location.search),scene=$("scene");
+const stageKey=["regular","semifinal","final"].includes(q.get("stage"))?q.get("stage"):"regular";
 const season=REHEARSAL?4:Number(q.get("season"))||3,stage=({regular:"REGULAR",semifinal:"SEMI FINAL",final:"FINAL"})[q.get("stage")]||"REGULAR";
 const type=["waiting","start","break","end"].includes(q.get("view"))?q.get("view"):"waiting";
 const section=Number(q.get("section")),game=Number(q.get("game"));
@@ -15,3 +17,8 @@ let serial=0;function stop(){++serial;scene.classList.remove("intro");audio.paus
 function enter(){stop();const n=serial;void scene.offsetWidth;scene.classList.add("intro");audio.muted=false;audio.volume=.72;try{Promise.resolve(audio.play()).then(()=>{if(n===serial)$("sound").hidden=true},()=>{if(n===serial&&!window.obsstudio)$("sound").hidden=false})}catch{if(n===serial&&!window.obsstudio)$("sound").hidden=false}}
 $("sound").onclick=enter;
 const life=window.homObsLifecycle;if(window.obsstudio&&life&&q.get("trigger")!=="load"){life.subscribe(active=>active?enter():stop());if(life.isOnAir())enter()}else enter();
+
+watchObsCue({target:"stage-"+type,context:()=>({season,stage:stageKey}),onCue:command=>{
+ if(type==="start"&&Number.isInteger(command.section)&&[1,2].includes(command.game))$("detail").textContent="第"+command.section+"節 第"+command.game+"試合　まもなく対局開始";
+ enter();
+},onError:e=>console.warn("OBS cue:",e.message)});

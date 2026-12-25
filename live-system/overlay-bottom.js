@@ -1,3 +1,4 @@
+import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {formatObsRound,renderObsRound} from "./obs-round-format.js?v=2";
 // HOM.LEAGUE
 // OBS Bottom Engine v1.1
@@ -700,3 +701,15 @@ subscribeLive(
 );
 
 if(REHEARSAL){markRehearsal({badge:false});document.getElementById("rehearsal-tag").hidden=false;}
+
+watchObsCue({target:"bottom",table,context:()=>{
+ if(!currentData||!online)return null;
+ const parts=/^S(\d+)-(REGULAR|SEMIFINAL|FINAL)-\d+$/.exec(currentData.matchId||"");
+ const season=Number(currentData.season||parts?.[1]),stage=currentData.stage||parts?.[2]?.toLowerCase();
+ return {season,stage,matchId:currentData.matchId};
+},onCue:command=>{
+ const data=currentData;if(!data)return;
+ if(command.action==="score"){switchView("score",()=>renderPlayers(currentData,false),true);return;}
+ const hand=data.lastHand;if(hand?.result?.type!=="win")return;
+ switchView("win",()=>{if(currentData?.matchId===data.matchId){renderWin(hand,data);renderPlayers(currentData,false);}},true);
+},onError:e=>console.warn("OBS cue:",e.message)});

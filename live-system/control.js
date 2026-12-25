@@ -1,3 +1,5 @@
+import {sendObsCue} from "./obs-cue-sync.js?v=1";
+import {OBS_CUE_TARGETS} from "./obs-cue-scope.js?v=1";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {matchCardPosition} from "./match-card-format.js?v=2";
 // HOM.LEAGUE
@@ -2240,6 +2242,7 @@ $("new-match-btn").onclick = async () => {
 function render() {
 
   const match = getMatch();
+  updateObsCueContext();
 
   $("archive-correction-note").hidden=!match?.correctionMode||match.status==="finished";
   $("cancel-match-btn").textContent=match?.correctionMode?"訂正を中止":"試合中止";
@@ -2362,3 +2365,33 @@ $("archive-correction-btn").onclick=async()=>{
  }catch(error){if(generation===authGeneration)status(error.message,"error");}
  finally{if(locked&&generation===authGeneration)setBusy(false);}
 };
+
+function obsCueContext(){
+ const match=getMatch(),season=REHEARSAL?4:Number(match?.season??$("competition-season").value),stage=match?.stage||$("competition-stage").value;
+ const pos=Number.isInteger(match?.matchNumber)?matchCardPosition(match):{section:Number($("competition-section").value),game:Number($("competition-game").value)};
+ return {season,stage,table:currentTable,section:pos.section,game:pos.game,...(match?.matchId?{matchId:match.matchId}:{})};
+}
+function updateObsCueContext(){
+ const node=$("obs-cue-context");if(!node)return;
+ const scope=obsCueContext(),label={regular:"REGULAR",semifinal:"SEMI FINAL",final:"FINAL"}[scope.stage]||"未設定";
+ node.textContent=(REHEARSAL?"模擬対局":"本番")+" ／ "+scope.season+"期 "+label+" ／ "+scope.table+"卓";
+}
+let cueSending=false;
+async function requestObsCue(target,action){
+ if(cueSending)return;
+ const generation=authGeneration,statusNode=$("obs-cue-status");
+ try{
+  requireReady();
+  const scope=obsCueContext();
+  cueSending=true;$("obs-cue-replay").disabled=true;$("obs-cue-score").disabled=true;
+  statusNode.textContent="演出指示を送信中…";
+  await sendObsCue({...scope,target,action});
+  if(generation===authGeneration)statusNode.textContent=OBS_CUE_TARGETS[target].label+"：送信済み（OBS画面での再生を確認してください）";
+ }catch(error){if(generation===authGeneration)statusNode.textContent="送信できません："+error.message}
+ finally{cueSending=false;$("obs-cue-replay").disabled=false;$("obs-cue-score").disabled=false;}
+}
+for(const [id,target] of Object.entries(OBS_CUE_TARGETS))$("obs-cue-target").append(new Option(target.label,id));
+$("obs-cue-replay").onclick=()=>requestObsCue($("obs-cue-target").value,"replay");
+$("obs-cue-score").onclick=()=>requestObsCue("bottom","score");
+for(const id of ["competition-season","competition-stage","competition-section","competition-game"])for(const event of ["input","change"])$(id).addEventListener(event,updateObsCueContext);
+updateObsCueContext();

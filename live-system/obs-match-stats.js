@@ -1,3 +1,4 @@
+import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {renderObsRoundSvg} from "./obs-round-format.js?v=2";
 import {matchCardPosition} from "./match-card-format.js?v=3";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
@@ -71,3 +72,5 @@ if(demo){$("demo-label").hidden=false;const teams=["ツキMAKURI","The Unstoppab
 else startPublicFeed({keys:["results"],onData(key,records,live){update(records,live)},onError(){ $("status").textContent="再接続中";if(!current)$("empty").textContent="公式成績の接続待ち…";}});
 
 if(REHEARSAL){markRehearsal({badge:false});$("demo-label").hidden=false;$("demo-label").textContent="REHEARSAL / 模擬対局";}
+
+watchObsCue({target:resultOnly?"match-result":trend?"score-trend":"match-stats",table:q.get("table")==="B"?"B":"A",context:()=>current&&String(current.table||"").replace("卓","")===(q.get("table")==="B"?"B":"A")?{season:current.season,stage:current.stage}:null,onCue:()=>intro(),onError:e=>console.warn("OBS cue:",e.message)});

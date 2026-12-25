@@ -1,3 +1,4 @@
+import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {SEASON3_TEAMS,SEASON3_REGULAR_URL,readSeason3Regular} from "./standings-engine.js";
 import {OFFICIAL_STAGES,STAGE_LABELS,teamRankTier} from "./competition-config.js?v=4";
@@ -491,3 +492,8 @@ if(demo){
 }
 
 if(REHEARSAL){markRehearsal({badge:false});$("demo-label").hidden=false;$("demo-label").textContent="REHEARSAL / 模擬対局";}
+
+watchObsCue({target:kind==="player"?"player-ranking":pregame?"team-pre":"team-post",
+ context:()=>latest?{season,stage}:null,
+ onCue:()=>{if(!latest||!onAir)return;cancelAnimation();if(autoPage)page=1;present(true);},
+ onError:e=>console.warn("OBS cue:",e.message)});

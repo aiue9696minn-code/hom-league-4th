@@ -1,3 +1,4 @@
+import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {sortObsPlayers,matchCardPosition} from "./match-card-format.js?v=3";
 import {startPublicFeed} from "./public-stats-feed.js?v=4";
@@ -109,3 +110,5 @@ if(demo){
 },onError(k){if(k==="portraits")return; $("status").textContent="対戦カードを再取得中…";if(!current&&$("empty"))$("empty").textContent="接続待ち…";}});
 
 if(REHEARSAL){markRehearsal({badge:false});$("demo-label").hidden=false;$("demo-label").textContent="REHEARSAL / 模擬対局";}
+
+watchObsCue({target:"match-card",table:q.get("table")==="B"?"B":"A",context:()=>current&&String(current.table||"").replace("卓","")===(q.get("table")==="B"?"B":"A")?{season:current.season,stage:current.stage}:null,onCue:()=>intro(),onError:e=>console.warn("OBS cue:",e.message)});
