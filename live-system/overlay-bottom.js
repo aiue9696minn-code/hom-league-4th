@@ -1,3 +1,4 @@
+import {formatObsRound} from "./obs-round-format.js?v=1";
 // HOM.LEAGUE
 // OBS Bottom Engine v1.1
 
@@ -354,7 +355,7 @@ function renderWin(hand, data) {
     "選手";
 
   $("win-round").textContent =
-    hand.round || "";
+    formatObsRound(hand.round || "");
 
   // 本場・供託を除いた和了点
 

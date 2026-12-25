@@ -1,3 +1,4 @@
+import {formatObsRound} from "./obs-round-format.js?v=1";
 import {createTile} from "./mahjong-tiles.js";
 import {matchCardPosition} from "./match-card-format.js?v=3";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
@@ -271,12 +272,12 @@ function renderMatchInfo(data) {
 
   setText(
     "round",
-    data?.round || "試合開始前"
+    document.body.classList.contains("overlay") ? formatObsRound(data?.round || "試合開始前") : data?.round || "試合開始前"
   );
 
   setText(
     "honba",
-    `${data?.honba ?? 0}本場`
+    document.body.classList.contains("overlay") ? formatObsRound(`${data?.honba ?? 0}本場`) : `${data?.honba ?? 0}本場`
   );
 
   setText(
@@ -825,7 +826,7 @@ function renderLastHand(data) {
     element(
       "div",
       "hand-round",
-      hand.round || "―"
+      document.body.classList.contains("overlay") ? formatObsRound(hand.round || "―") : hand.round || "―"
     )
   );
 

@@ -76,6 +76,8 @@ let ready = false;
 let connected = false;
 let stopConnection = null;
 let authGeneration = 0;
+let connectionVersion=0;
+let reconnectPending=false;
 
 const connectionLabel = document.createElement("p");
 
@@ -113,6 +115,7 @@ function requireReady() {
 function setBusy(value) {
   busy = value;
   refreshLock();
+  if(!busy&&reconnectPending)queueMicrotask(recoverLatest);
 }
 
 document.querySelectorAll("dialog").forEach(d => {
@@ -211,6 +214,8 @@ onAuthStateChanged(auth, async user => {
 
   ready = false;
   connected = false;
+  reconnectPending=false;
+  connectionVersion++;
 
   matches.A = null;
   matches.B = null;
@@ -235,11 +240,16 @@ onAuthStateChanged(auth, async user => {
   }
 
   stopConnection = subscribeConnection(value => {
-
-    connected = value;
-
+    if(generation!==authGeneration)return;
+    if(connected!==value)connectionVersion++;
+    if(!value&&(connected||ready)){
+      reconnectPending=true;
+      ready=false;
+      status("接続が切れました。再接続後に最新の試合状態を取得します。","error");
+    }
+    connected=value;
     refreshLock();
-
+    if(connected&&reconnectPending)queueMicrotask(recoverLatest);
   });
 
   setBusy(true);
@@ -252,16 +262,19 @@ onAuthStateChanged(auth, async user => {
 
     Object.assign(matches, loaded);
 
-    ready = true;
+    ready = connected && !reconnectPending;
+    if(!connected)reconnectPending=true;
 
     createSetupFields();
 
     render();
 
-    status("試合データを復元しました", "success");
+    status(ready?"試合データを復元しました":"接続確認中。再接続後に最新の試合状態を取得します。", ready?"success":"");
 
   } catch (error) {
 
+    if(generation!==authGeneration)return;
+    if(!connected)reconnectPending=true;
     status(
       "復元失敗：" + error.message + " ／ 再読み込みしてください",
       "error"
@@ -575,7 +588,7 @@ $("start-btn").onclick = async () => {
 async function execute(operation) {
 
   let locked = false;
-
+  const generation=authGeneration;
   const table = currentTable;
 
   try {
@@ -591,7 +604,6 @@ async function execute(operation) {
     }
 
     const expected = getMatch();
-    const generation=authGeneration;
     const draft = JSON.parse(
       JSON.stringify(expected)
     );
@@ -625,13 +637,13 @@ async function execute(operation) {
 
   } catch (error) {
 
-    status(error.message, "error");
+    if(generation===authGeneration)status(error.message, "error");
 
     return false;
 
   } finally {
 
-    if (locked) setBusy(false);
+    if (locked&&generation===authGeneration) setBusy(false);
 
   }
 }
@@ -1630,6 +1642,7 @@ $("draw-cancel").onclick = () => {
 // ====================
 
 $("undo-btn").onclick = () => {
+  if(getMatch()?.status==="finished"&&!window.confirm("終局を取り消し、直前の状態に戻します。公開成績とランキングも取り下げられます。よろしいですか？"))return;
 
   execute(match => undo(match));
 
@@ -2297,11 +2310,29 @@ render();
 markRehearsal();
 if(REHEARSAL){document.getElementById("rehearsal-link").hidden=true;document.getElementById("production-link").hidden=false;}
 
-$("refresh-matches-btn").onclick=async()=>{
- const generation=authGeneration;let locked=false;
- try{requireReady();setBusy(true);locked=true;const loaded=await loadAllMatches();if(generation!==authGeneration)return;Object.assign(matches,loaded);document.querySelectorAll("dialog[open]").forEach(d=>d.close());createSetupFields();render();status("最新の試合状態を取得しました","success");}
- catch(error){if(generation===authGeneration)status(error.message,"error");}
- finally{if(locked&&generation===authGeneration)setBusy(false);}
+// After a disconnect, lock scoring until a fresh read of both tables succeeds.
+async function recoverLatest(){
+ if(!reconnectPending||!connected||busy||!auth.currentUser)return;
+ const generation=authGeneration,version=connectionVersion;
+ reconnectPending=false;ready=false;setBusy(true);
+ try{
+   status("最新の試合状態を取得中…");
+   const loaded=await loadAllMatches();
+   if(generation!==authGeneration)return;
+   if(!connected||version!==connectionVersion){reconnectPending=true;return;}
+   const previous=getMatch();
+   Object.assign(matches,loaded);
+   document.querySelectorAll("dialog[open]").forEach(d=>d.close());
+   // Retain the unsaved setup form when no active match changed.
+   if(previous&&!getMatch())createSetupFields();
+   ready=true;render();status("最新の試合状態を取得しました","success");
+ }catch(error){
+   if(generation===authGeneration){ready=false;status("復元失敗："+error.message+" ／ 最新状態の再取得を押してください","error");}
+ }finally{if(generation===authGeneration)setBusy(false);}
+}
+$("refresh-matches-btn").onclick=()=>{
+ if(!auth.currentUser||!connected||busy){status("接続・処理完了を待ってください","error");return;}
+ reconnectPending=true;void recoverLatest();
 };
 $("reset-rehearsal-btn").hidden=!REHEARSAL;
 $("reset-rehearsal-btn").onclick=async()=>{

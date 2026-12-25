@@ -1,3 +1,4 @@
+import {formatObsRound} from "./obs-round-format.js?v=1";
 import {matchCardPosition} from "./match-card-format.js?v=3";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {startPublicFeed} from "./public-stats-feed.js?v=4";
@@ -53,7 +54,7 @@ function svg(tag,attrs,txt){const n=document.createElementNS("http://www.w3.org/
 function chart(m){const panel=elem("div","trend-panel"),d=readDetail(m);if(!d){panel.append(elem("div","trend-empty","局ごとの持ち点データが未収録です"));return panel}
 const w=1680,h=550,l=105,r=40,top=22,bot=85,all=d.steps.flatMap(s=>s.scores),min=Math.floor(Math.min(...all)/10000)*10000,max=Math.max(min+10000,Math.ceil(Math.max(...all)/10000)*10000),x=i=>l+(w-l-r)*i/(d.steps.length-1),y=v=>top+(h-top-bot)*(max-v)/(max-min),g=svg("svg",{viewBox:"0 0 "+w+" "+h,role:"img","aria-label":"局別持ち点推移"});
 let tick=Math.max(10000,Math.ceil((max-min)/80000)*10000);for(let v=min;v<=max;v+=tick){g.append(svg("line",{x1:l,x2:w-r,y1:y(v),y2:y(v),stroke:"#44566e"}),svg("text",{x:l-9,y:y(v)+7,"text-anchor":"end",fill:"#b9c6db","font-size":22,"font-family":"Orbitron"},fmt(v)))}
-d.steps.forEach((s,i)=>{if(d.steps.length>23&&i%2&&i!==d.steps.length-1)return;g.append(svg("line",{x1:x(i),x2:x(i),y1:top,y2:h-bot,stroke:"#273a52"}),svg("text",{x:x(i),y:h-bot+16,transform:"rotate(-48 "+x(i)+" "+(h-bot+16)+")","text-anchor":"end",fill:"#c7d4e9","font-size":20},s.label))});
+d.steps.forEach((s,i)=>{if(d.steps.length>23&&i%2&&i!==d.steps.length-1)return;g.append(svg("line",{x1:x(i),x2:x(i),y1:top,y2:h-bot,stroke:"#273a52"}),svg("text",{x:x(i),y:h-bot+16,transform:"rotate(-48 "+x(i)+" "+(h-bot+16)+")","text-anchor":"end",fill:"#c7d4e9","font-size":20},formatObsRound(s.label)))});
 d.playerIds.forEach((id,i)=>{const p=m.players.find(p=>p.id===id),c=color(p,i);g.append(svg("polyline",{points:d.steps.map((s,j)=>x(j)+","+y(s.scores[i])).join(" "),stroke:c,"stroke-width":5,fill:"none","stroke-linejoin":"round"}));d.steps.forEach((s,j)=>g.append(svg("circle",{cx:x(j),cy:y(s.scores[i]),r:4,fill:c})))});
 panel.append(g);return panel}
 function render(m){const board=$("match-board");if(!m){board.replaceChildren(elem("p",null,"確定試合がありません"));board.firstChild.id="empty";$("phase").textContent="待機中";return}
