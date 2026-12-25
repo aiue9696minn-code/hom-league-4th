@@ -1,0 +1,24 @@
+#match-board{position:relative;height:838px;padding-top:20px}
+.stats-grid{display:grid;grid-template-columns:220px repeat(4,minmax(0,1fr));gap:3px}
+.stat-card{position:relative;overflow:hidden;isolation:isolate;min-width:0;height:248px;padding:13px 14px;border-top:5px solid var(--accent);background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 48%,#0b1322),#142138 95%);border-radius:5px}
+.stat-card.light{background:linear-gradient(145deg,#f5f8fc,#b9c3d1);color:#111d2e}
+.stat-card .ghost{position:absolute;z-index:-1;width:250px;height:250px;right:-30px;top:-15px;object-fit:contain;opacity:.21}
+.card-rank{font:900 38px/1 var(--number);color:white;background:#152039;display:inline-block;padding:7px 14px;border-radius:4px}
+.card-rank.first{background:#9e2637}
+.card-name{margin:10px 0 4px;font-weight:900;font-size:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-team{font-size:19px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-score{margin-top:10px;font:900 40px/1 var(--number);white-space:nowrap}
+.card-point{margin-top:8px;font:900 31px/1 var(--number);color:#a6f0d0}.card-point.negative{color:#ffb5bc}
+.stat-card.light .card-point{color:#00644c}.stat-card.light .card-point.negative{color:#a51f37}
+.stat-label-top{align-self:end;padding:18px 12px;color:var(--gold);font-size:27px;font-weight:900}
+.stat-row{display:contents}
+.stat-row>div{min-width:0;height:92px;display:flex;align-items:center;justify-content:center;gap:14px;background:#16243ce8;border-bottom:1px solid #42536b65;border-top:2px solid color-mix(in srgb,var(--accent,#536279) 45%,transparent)}
+.stat-row .stat-label{background:#1c3049;text-align:left;justify-content:flex-start;padding-left:13px;font-size:25px;font-weight:800;color:#dce7f6}
+.stat-value{font:900 37px/1 var(--number);white-space:nowrap}.stat-rate{font:800 24px/1 var(--number);color:#a9bad2;white-space:nowrap}
+#canvas.intro .stat-card{animation:stats-in .65s calc(1060ms + var(--order)*110ms) both}
+#canvas.intro .stat-row>div{animation:stats-in .52s calc(1460ms + var(--order)*90ms) both}
+#canvas.intro .trend-panel{animation:stats-in .65s 1500ms both}
+@keyframes stats-in{from{opacity:0;transform:translateY(36px);filter:brightness(1.75)}to{opacity:1;transform:none;filter:none}}
+.trend-panel{grid-column:1/-1;background:#111e32;border:1px solid #324963;border-radius:5px;padding:12px 18px;height:560px}
+.trend-panel svg{display:block;width:100%;height:100%;overflow:visible}.trend-panel .trend-empty{height:100%;display:grid;place-items:center;color:var(--muted);font-size:30px}
+#sound-button{border:1px solid #e6c477;color:#e6c477;background:#132038;font:800 18px var(--text);border-radius:5px;padding:6px 14px;cursor:pointer}
