@@ -15,3 +15,12 @@
 @keyframes lineup-in{from{opacity:0;transform:translateY(90px);clip-path:inset(0 0 100% 0);filter:brightness(1.6)}to{opacity:1;transform:none;clip-path:inset(0);filter:none}}
 @keyframes logo-reveal{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
 #sound-button{border:1px solid #e6c477;color:#e6c477;background:#132038;font:800 18px var(--text);border-radius:5px;padding:6px 14px;cursor:pointer}
+
+/* Keep the team brand visible with or without a submitted player portrait. */
+.lineup-media{position:relative;width:100%;height:355px;display:grid;place-items:center;isolation:isolate}
+.lineup-media .lineup-logo,.lineup-media .lineup-logo-placeholder{grid-area:1/1}
+.lineup-media.has-portrait .lineup-logo,.lineup-media.has-portrait .lineup-logo-placeholder{opacity:.19;transform:scale(1.03)}
+.lineup-portrait{grid-area:1/1;z-index:1;width:100%;height:100%;max-height:355px;object-fit:contain;opacity:0;filter:drop-shadow(0 8px 14px #0005)}
+.lineup-media.has-portrait .lineup-portrait{opacity:1}
+.lineup-team{display:flex;align-items:center;justify-content:center;gap:7px}
+.lineup-team-mark{width:54px;height:54px;object-fit:contain;flex:none}
