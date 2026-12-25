@@ -48,7 +48,7 @@ function renderChart(){
 function renderMatch(){
   if(!model){$("title").textContent="試合結果";$("handcount").textContent="";for(const id of ["results","stats","chart","hands"])empty(id,"確定試合がありません。");$("legend").replaceChildren();return;}
   const players=[...model.players].sort((a,b)=>a.rank-b.rank||b.score-a.score),rows=players.map((p,i)=>{
-    const c=node("div",null,"matchdata-card");c.style.setProperty("--match-team",color(p,i));
+    const c=node("div",null,"matchdata-card");c.classList.toggle("light-team",String(p.teamName||"").trim().toLowerCase()==="mavericks");c.style.setProperty("--match-team",color(p,i));
     c.append(node("strong",p.rank+"位","matchdata-rank"),node("span",p.name,"matchdata-name"),node("span",p.teamName,"matchdata-team"),node("strong",integer(p.score)+" 点","matchdata-score"),node("strong",point(p.points10),"matchdata-point"));return c;});
   $("title").textContent=matchLabel(model);$("handcount").textContent=finite(model.recordedHands)?model.recordedHands+"局":"局数未確認";
   $("results").replaceChildren(...rows);

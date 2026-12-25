@@ -173,3 +173,10 @@ footer{border-top:1px solid var(--line);max-width:1250px;margin:auto;padding:16p
 .match-card .match-title{font-size:clamp(1rem,2vw,1.3rem)}
 .match-card .player-card{justify-content:center;min-height:180px;gap:4px}
 @media(max-width:760px){.match-card .player-card{min-height:135px}}
+
+/* Point badges sit on their own dark surface, not on the team's light text theme. */
+.team-row .points{color:#fff}
+.team-row .points.positive{color:#9ee9ca}
+.team-row .points.negative{color:#ffacb0}
+.team-row.light-team .points{background:#172233}
+.team-row.eliminated .points{color:#e2e5e9}

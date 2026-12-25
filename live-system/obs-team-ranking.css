@@ -169,3 +169,6 @@ footer{height:34px;display:flex;justify-content:space-between;align-items:center
 #audio-start-button:focus-visible{outline:3px solid #fff;outline-offset:5px}
 #audio-start-button:disabled{opacity:.55}
 #canvas[data-ranking="team"] .rank-cell .rank:is(.rank-tier-final,.rank-tier-semi,.rank-tier-out){color:#fff}
+
+/* A pale team band must not lighten the point/delta badges beneath pale numbers. */
+.team-row.light :is(.total,.delta){background:#172233}
