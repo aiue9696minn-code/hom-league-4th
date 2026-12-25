@@ -9,7 +9,7 @@ import {
 } from "./standings-engine.js?v=2";
 
 import {startPublicFeed,readRegularLive} from "./public-stats-feed.js?v=2";
-import {createTeamTrendView} from "./team-trend-view.js?v=1";
+import {createTeamTrendView} from "./team-trend-view.js?v=2";
 const $ = id => document.getElementById(id);
 const teamTrend=createTeamTrendView();
 const params = new URLSearchParams(location.search);
