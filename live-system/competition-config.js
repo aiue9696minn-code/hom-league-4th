@@ -140,6 +140,7 @@ export function buildCompetition({
 // Rank badge only; the team branding remains independent. Orange is a regular-season cutoff.
 export function teamRankTier(rank,{season,stage,settings=null,eliminated=false}={}){
   if(eliminated||!Number.isInteger(rank)||rank<1)return "out";
+  if(stage==="final")return rank===1?"final":"out";
   if(rank<=4)return "final";
   if(stage==="regular"&&rank<=6){
     try{
