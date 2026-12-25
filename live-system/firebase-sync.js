@@ -80,6 +80,17 @@ function sameRevision(a,b){
   if(!a||!b)return a===b;
   return a.matchId===b.matchId&&a.startedAt===b.startedAt&&(a.revision||a.updatedAt||null)===(b.revision||b.updatedAt||null);
 }
+// Archive only the final pre-hand checkpoint; enough to replay the last hand
+// without retaining every historical undo snapshot.
+function archiveRecord(match,table,revision){
+ const {undoHistory,correctionMode,correctionArchiveRevision,correctionOriginalFinishedAt,...archive}=match;
+ const last=undoHistory?.at(-1);
+ const checkpoint=last?.status==="playing"&&last.matchId===match.matchId&&Object.values(last.hands||{}).length===Object.values(match.hands||{}).length-1?last:null;
+ let clean=null;
+ if(checkpoint){const {correctionMode,correctionArchiveRevision,correctionOriginalFinishedAt,...state}=checkpoint;clean=state;}
+ return {...archive,revision,table,...(clean?{undoHistory:[clean]}:{}),...(correctionMode?{correctedAt:serverTimestamp()}:{}),savedAt:serverTimestamp()};
+}
+
 export async function saveMatch(table, match, expectedMatch=undefined) {
   requireAuth();
   validateTable(table);
@@ -87,8 +98,23 @@ export async function saveMatch(table, match, expectedMatch=undefined) {
   if (Boolean(match.rehearsal)!==REHEARSAL) throw new Error("本番と模擬対局の保存先が一致しません");
 
   if(expectedMatch!==undefined){const latest=await loadMatch(table);if(!sameRevision(latest,expectedMatch))throw new Error("別の運営画面で試合が更新されました。最新状態を再取得してください");}
+  if(expectedMatch?.correctionMode===true){
+    match.correctionMode=true;
+    match.correctionArchiveRevision=expectedMatch.correctionArchiveRevision;
+    match.correctionOriginalFinishedAt=expectedMatch.correctionOriginalFinishedAt;
+  }
   const revision=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
   const updates = {};
+  const correcting=match.correctionMode===true;
+  if(correcting){
+    const original=await loadFinishedMatch(match.matchId);
+    if(!original||original.status!=="finished"||original.table!==table||original.revision!==match.correctionArchiveRevision)throw new Error("訂正対象の確定結果が変更されました。訂正を中止して再取得してください");
+    if(match.status==="finished"){
+      match.finishedAt=match.correctionOriginalFinishedAt;
+      match.correctionArchiveRevision=revision;
+    }
+  }
+
 
   updates[activePath(table)] = {
     ...match,
@@ -97,7 +123,7 @@ export async function saveMatch(table, match, expectedMatch=undefined) {
     updatedAt: serverTimestamp()
   };
 
-  updates[livePath(table)] = {
+  if(!correcting)updates[livePath(table)] = {
     ...createTeamLiveData(match),
     matchId: match.matchId,
     table,
@@ -105,21 +131,15 @@ export async function saveMatch(table, match, expectedMatch=undefined) {
   };
 
   if (match.status === "finished") {
-    const { undoHistory, ...archive } = match;
-
-    updates[archivePath(match.matchId)] = {
-      ...archive,
-      table,
-      savedAt: serverTimestamp()
-    };
-  } else {
+    updates[archivePath(match.matchId)] = archiveRecord(match,table,revision);
+  } else if(!correcting) {
     updates[archivePath(match.matchId)] = null;
   }
 
   // すべてのシーズン・公式ステージを共通の保存先に集約する。
   // 同じ試合IDを上書きし、終局取り消し時には公開成績も取り下げる。
   // テスト対局は公開しない。
-  if (match.official === true) {
+  if (match.official === true && (!correcting||match.status==="finished")) {
     const summary = buildOfficialMatchSummary(match, table);
     updates[`${OFFICIAL_RESULTS_PATH}/${match.matchId}`] = summary
       ? { ...summary, savedAt: serverTimestamp() }
@@ -221,7 +241,7 @@ export async function cancelActiveMatch(table, expectedMatch) {
 
   await update(ref(db), {
     [activePath(table)]: null,
-    [livePath(table)]: null
+    ...(!latest.correctionMode?{[livePath(table)]:null}:{})
   });
 }
 
@@ -247,4 +267,20 @@ export async function resetRehearsalData(){
   const matches=await loadAllMatches();
   if(Object.values(matches).some(m=>m?.status==="playing"))throw new Error("A・B卓の進行中の模擬対局を終了または中止してから初期化してください");
   await update(ref(db),{"activeMatches/rehearsal":null,"matches/rehearsal":null,"statistics/rehearsal":null});
+}
+
+// Reopen the archived final hand in a separate correction mode. Do not touch
+// the official result, archive or public live display until corrected finish.
+export async function openArchivedCorrection(table,matchId,expectedRevision){
+ requireAuth();validateTable(table);validateMatchId(matchId);
+ const [all,archive]=await Promise.all([loadAllMatches(),loadFinishedMatch(matchId)]);
+ if(all[table]||Object.values(all).some(m=>m?.matchId===matchId))throw new Error("該当卓または試合が使用中です。先に終了済み試合を片付けてください");
+ if(!archive||archive.status!=="finished"||archive.official!==true||archive.table!==table||Boolean(archive.rehearsal)!==REHEARSAL)throw new Error("この卓の確定済み公式試合が見つかりません");
+ if(!archive.revision||archive.revision!==expectedRevision)throw new Error("確定結果が変更されました。もう一度取得してください");
+ const last=archive.undoHistory.at(-1);
+ if(!last||last.matchId!==matchId||last.status!=="playing"||last.hands.length!==archive.hands.length-1)throw new Error("終局前の訂正用データがありません。新方式で確定した試合のみ再入力できます");
+ const revision=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
+ const draft={...last,undoHistory:[],correctionMode:true,correctionArchiveRevision:archive.revision,correctionOriginalFinishedAt:archive.finishedAt,revision,table};
+ await update(ref(db),{[activePath(table)]:{...draft,updatedAt:serverTimestamp()}});
+ return draft;
 }

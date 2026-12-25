@@ -1,4 +1,4 @@
-import {formatObsRound} from "./obs-round-format.js?v=1";
+import {formatObsRound,renderObsRound} from "./obs-round-format.js?v=2";
 import {createTile} from "./mahjong-tiles.js";
 import {matchCardPosition} from "./match-card-format.js?v=3";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
@@ -41,7 +41,7 @@ function element(tag, className, text) {
   }
 
   if (text !== undefined) {
-    node.textContent = text;
+    if(document.body.classList.contains("overlay")&&className==="hand-round")renderObsRound(node,formatObsRound(text));else node.textContent = text;
   }
 
   return node;
@@ -51,7 +51,7 @@ function setText(id, text) {
   const node = $(id);
 
   if (node) {
-    node.textContent = text;
+    if(document.body.classList.contains("overlay")&&["round","honba"].includes(id))renderObsRound(node,text);else node.textContent = text;
   }
 }
 
@@ -826,7 +826,7 @@ function renderLastHand(data) {
     element(
       "div",
       "hand-round",
-      document.body.classList.contains("overlay") ? formatObsRound(hand.round || "―") : hand.round || "―"
+      hand.round || "―"
     )
   );
 

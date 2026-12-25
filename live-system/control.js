@@ -9,8 +9,8 @@ import {
   loadFinishedMatch,
   clearActiveMatch,
   cancelActiveMatch,
-  subscribeConnection,resetRehearsalData
-} from "./firebase-sync.js?v=6";
+  subscribeConnection,resetRehearsalData,openArchivedCorrection
+} from "./firebase-sync.js?v=7";
 
 import { auth } from "./firebase-config.js";
 import { renderDoraPanel } from "./control-dora.js";
@@ -1642,7 +1642,7 @@ $("draw-cancel").onclick = () => {
 // ====================
 
 $("undo-btn").onclick = () => {
-  if(getMatch()?.status==="finished"&&!window.confirm("終局を取り消し、直前の状態に戻します。公開成績とランキングも取り下げられます。よろしいですか？"))return;
+  const current=getMatch();if(current?.status==="finished"&&!window.confirm(current.correctionMode?"訂正後の終局を取り消し、再入力します。公開済み成績は次の確定まで維持されます。よろしいですか？":"終局を取り消し、直前の状態に戻します。公開成績とランキングも取り下げられます。よろしいですか？"))return;
 
   execute(match => undo(match));
 
@@ -2075,6 +2075,7 @@ $("cancel-match-btn").onclick = async () => {
   }
 
   if (!window.confirm(
+    match.correctionMode?"訂正作業を中止しますか？公開済みの試合結果とLIVE表示は変更されません。":
     `${table}卓の試合を中止しますか？\n` +
     "この試合の局履歴と入力内容は削除されます。\n" +
     "公式成績には反映されません。"
@@ -2240,6 +2241,8 @@ function render() {
 
   const match = getMatch();
 
+  $("archive-correction-note").hidden=!match?.correctionMode||match.status==="finished";
+  $("cancel-match-btn").textContent=match?.correctionMode?"訂正を中止":"試合中止";
   $("setup-panel").hidden = !!match;
 
   $("match-panel").hidden = !match;
@@ -2339,4 +2342,23 @@ $("reset-rehearsal-btn").onclick=async()=>{
  if(!REHEARSAL)return;
  if(!window.confirm("模擬対局の全カード・成績・設定・LIVE表示を消去します。本番データと選手登録は変更しません。よろしいですか？"))return;
  let locked=false;try{requireReady();setBusy(true);locked=true;await resetRehearsalData();location.reload();}catch(error){status(error.message,"error");if(locked)setBusy(false);}
+};
+
+$("archive-correction-btn").onclick=async()=>{
+ const generation=authGeneration,table=currentTable;let locked=false;
+ try{
+  requireReady();if(getMatch())throw new Error("進行中または終了済みの試合を片付けてください");
+  const competition=readCompetitionSetup(table);if(!competition.official)throw new Error("公式ステージを選択してください");
+  setBusy(true);locked=true;
+  const archive=await loadFinishedMatch(competition.matchId);
+  if(generation!==authGeneration)return;
+  if(!archive||archive.status!=="finished"||archive.table!==table)throw new Error("指定した卓・試合の確定結果がありません");
+  if(!archive.undoHistory?.length)throw new Error("旧方式の記録です。終局前の訂正用データがありません");
+  if(!window.confirm(competition.matchId+" の終局直前の局を再入力しますか？\n訂正が確定するまでは公開済みの成績とLIVE表示を維持します。"))return;
+  if(!connected||generation!==authGeneration)throw new Error("再接続してから操作してください");
+  const draft=await openArchivedCorrection(table,competition.matchId,archive.revision);
+  if(generation!==authGeneration)return;
+  matches[table]=draft;render();status("終局直前の状態を復元しました。最後の局を入力してください。","success");
+ }catch(error){if(generation===authGeneration)status(error.message,"error");}
+ finally{if(locked&&generation===authGeneration)setBusy(false);}
 };

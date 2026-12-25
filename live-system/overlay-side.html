@@ -203,7 +203,7 @@ import {
   subscribeConnection
 } from "./firebase-sync.js?v=6";
 import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
-import {fullWidthDigits} from "./obs-round-format.js?v=1";
+import {fullWidthDigits,renderObsRound} from "./obs-round-format.js?v=2";
 
 import {
   createTile,
@@ -370,20 +370,19 @@ function receive(data) {
 
   // 局表示
 
-  $("round").textContent = !data
+  renderObsRound($("round"), !data
     ? "試合開始前"
     : !playing
       ? "試合終了"
       : Number.isInteger(k) && k >= 0 && k < 8
         ? (k < 4 ? "東" : "南") + fullWidthDigits(k % 4 + 1) + "局"
-        : "局待ち";
+        : "局待ち");
 
   $("round").classList.toggle("small", !playing);
 
   // 本場表示
 
-  $("honba").textContent =
-    playing ? fullWidthDigits(data.honba ?? 0) : "―";
+  renderObsRound($("honba"),playing ? fullWidthDigits(data.honba ?? 0) : "―");
 
   // 現在の局で立直している人数
 
