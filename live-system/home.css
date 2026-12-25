@@ -116,3 +116,5 @@ footer{border-top:1px solid var(--line);max-width:1250px;margin:auto;padding:16p
 .team-ranking-table tbody .light-team td,.player-table tbody .player-themed.light-team td{color:#172030}
 .team-ranking-table tbody .light-team .team-total{text-shadow:none}
 .award-row.player-themed.light-team{color:#172030}
+
+.data-meta{display:flex;align-items:center;gap:16px;flex-wrap:wrap;min-width:0}.match-progress{display:flex;gap:7px;align-items:baseline;white-space:nowrap;color:var(--muted);font-size:.82rem;font-weight:800}.match-progress strong{font-family:var(--league-number,Orbitron,sans-serif);font-size:1.35rem;font-weight:900;color:var(--gold,#e6c477);font-variant-numeric:tabular-nums}.data-bar .data-meta p{font-size:.78rem}@media(max-width:600px){.data-meta{gap:5px;align-items:flex-start;flex-direction:column}.match-progress strong{font-size:1.1rem}}
