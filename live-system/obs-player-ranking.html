@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HOM.LEAGUE | OBS PLAYER RANKING</title>
+<link rel="stylesheet" href="./site-theme.css?v=5">
+<link rel="stylesheet" href="./obs-team-ranking.css?v=4">
+<script src="./obs-scene-events.js?v=1"></script>
+</head>
+<body>
+<main id="canvas" data-ranking="player" aria-label="個人ポイントランキング">
+  <div id="intro-overlay" aria-hidden="true">
+    <div class="hud-grid"></div>
+    <div class="hud-scan"></div>
+    <div class="hud-reticle"></div>
+    <div class="hud-panel">
+      <div class="hud-logo"><img src="./HOM_LEAGUE_logo_transparent.png" alt=""></div>
+      <p id="intro-season"></p>
+      <div class="hud-title">PLAYER RANKING</div>
+      <div class="hud-track"><i></i></div>
+    </div>
+    <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+    <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+  </div>
+  <header>
+    <div class="heading">
+      <img class="league-logo" src="./HOM_LEAGUE_logo_transparent.png" alt="HOM.LEAGUE">
+      <div><p id="season" class="season">HOM.LEAGUE</p><h1>PLAYER RANKING</h1></div>
+    </div>
+    <div class="event">
+      <div id="demo-label" hidden>DEMO / テスト表示</div>
+      <div class="event-meta"><div id="match-label" class="match-label">公式成績</div><div class="match-progress"><span>消化試合数</span><strong id="match-progress">—/—</strong></div></div>
+      <div id="phase" class="phase">読み込み中</div>
+    </div>
+  </header>
+  <div class="columns" aria-hidden="true"><span>順位</span><span>選手 / チーム</span><span>今回の増減</span><span>総ポイント</span></div>
+  <section id="ranking" aria-label="個人順位"><p id="empty">公式成績を読み込み中…</p></section>
+  <footer><span id="status" role="status">データ取得中</span><span id="page-label" hidden></span><button id="sound-button" type="button" hidden>音ありで再生</button><span>HOM.LEAGUE</span></footer>
+</main>
+<script type="module" src="./obs-team-ranking.js?v=4"></script>
+</body>
+</html>
