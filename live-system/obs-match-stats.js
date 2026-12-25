@@ -4,8 +4,9 @@ import {isMatchSummary,readDetail} from "./match-detail-engine.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
 const $=id=>document.getElementById(id),canvas=$("canvas"),q=new URLSearchParams(location.search);
 const demo=q.get("demo")==="1",trend=q.get("view")==="trend",lifecycle=window.homObsLifecycle,sceneMode=!!window.obsstudio&&q.get("trigger")!=="load"&&!!lifecycle;
-let onAir=!sceneMode||lifecycle.isOnAir(),current=null,played=false,timer;
-const cue=new Audio(CUES.intro);cue.preload="auto";cue.volume=.72;
+let onAir=!sceneMode||lifecycle.isOnAir(),current=null,played=false,timer,serial=0;
+const browserDemo=demo&&!window.obsstudio;
+const cue=new Audio(CUES.intro);cue.preload="auto";cue.muted=false;cue.volume=.72;
 const fmt=v=>Number.isFinite(v)?Math.round(v).toLocaleString("ja-JP"):"—";
 const pt=v=>(v>0?"+":"")+(v/10).toFixed(1)+" pt";
 const rate=(v,n)=>Number.isFinite(v)&&Number.isFinite(n)&&n>0?(v/n*100).toFixed(1)+"%":"—";
@@ -15,10 +16,34 @@ const color=(p,i)=>/^#[0-9a-f]{6}$/i.test(p.teamColor||"")?p.teamColor:SEASON3_T
 function logo(p){if(p.teamLogo){try{const u=new URL(p.teamLogo,location.href);if(["http:","https:"].includes(u.protocol))return u.href}catch{}}const key=SEASON3_TEAMS[p.teamName]?.logo;return key?"https://homleague-3rd-season.kind-rook-9169.chatgpt.site/team-logos/"+key+".webp":null}
 function scale(){canvas.style.setProperty("--scale",Math.min(innerWidth/1920,innerHeight/1080))}
 addEventListener("resize",scale);scale();
-function stop(){clearTimeout(timer);canvas.classList.remove("intro");cue.pause();cue.currentTime=0;played=false}
-function intro(){if(!onAir||!current)return;stop();played=true;void canvas.offsetWidth;canvas.classList.add("intro");cue.play().catch(()=>{});timer=setTimeout(()=>canvas.classList.remove("intro"),2600)}
+function stop(){++serial;clearTimeout(timer);canvas.classList.remove("intro");cue.pause();cue.currentTime=0;played=false}
+function visual(){void canvas.offsetWidth;canvas.classList.add("intro");timer=setTimeout(()=>canvas.classList.remove("intro"),2600)}
+function intro(){
+  if(!onAir||!current)return;
+  stop();played=true;const token=serial;
+  cue.muted=false;cue.volume=.72;
+  const gate=$("audio-start-overlay"),button=$("audio-start-button"),recovery=$("sound-button");
+  if(button)button.disabled=true;
+  const blocked=()=>{
+    if(token!==serial||!onAir)return;
+    if(button)button.disabled=false;
+    if(browserDemo&&gate){gate.hidden=false;recovery.hidden=true;button?.focus?.();}
+    else if(!window.obsstudio)recovery.hidden=false;
+  };
+  const allowed=()=>{
+    if(token!==serial||!onAir)return;
+    if(gate)gate.hidden=true;if(button)button.disabled=false;
+    recovery.hidden=true;
+    if(browserDemo)visual();
+  };
+  // In OBS start the visual immediately; in browser test mode synchronize it with valid audio playback.
+  if(!browserDemo)visual();
+  try{Promise.resolve(cue.play()).then(allowed,blocked)}catch{blocked()}
+}
 if(sceneMode)lifecycle.subscribe(active=>{onAir=active;if(active)intro();else stop()});
-if(!window.obsstudio){$("sound-button").hidden=false;$("sound-button").onclick=intro}
+$("sound-button").hidden=true;
+$("sound-button").onclick=intro;
+if($("audio-start-button"))$("audio-start-button").onclick=intro;
 function select(records){return records.filter(isMatchSummary).filter(m=>(!q.has("season")||m.season===Number(q.get("season")))&&(!q.has("stage")||m.stage===q.get("stage"))&&(!q.has("table")||String(m.table).replace("卓","")===q.get("table").replace("卓",""))&&(!q.has("match")||m.matchId===q.get("match")||String(m.matchNumber)===q.get("match"))).sort((a,b)=>(Number(b.finishedAt)||0)-(Number(a.finishedAt)||0)||b.season-a.season||["regular","semifinal","final"].indexOf(b.stage)-["regular","semifinal","final"].indexOf(a.stage)||b.matchNumber-a.matchNumber)[0]||null}
 function seasonText(n){return n+(n%100>=11&&n%100<=13?"th":({1:"st",2:"nd",3:"rd"}[n%10]||"th"))+" SEASON"}
 function matchLabel(m){const n=m.matchNumber,stage={regular:"REGULAR",semifinal:"SEMI FINAL",final:"FINAL"}[m.stage];return stage+" ／ 第"+(Number.isInteger(m.section)?m.section:Math.ceil(n/2))+"節 第"+((n-1)%2+1)+"試合"+(m.table?" "+String(m.table).replace("卓","")+"卓":"")}
