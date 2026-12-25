@@ -273,6 +273,16 @@ export async function savePlayer(player) {
     );
   }
 
+  // Only an explicitly supplied image field may change the public image.
+  const hasPortrait=Object.prototype.hasOwnProperty.call(player,"portraitUrl");
+  let portraitUrl="";
+  if(hasPortrait&&String(player.portraitUrl||"").trim()){
+    try{
+      const u=new URL(String(player.portraitUrl).trim());
+      if(u.protocol!=="https:"||u.username||u.password||u.href.length>2048)throw Error();
+      portraitUrl=u.href;
+    }catch{throw new Error("画像は公開可能なHTTPSの画像URLを入力してください");}
+  }
   const data = {
     id: player.id,
     name,
@@ -281,10 +291,14 @@ export async function savePlayer(player) {
     updatedAt: serverTimestamp()
   };
 
-  await update(
-    ref(db, `players/${player.id}`),
-    data
-  );
+  if(hasPortrait){
+    // Publish only the selected player's image, not the private master data.
+    const updates=Object.fromEntries(Object.entries({...data,portraitUrl}).map(([k,v])=>[`players/${player.id}/${k}`,v]));
+    updates[`statistics/playerPortraits/${player.id}`]=portraitUrl?{id:player.id,url:portraitUrl}:null;
+    await update(ref(db),updates);
+  }else{
+    await update(ref(db,`players/${player.id}`),data);
+  }
 
   return player.id;
 }
