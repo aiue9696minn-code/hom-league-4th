@@ -31,21 +31,20 @@ const pregame=kind==="team"&&staticMode;
 if(pregame)$("canvas").dataset.mode="static";
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const data={season,stage,records:null,schedule:null,regular:null,settings:null,matchNumber,kind};
-const soundEnabled=query.get("sound")!=="0";
 const cuePlayer=new Audio();cuePlayer.preload="auto";cuePlayer.volume=.72;
 let audioBlocked=false,playSerial=0;
 function playCue(name){
-  if(!soundEnabled||!CUES[name]||!onAir)return;
+  if(!CUES[name]||!onAir)return;
   const serial=++playSerial;
   const blocked=()=>{if(serial!==playSerial)return;audioBlocked=true;$("sound-button").hidden=false;$("sound-button").textContent=animating?"音を有効にする":"音ありで再生";};
   try{
     cuePlayer.pause();cuePlayer.volume=name==="count"?.86:name==="lock"?.65:.72;cuePlayer.src=CUES[name];cuePlayer.currentTime=0;
-    cuePlayer.play().then(()=>{if(serial!==playSerial)return;audioBlocked=false;if(!demo) $("sound-button").hidden=true;}).catch(blocked);
+    cuePlayer.play().then(()=>{if(serial!==playSerial)return;audioBlocked=false;$("sound-button").hidden=true;}).catch(blocked);
   }catch{blocked();}
 
 }
-function updateReplayButton(){ $("sound-button").hidden=!soundEnabled||(!demo&&!audioBlocked); }
-updateReplayButton();
+// Sound is always enabled. Only show a recovery button if autoplay is blocked.
+$("sound-button").hidden=true;
 const errors={};
 let latest=null, displayed=null, animating=false, queued=false, feedLive=false, initialRegularBusy=false, introSerial=0, replayQueued=false, animationSerial=0;
 const mapNodes=new Map();
