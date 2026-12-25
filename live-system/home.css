@@ -142,3 +142,29 @@ footer{border-top:1px solid var(--line);max-width:1250px;margin:auto;padding:16p
   .team-ranking-table th:first-child,.team-ranking-table tbody td:first-child{min-width:68px;width:68px}
   .team-ranking-table tbody td:first-child{font-size:1.4rem}
 }
+
+/* Official point timeline, independent of the standings table's horizontal scrollbar. */
+#team-trend{margin-top:32px}
+.trend-panel{padding:16px;border:1px solid var(--line);background:#101b2c;border-radius:10px;min-width:0}
+.trend-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.trend-toolbar strong{font:800 clamp(.88rem,2vw,1.15rem) var(--league-text);color:#e6c477}
+.trend-toolbar button,.trend-controls button{padding:6px 10px;font-size:.78rem;white-space:nowrap}
+.trend-legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px;margin-bottom:14px}
+.trend-team{display:grid;grid-template-columns:12px minmax(0,1fr) auto;align-items:center;gap:7px;text-align:left;padding:8px;color:var(--ink);background:#17253b;min-width:0;border-radius:5px}
+.trend-swatch{width:12px;height:12px;border-radius:3px}
+.trend-team-name{font-size:.76rem;font-weight:800;overflow-wrap:anywhere;line-height:1.25}
+.trend-value{font:800 .83rem var(--league-number);white-space:nowrap}
+.trend-team.trend-hidden-team{opacity:.45}.trend-team.trend-hidden-team .trend-swatch{filter:grayscale(1)}
+.trend-plot{display:flex;align-items:flex-start;max-width:100%;border:1px solid #344963;border-radius:6px;overflow:hidden;background:#0d182a}
+#trend-axis{display:block;flex:0 0 64px;width:64px;height:390px}
+.trend-scroll{min-width:0;flex:1;overflow-x:auto;overflow-y:hidden;background:#0d182a}
+#trend-canvas{display:block;min-width:650px;max-width:none}
+.trend-controls{display:flex;align-items:center;gap:11px;margin-top:12px}
+.trend-controls label{white-space:nowrap;font-size:.78rem}.trend-controls input{min-width:0;flex:1;accent-color:#e6c477}
+.trend-note{margin:10px 0 0;font-size:.72rem;color:var(--muted);line-height:1.5}
+@media(max-width:600px){
+ .trend-panel{padding:9px}.trend-legend{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ .trend-team{grid-template-columns:10px minmax(0,1fr);padding:6px;gap:4px 6px}.trend-swatch{width:10px;height:10px}
+ .trend-value{grid-column:2;font-size:.76rem}
+ .trend-controls{flex-wrap:wrap}.trend-controls input{flex-basis:50%}
+}
