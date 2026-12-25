@@ -20,8 +20,19 @@
 .record-metric-top{box-shadow:inset 0 0 0 1px var(--record-pink)}.record-metric-bottom{box-shadow:inset 0 0 0 1px var(--record-blue)}
 .record-label,.record-detail{font-size:.76rem;font-weight:700}.record-detail{font-variant-numeric:tabular-nums;opacity:.85}
 .record-empty{color:#a9b8ce;font-size:.84rem;padding:12px 0}
-/* RECORD cards keep their dark background even for white-team branding. */
-.records-shell .record-row.light-team,.records-shell .record-metric.light-team{color:#f3f6fc}
+/* Season RECORD cards share the player theme, preserving readable white names and record borders. */
+.records-shell .record-row.player-themed,.records-shell .record-metric.player-themed{
+  background-color:var(--team-deep,#16233a);
+  background-image:linear-gradient(105deg,var(--team-bg,#21314b),var(--team-deep,#16233a));
+  border-left:6px solid var(--team,#637998);
+  color:#f3f6fc;
+}
+.records-shell .record-row.light-team,.records-shell .record-metric.light-team{
+  background-color:#25344a;
+  background-image:linear-gradient(105deg,#4d5e75,#25344a);
+  border-left-color:#f8f9fa;
+  color:#f3f6fc;
+}
 .records-shell .light-team .record-value{color:inherit}
 .record-jump{display:inline-block;margin:8px 0;color:#e6c477;font-weight:800}
 @media(max-width:650px){.record-boards{grid-template-columns:1fr}.record-row{grid-template-columns:36px minmax(0,1fr) auto;padding:7px}.record-value{font-size:1rem}.record-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.record-toolbar select{min-width:180px}}
