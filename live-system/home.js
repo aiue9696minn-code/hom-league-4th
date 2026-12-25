@@ -6,10 +6,12 @@ import {
 import {
   SEASON3_TEAMS, SEASON3_REGULAR_URL, readSeason3Regular,
   finalCarry, aggregateStage, regularStageRows
-} from "./standings-engine.js";
+} from "./standings-engine.js?v=2";
 
-import {startPublicFeed,readRegularLive} from "./public-stats-feed.js";
+import {startPublicFeed,readRegularLive} from "./public-stats-feed.js?v=2";
+import {createTeamTrendView} from "./team-trend-view.js?v=1";
 const $ = id => document.getElementById(id);
+const teamTrend=createTeamTrendView();
 const params = new URLSearchParams(location.search);
 const qSeason = Number(params.get("season"));
 const state = {
@@ -315,7 +317,7 @@ function renderPlayers(data){
 }
 function render(){
   renderSelectors();renderView();renderSchedule();
-  const stats=getStandings();renderTeamPreview(stats);renderAwards(stats);renderTeams(stats);renderPlayers(stats);
+  const stats=getStandings();renderTeamPreview(stats);renderAwards(stats);renderTeams(stats);teamTrend.update(state,stats);renderPlayers(stats);
   const issues=Object.entries(state.errors)
     .filter(([key])=>key!=="regular"||state.season===3).map(([,value])=>value).filter(Boolean);
   const progress=stageProgress({...state,records:stats.games??state.records});
