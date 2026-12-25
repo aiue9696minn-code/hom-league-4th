@@ -8,7 +8,12 @@ export function createRecordsView(root,metrics,{theme=null,historical=false}={})
   const summary=node("p",null,"record-summary"),boards=node("div",null,"record-boards");
   const individual=node("section",null,"record-individual"),head=node("div",null,"record-toolbar"),pLabel=node("label","選手別記録"),pSelect=node("select");
   pSelect.setAttribute("aria-label","選手別記録");pLabel.append(pSelect);head.append(pLabel);
-  const pGrid=node("div",null,"record-metrics");individual.append(head,pGrid);
+  const legend=node("div",null,"record-legend");
+  for(const [label,cls] of [["TOP 3","top"],["WORST 3","worst"]]){
+    const entry=node("span",null,cls),swatch=node("i");swatch.setAttribute("aria-hidden","true");entry.append(swatch,node("span",label));legend.append(entry);
+  }
+  legend.append(node("small","枠が太いほど1位に近い"));
+  const pGrid=node("div",null,"record-metrics");individual.append(head,legend,pGrid);
   const note=node("p","同率は同順位。総ポイント・着順回数・4着回避率などは試合数等で順位を決定します。未集計の値は順位対象外です。","record-note");
   root.replaceChildren(toolbar,summary,boards,individual,note);
   function rowsFor(def){if(!rankings.has(def.key))rankings.set(def.key,rankRecords(players,def));return rankings.get(def.key);}
@@ -40,8 +45,8 @@ export function createRecordsView(root,metrics,{theme=null,historical=false}={})
       const ranks=rowsFor(def),rec=ranks.find(r=>r.id===chosen),cell=node("div",null,"record-metric");
       if(theme)theme(cell,p);
       const detail=rec?rec.rank+"位 / "+ranks.length+"人":"順位なし";
-      if(rec&&rec.rank<=3&&rec.bottomRank>3)cell.classList.add("record-metric-top");
-      if(rec&&rec.bottomRank<=3&&rec.rank>3)cell.classList.add("record-metric-bottom");
+      if(rec&&rec.rank<=3&&rec.bottomRank>3)cell.classList.add("record-metric-top","record-metric-place-"+rec.rank);
+      if(rec&&rec.bottomRank<=3&&rec.rank>3)cell.classList.add("record-metric-bottom","record-metric-place-"+rec.bottomRank);
       cell.append(node("span",def.label,"record-label"),node("strong",recordFormat(rec?.value,def.type),"record-value"),node("small",detail,"record-detail"));
       pGrid.append(cell);
     }
