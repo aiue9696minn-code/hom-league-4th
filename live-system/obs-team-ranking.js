@@ -8,6 +8,7 @@ let readPublic,readRegularLive;
 const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
 const demo=query.get("demo")==="1";
+const browserDemo=demo&&!window.obsstudio;
 const kind=$("canvas").dataset.ranking==="player"?"player":"team";
 const pageValue=Number(query.get("page"));
 const fixedPage=kind==="player"&&Number.isInteger(pageValue)&&pageValue>=1&&pageValue<=999?pageValue:null;
@@ -32,15 +33,15 @@ if(pregame)$("canvas").dataset.mode="static";
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const data={season,stage,records:null,schedule:null,regular:null,settings:null,matchNumber,kind};
 const cuePlayer=new Audio();cuePlayer.preload="auto";cuePlayer.volume=.72;
-let audioBlocked=false,playSerial=0;
+let audioBlocked=false,playSerial=0,introPrimed=false,demoStarting=false,demoStarted=false;
 function playCue(name){
-  if(!CUES[name]||!onAir)return;
+  if(!CUES[name]||!onAir)return Promise.resolve(false);
   const serial=++playSerial;
-  const blocked=()=>{if(serial!==playSerial)return;audioBlocked=true;$("sound-button").hidden=false;$("sound-button").textContent=animating?"音を有効にする":"音ありで再生";};
+  const blocked=()=>{if(serial!==playSerial)return false;audioBlocked=true;$("sound-button").hidden=false;$("sound-button").textContent=animating?"音を有効にする":"音ありで再生";return false;};
   try{
     cuePlayer.pause();cuePlayer.volume=name==="count"?.86:name==="lock"?.65:.72;cuePlayer.src=CUES[name];cuePlayer.currentTime=0;
-    cuePlayer.play().then(()=>{if(serial!==playSerial)return;audioBlocked=false;$("sound-button").hidden=true;}).catch(blocked);
-  }catch{blocked();}
+    return Promise.resolve(cuePlayer.play()).then(()=>{if(serial!==playSerial)return false;audioBlocked=false;$("sound-button").hidden=true;return true;}).catch(blocked);
+  }catch{return Promise.resolve(blocked());}
 
 }
 // Sound is always enabled. Only show a recovery button if autoplay is blocked.
@@ -199,10 +200,14 @@ function staticView(model,enter=false){
   if(enter)void intro();
 }
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function startIntroCue(){
+  if(introPrimed){introPrimed=false;return;}
+  void playCue("intro");
+}
 async function intro(){
-  if(reduced){playCue("intro");return;}
+  if(reduced){startIntroCue();return;}
   const serial=++introSerial,canvas=$("canvas");canvas.classList.remove("intro");void canvas.offsetWidth;
-  canvas.classList.add("intro");playCue("intro");
+  canvas.classList.add("intro");startIntroCue();
   await sleep(1800+[...mapNodes.values()].filter(item=>!item.node.hidden).length*75);
   if(serial===introSerial)canvas.classList.remove("intro");
 }
@@ -403,10 +408,36 @@ if(sceneMode)lifecycle.subscribe(active=>{
   if(autoPage)page=1;
   enterPending=true;present(true);
 });
-addEventListener("keydown",e=>{if(e.key.toLowerCase()==="r"&&!animating&&onAir)present(true);});
+// In a normal browser the first audible cue must be allowed before the demo animation.
+async function beginBrowserDemo(){
+  if(demoStarting||demoStarted||!latest)return;
+  demoStarting=true;
+  const overlay=$("audio-start-overlay"),button=$("audio-start-button");
+  if(button)button.disabled=true;
+  const allowed=await playCue("intro");
+  demoStarting=false;
+  if(!allowed){
+    if(overlay)overlay.hidden=false;
+    if(button){button.disabled=false;button.focus?.();}
+    $("sound-button").hidden=!!overlay;
+    staticView(latest,false);
+    return;
+  }
+  demoStarted=true;introPrimed=true;
+  if(overlay)overlay.hidden=true;
+  $("sound-button").hidden=true;
+  present(true);
+}
+const startButton=$("audio-start-button");
+if(startButton)startButton.onclick=()=>void beginBrowserDemo();
+addEventListener("keydown",e=>{
+  if(e.key.toLowerCase()!=="r"||animating||!onAir)return;
+  if(browserDemo&&!demoStarted)void beginBrowserDemo();else present(true);
+});
 $("sound-button").onclick=()=>{
   // Browser autoplay permission is acquired from this direct user interaction.
   if(!onAir)return;
+  if(browserDemo&&!demoStarted){void beginBrowserDemo();return;}
   if(!animating)present(true);
   else{if(audioBlocked)playCue(kind==="player"?"intro":"click");if(kind==="team"){replayQueued=true;$("sound-button").textContent="音あり再生待ち";}}
 };
@@ -433,7 +464,7 @@ if(demo){
   Object.assign(data,sample);
   const demoSemi=stage==="semifinal"||query.get("semi")==="1";
   if(season>3)data.settings={[season]:{version:1,season,stages:{regular:{enabled:true,maxMatches:80},semifinal:{enabled:demoSemi,maxMatches:demoSemi?16:null},final:{enabled:true,maxMatches:16}}}};
-  latest=buildRanking(data);present();
+  latest=buildRanking(data);if(browserDemo)void beginBrowserDemo();else present();
 }else{
   const feed=await import("./public-stats-feed.js").catch(()=>null);
   if(!feed){showEmpty("公式成績の読み込みモジュールを取得できません");}
