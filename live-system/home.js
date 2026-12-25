@@ -9,9 +9,13 @@ import {
 } from "./standings-engine.js?v=2";
 
 import {startPublicFeed,readRegularLive} from "./public-stats-feed.js?v=2";
+import {createRecordsView} from "./records-view.js?v=1";
+import {STAGE_METRICS} from "./records-engine.js?v=1";
 import {createTeamTrendView} from "./team-trend-view.js?v=2";
 const $ = id => document.getElementById(id);
 const teamTrend=createTeamTrendView();
+let recordTeams=[];
+const recordsView=createRecordsView($("stage-records"),STAGE_METRICS,{theme:(node,p)=>applyTeamTheme(node,playerBrand(p,recordTeams))});
 const params = new URLSearchParams(location.search);
 const qSeason = Number(params.get("season"));
 const state = {
@@ -138,13 +142,13 @@ function renderSelectors(){
 }
 function renderView(){
   const requested=location.hash.slice(1);
-  const view=["home","team-ranking","player-stats"].includes(requested)?requested:"home";
-  for(const id of ["home","team-ranking","player-stats"])$(id).hidden=id!==view;
+  const view=["home","team-ranking","player-stats","records"].includes(requested)?requested:"home";
+  for(const id of ["home","team-ranking","player-stats","records"])if($(id))$(id).hidden=id!==view;
   document.querySelectorAll("[data-view]").forEach(a=>{
     if(a.dataset.view===view)a.setAttribute("aria-current","page");
     else a.removeAttribute("aria-current");
   });
-  $("page-title").textContent={home:"HOME","team-ranking":"TEAM RANKING","player-stats":"PLAYER STATS"}[view];
+  $("page-title").textContent={home:"HOME","team-ranking":"TEAM RANKING","player-stats":"PLAYER STATS",records:"RECORD"}[view];
 }
 function renderSchedule(){
   const container=$("match-cards");
@@ -318,6 +322,7 @@ function renderPlayers(data){
 function render(){
   renderSelectors();renderView();renderSchedule();
   const stats=getStandings();renderTeamPreview(stats);renderAwards(stats);renderTeams(stats);teamTrend.update(state,stats);renderPlayers(stats);
+  recordTeams=stats.teams;recordsView.update(stats.players,{label:seasonLabel(state.season)+" "+STAGE_LABELS[state.stage],error:stats.playerError||""});
   const issues=Object.entries(state.errors)
     .filter(([key])=>key!=="regular"||state.season===3).map(([,value])=>value).filter(Boolean);
   const progress=stageProgress({...state,records:stats.games??state.records});
