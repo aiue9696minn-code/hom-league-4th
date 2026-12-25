@@ -329,6 +329,7 @@ td:nth-child(2){font-weight:700}
 
 </style>
 <link rel="stylesheet" href="./site-theme.css?v=5">
+<link rel="stylesheet" href="./records.css?v=1">
 </head>
 
 <body class="league-public historical-public">
@@ -378,6 +379,7 @@ td:nth-child(2){font-weight:700}
 
   <p class="notice" id="notice"></p>
 
+  <a class="record-jump" href="#records">RECORDを見る</a>
   <div class="toolbar">
 
     <div class="categories"
@@ -426,9 +428,15 @@ td:nth-child(2){font-weight:700}
 
   </div>
 
+  <section id="records" style="margin-top:30px;scroll-margin-top:100px">
+    <h2>RECORD</h2>
+    <div id="historical-records" class="records-shell"></div>
+  </section>
 </main>
 
 <script type="module">
+import {createRecordsView} from "./records-view.js?v=1";
+import {metric} from "./records-engine.js?v=1";
 import {metricHighlights,lowerIsBetter,decorateMetricCell} from "./stat-highlights.js?v=2";
 
 const $ = id => document.getElementById(id);
@@ -506,6 +514,8 @@ try{
 
   };
 
+  const recordDefinitions=[...new Map(Object.values(GROUPS).flat().map(([key,label,type])=>[key,metric(key,label,type)])).values()];
+  const recordsView=createRecordsView($("historical-records"),recordDefinitions,{historical:true});
   const params = new URLSearchParams(location.search);
 
   const requestedSeason=Number(params.get("season"));
@@ -682,6 +692,7 @@ try{
       .toLowerCase();
 
     const ranking = getHistoricalRanking(season);
+    recordsView.update(ranking,{label:season==="all"?"歴代通算":season+"期"});
     const heat=metricHighlights(ranking,columns.filter(([, ,type])=>type!=="text").map(([key])=>({key})));
 
     const filtered = ranking.filter(p =>
