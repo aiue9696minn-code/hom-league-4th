@@ -118,3 +118,8 @@ footer{border-top:1px solid var(--line);max-width:1250px;margin:auto;padding:16p
 .award-row.player-themed.light-team{color:#172030}
 
 .data-meta{display:flex;align-items:center;gap:16px;flex-wrap:wrap;min-width:0}.match-progress{display:flex;gap:7px;align-items:baseline;white-space:nowrap;color:var(--muted);font-size:.82rem;font-weight:800}.match-progress strong{font-family:var(--league-number,Orbitron,sans-serif);font-size:1.35rem;font-weight:900;color:var(--gold,#e6c477);font-variant-numeric:tabular-nums}.data-bar .data-meta p{font-size:.78rem}@media(max-width:600px){.data-meta{gap:5px;align-items:flex-start;flex-direction:column}.match-progress strong{font-size:1.1rem}}
+
+/* Qualification tiers color only the position badge, not the team row. */
+.team-row .rank.rank-tier-final,.team-ranking-table tbody td.rank.rank-tier-final{background:#bd333e;color:#fff}
+.team-row .rank.rank-tier-semi,.team-ranking-table tbody td.rank.rank-tier-semi{background:#b85a12;color:#fff}
+.team-row .rank.rank-tier-out,.team-ranking-table tbody td.rank.rank-tier-out{background:#292d36;color:#f3f5f8}
