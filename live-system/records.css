@@ -15,9 +15,24 @@
 .record-row .record-rank-1{border-width:3px!important}.record-row .record-rank-2{border-width:2px!important}
 .record-who{min-width:0;overflow-wrap:anywhere}.record-name{font:900 .95rem var(--league-text,sans-serif)}.record-team{display:block;font:600 .7rem var(--league-text,sans-serif);opacity:.85;margin-top:3px}
 .record-value{font:900 clamp(.85rem,2vw,1.2rem) var(--league-number,Orbitron,sans-serif);font-variant-numeric:tabular-nums;white-space:nowrap}
-.record-individual{margin-top:25px}.record-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:7px}
+.record-individual{margin-top:25px}.record-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}
 .record-metric{display:flex;flex-direction:column;gap:8px;background-color:#15223a;border:1px solid #405575;border-radius:6px;padding:12px;min-width:0}
-.record-metric-top{box-shadow:inset 0 0 0 1px var(--record-pink)}.record-metric-bottom{box-shadow:inset 0 0 0 1px var(--record-blue)}
+.record-legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin:0 0 12px;color:#dce6f4;font-size:.78rem;font-weight:800}
+.record-legend span{display:inline-flex;gap:7px;align-items:center}
+.record-legend i{width:20px;height:15px;border-radius:3px;border:3px solid var(--record-pink);background:#101b2c}
+.record-legend .worst i{border-color:var(--record-blue)}
+/* Place the rank frame inside the team background so it stays visible on every color. */
+.record-metric-top{--record-outline:#ffb9df}
+.record-metric-bottom{--record-outline:#9feaff}
+.record-metric-place-1{--record-outline-width:5px}
+.record-metric-place-2{--record-outline-width:4px}
+.record-metric-place-3{--record-outline-width:3px}
+.record-metric-top,.record-metric-bottom{
+  box-shadow:inset 0 0 0 1px #09111f,
+    inset 0 0 0 calc(var(--record-outline-width,3px) + 1px) var(--record-outline),
+    inset 0 0 0 calc(var(--record-outline-width,3px) + 3px) #09111f;
+  padding:15px;
+}
 .record-label,.record-detail{font-size:.76rem;font-weight:700}.record-detail{font-variant-numeric:tabular-nums;opacity:.85}
 .record-empty{color:#a9b8ce;font-size:.84rem;padding:12px 0}
 /* Season RECORD cards share the player theme, preserving readable white names and record borders. */
