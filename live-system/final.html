@@ -279,7 +279,7 @@ async function refresh() {
     const d = aggregate(regular(await regularResponse.text()), await finalResponse.json());
     render(d);
     loaded = true;
-    $("status").textContent = d.games.length + " ／ 16試合確定";
+    $("status").textContent = "消化試合数 " + d.games.length + "/16 試合確定";
   } catch (e) {
     $("status").textContent = "更新できませんでした。" +
       (loaded ? "前回取得した結果を表示中。 " : " ") + e.message;
