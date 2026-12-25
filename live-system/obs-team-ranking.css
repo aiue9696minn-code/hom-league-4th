@@ -107,3 +107,17 @@ footer{height:34px;display:flex;justify-content:space-between;align-items:center
 @keyframes rank-lock{0%{opacity:0;transform:translateX(-8px) scale(.74)}58%{opacity:1;transform:translateX(0) scale(1.12)}100%{opacity:1;transform:translateX(0) scale(1)}}
 #sound-button{color:var(--gold);background:#112338;border:1px solid #ddc0849c;border-radius:4px;padding:4px 12px;font:800 17px/1.25 var(--text);cursor:pointer}
 @media(prefers-reduced-motion:reduce){#canvas.intro header,#canvas.intro .columns,#canvas.intro .team-row,#canvas.intro footer,.rank-change,.team-row.changed .delta,.team-row.rank-moving .rank-change{animation:none!important}#canvas.intro #intro-overlay{display:none!important}}
+
+/* Individual standings reuse the team broadcast system; ten players fit in one frame. */
+#canvas[data-ranking="player"] .team-brand{gap:16px}
+.player-identity{display:flex;min-width:0;flex-direction:column;gap:3px;justify-content:center;line-height:1.12}
+.player-name{font-size:clamp(27px,calc(var(--row-height)*.42),41px);font-weight:900;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0}
+.player-name.long{font-size:clamp(23px,calc(var(--row-height)*.34),35px)}
+.player-team{font-size:clamp(17px,calc(var(--row-height)*.25),23px);font-weight:700;color:#e1e9f6;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.team-row.light .player-team{color:#43526b}
+#page-label{font:800 19px/1 var(--number);color:#e6c477;white-space:nowrap}
+.rank-change.new{font-size:18px;color:#ffe09a;background:#322618;box-shadow:inset 0 0 0 1px #dfc27b}
+.team-row.rank-leaving{opacity:0;pointer-events:none;transition:opacity .28s ease-out}
+.team-row.rank-entering{z-index:3;animation:rank-enter .55s cubic-bezier(.12,.7,.25,1) both}
+@keyframes rank-enter{from{opacity:0;transform:translateY(var(--position,0px)) translateX(70px);filter:brightness(1.6)}to{opacity:1;transform:translateY(var(--position,0px));filter:brightness(1)}}
+@media(prefers-reduced-motion:reduce){.team-row.rank-entering{animation:none}.team-row.rank-leaving{transition:none}}
