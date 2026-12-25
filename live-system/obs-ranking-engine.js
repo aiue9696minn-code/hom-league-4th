@@ -64,3 +64,8 @@ export function sampleInputs(){
       teamColor:SEASON3_TEAMS[name].color,rank:[4,1,2,3][i],score:[19000,41000,31000,29000][i],points10:pts[i]}))};
   return {season:3,stage:"final",records:[game],schedule:[],regular};
 }
+
+export function rankChanges(before,after){
+  const old=new Map(before.map(t=>[t.id,t.rank]));
+  return new Map(after.map(t=>[t.id,t.eliminated||!Number.isInteger(t.rank)||!Number.isInteger(old.get(t.id))?null:old.get(t.id)-t.rank]));
+}
