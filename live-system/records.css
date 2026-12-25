@@ -1,0 +1,25 @@
+.records-shell{margin:20px 0 32px;min-width:0;color:#f3f6fc;--record-pink:#f3a5cd;--record-blue:#94d9ed}
+.records-shell *{box-sizing:border-box}
+.record-toolbar{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:0 0 10px}
+.record-toolbar label{display:grid;gap:5px;font-weight:800;font-size:.84rem;color:#a9b8ce;max-width:100%}
+.record-toolbar select{min-width:220px;max-width:100%;padding:9px 12px;color:#f3f6fc;border:1px solid #405575;border-radius:6px;background:#182842;font:inherit}
+.record-summary,.record-note{font-size:.78rem;color:#a9b8ce;line-height:1.6;margin:10px 0}
+.record-boards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.record-board{background:#101b2c;border:1px solid #344963;border-top:3px solid var(--record-pink);border-radius:8px;padding:12px;min-width:0}
+.record-board.record-bottom{border-top-color:var(--record-blue)}
+.record-board h3{font:800 1.15rem var(--league-number,Orbitron,sans-serif);color:var(--record-pink);margin:0 0 12px}
+.record-bottom h3{color:var(--record-blue)}
+.record-row{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:9px;min-height:63px;border:1px solid #ffffff1d;border-radius:5px;background-color:#17253c;padding:7px 9px;margin:4px 0;color:#fff}
+.record-row.record-row .record-rank{display:grid;place-items:center;min-height:34px;border:1px solid var(--record-pink);border-radius:4px;color:var(--record-pink);background:#152037;font:900 1.25rem var(--league-number,Orbitron,sans-serif)}
+.record-bottom .record-row .record-rank{border-color:var(--record-blue);color:var(--record-blue)}
+.record-row .record-rank-1{border-width:3px!important}.record-row .record-rank-2{border-width:2px!important}
+.record-who{min-width:0;overflow-wrap:anywhere}.record-name{font:900 .95rem var(--league-text,sans-serif)}.record-team{display:block;font:600 .7rem var(--league-text,sans-serif);opacity:.85;margin-top:3px}
+.record-value{font:900 clamp(.85rem,2vw,1.2rem) var(--league-number,Orbitron,sans-serif);font-variant-numeric:tabular-nums;white-space:nowrap}
+.record-individual{margin-top:25px}.record-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:7px}
+.record-metric{display:flex;flex-direction:column;gap:8px;background-color:#15223a;border:1px solid #405575;border-radius:6px;padding:12px;min-width:0}
+.record-metric-top{box-shadow:inset 0 0 0 1px var(--record-pink)}.record-metric-bottom{box-shadow:inset 0 0 0 1px var(--record-blue)}
+.record-label,.record-detail{font-size:.76rem;font-weight:700}.record-detail{font-variant-numeric:tabular-nums;opacity:.85}
+.record-empty{color:#a9b8ce;font-size:.84rem;padding:12px 0}
+.records-shell .light-team{color:#111b2b}.records-shell .light-team .record-value{color:#111b2b}
+.record-jump{display:inline-block;margin:8px 0;color:#e6c477;font-weight:800}
+@media(max-width:650px){.record-boards{grid-template-columns:1fr}.record-row{grid-template-columns:36px minmax(0,1fr) auto;padding:7px}.record-value{font-size:1rem}.record-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.record-toolbar select{min-width:180px}}
