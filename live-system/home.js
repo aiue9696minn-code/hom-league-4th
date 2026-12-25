@@ -1,3 +1,4 @@
+import {sortPublicPlayers,matchCardPosition} from "./match-card-format.js?v=1";
 import {stageProgress,teamProgress,progressText} from "./match-progress.js?v=1";
 import {metricHighlights,decorateMetricCell} from "./stat-highlights.js?v=2";
 import {
@@ -175,30 +176,30 @@ function renderSchedule(){
     Array.isArray(x.players)&&x.players.length===4&&
     x.players.every(p=>p&&typeof p.name==="string"&&typeof p.teamName==="string")&&
     /^\d{4}-\d{2}-\d{2}$/.test(x.date||""));
-  const dates=[...new Set(items.map(x=>x.date))].sort();
-  $("date-field").hidden=!dates.length;
-  if(!dates.length){
-    empty(container,state.schedule===null?(state.errors.schedule||"出場選手を読み込み中…"):
-      "対戦カードが公開されると、ここに出場選手を表示します。");
-    return;
+  const sections=[...new Set(items.map(x=>matchCardPosition(x).section))].sort((a,b)=>a-b);
+  $("date-field").hidden=!sections.length;
+  if(!sections.length){
+    empty(container,state.schedule===null?(state.errors.schedule||"出場選手を読み込み中…"):"対戦カードが公開されると、ここに出場選手を表示します。");return;
   }
-  if(!dates.includes(state.date))state.date=dates.find(d=>d>=todayJST())||dates.at(-1);
-  $("date-select").replaceChildren(...dates.map(d=>new Option(dayLabel(d),d)));
-  $("date-select").value=state.date;
-  const cards=items.filter(x=>x.date===state.date).sort((a,b)=>
-    (a.time||"").localeCompare(b.time||"")||a.matchNumber-b.matchNumber||a.table.localeCompare(b.table));
+  if(!sections.includes(Number(state.date))){
+    const upcoming=items.filter(x=>x.date>=todayJST()).sort((a,b)=>a.date.localeCompare(b.date)||a.matchNumber-b.matchNumber)[0];
+    state.date=String(upcoming?matchCardPosition(upcoming).section:sections.at(-1));
+  }
+  $("date-select").replaceChildren(...sections.map(s=>new Option("第"+s+"節",String(s))));
+  $("date-select").value=String(state.date);
+  const cards=items.filter(x=>matchCardPosition(x).section===Number(state.date)).sort((a,b)=>matchCardPosition(a).game-matchCardPosition(b).game||a.table.localeCompare(b.table)||a.matchNumber-b.matchNumber);
   container.replaceChildren(...cards.map(x=>{
     const card=element("article",null,"match-card");
     const head=element("div",null,"match-header");
     const title=element("div",null,"match-title");
-    title.append(element("span","第"+x.matchNumber+"試合"),element("span",x.table+"卓","table-label"));
-    head.append(title,element("span",x.time?x.time+" 開始予定":"開始時刻未定","match-time"));
+    const pos=matchCardPosition(x);
+    title.append(element("span",pos.sectionLabel+" "+pos.gameLabel),element("span",x.table+"卓","table-label"));
+    head.append(title);
     const grid=element("div",null,"player-grid");
-    x.players.forEach((p,i)=>{
+    sortPublicPlayers(x.players,x.season).forEach((p)=>{
       const b=element("div",null,"player-card");
       b.style.setProperty("--team",teamStyle(p).color);
-      b.append(element("span",["東家","南家","西家","北家"][i],"seat"),
-        logo(p,"player-logo"),element("span",p.teamName,"team-label"),
+      b.append(logo(p,"player-logo"),element("span",p.teamName,"team-label"),
         element("strong",p.name,"player-name"));
       grid.append(b);
     });

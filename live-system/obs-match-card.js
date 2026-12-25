@@ -1,3 +1,4 @@
+import {sortPublicPlayers,matchCardPosition} from "./match-card-format.js?v=1";
 import {startPublicFeed} from "./public-stats-feed.js?v=3";
 import {SEASON3_TEAMS} from "./standings-engine.js?v=2";
 import {CUES} from "./obs-ranking-cues.js?v=2";
@@ -46,7 +47,6 @@ if($("audio-start-button"))$("audio-start-button").onclick=intro;
 
 const stages=["regular","semifinal","final"];
 const labels={regular:"REGULAR",semifinal:"SEMI FINAL",final:"FINAL"};
-const seats=["東家","南家","西家","北家"];
 const today=()=>{const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const get=k=>p.find(x=>x.type===k)?.value;return get("year")+"-"+get("month")+"-"+get("day")};
 const key=m=>[m.season,m.stage,m.matchNumber,m.table].join("|");
 function valid(m){return m?.official===true&&Number.isInteger(m.season)&&stages.includes(m.stage)&&Number.isInteger(m.matchNumber)&&["A","B"].includes(m.table)&&/^\d{4}-\d{2}-\d{2}$/.test(m.date||"")&&Array.isArray(m.players)&&m.players.length===4&&m.players.every(p=>typeof p?.name==="string"&&p.name&&typeof p.teamName==="string"&&p.teamName)}
@@ -62,10 +62,11 @@ function portraitUrl(id){
 function show(m){
  const board=$("match-board");if(!m){const msg=elem("p",null,"次の対戦カードを待っています");msg.id="empty";board.replaceChildren(msg);$("match-label").textContent="対戦カード";$("phase").textContent="待機中";return}
  $("season").textContent=$("intro-season").textContent=seasonText(m.season)+" ／ "+labels[m.stage];
- $("match-label").textContent="第"+(Number.isInteger(m.section)?m.section:Math.ceil(m.matchNumber/2))+"節 第"+((m.matchNumber-1)%2+1)+"試合 "+m.table+"卓";
- $("phase").textContent=m.date.replaceAll("-","/")+(m.time?" "+m.time+" 開始予定":"");
+ const pos=matchCardPosition(m);
+ $("match-label").textContent=pos.sectionLabel;
+ $("phase").textContent=pos.gameLabel+" "+m.table+"卓";
  const grid=elem("div","match-lineup");
- m.players.forEach((p,i)=>{
+ sortPublicPlayers(m.players,m.season).forEach((p,i)=>{
   const card=elem("article","lineup-card"+(p.teamName==="Mavericks"?" light":""));card.style.setProperty("--accent",color(p,i));card.style.setProperty("--order",i);
   const fallback=()=>elem("div","lineup-logo-placeholder",p.teamName.slice(0,2).toUpperCase());
   const url=logo(p),brand=url?elem("img","lineup-logo"):fallback();
@@ -80,8 +81,8 @@ function show(m){
   }
   const info=elem("div","lineup-info"),team=elem("div","lineup-team",p.teamName);
   if(url){const mark=elem("img","lineup-team-mark");mark.alt="";mark.src=url;mark.onerror=()=>mark.remove();team.prepend(mark)}
-  info.append(team,elem("h2","lineup-name"+(p.name.length>12?" long":""),p.name));
-  card.append(elem("span","lineup-seat",seats[i]),media,info);grid.append(card)
+  info.append(elem("h2","lineup-name"+(p.name.length>12?" long":""),p.name));
+  card.append(team,media,info);grid.append(card)
  });board.replaceChildren(grid)
 }
 let schedule=null,results=null,portraits=new Map();

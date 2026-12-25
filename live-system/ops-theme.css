@@ -1,0 +1,22 @@
+/* Shared administrative theme; keep all form IDs and match logic unchanged. */
+body.league-ops{font-family:var(--league-text);font-variant-numeric:tabular-nums;background:#0b1322;color:#f3f6fc;--bg:#0b1322;--panel:#16233a;--input:#14233c;--gold:#e6c477;--border:#31415d;--muted:#a9b8ce}
+.league-ops button,.league-ops input,.league-ops select,.league-ops textarea{font-family:var(--league-text)}
+.league-ops h1,.league-ops h2,.league-ops dialog>h2,.league-ops dialog form>h2{font-family:var(--league-heading);font-weight:400}
+.league-ops input[type=number],.league-ops #round-name,.league-ops #kyotaku-display,.league-ops .player-score,.league-ops .summary-card strong,.league-ops #match-id,.league-ops .player-table td:first-child{font-family:var(--league-number)}
+.league-ops .ops-header{background:#101c30f5;border-bottom:1px solid #b79a5a;color:#f3f6fc;text-align:left}
+.ops-header-inner{width:min(1320px,100%);margin:0 auto;min-height:100px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:6px 16px}
+.ops-brand{display:flex;align-items:center;gap:14px;min-width:0;flex:none}
+.ops-brand img{width:144px;height:80px;object-fit:contain;display:block}
+.ops-brand h1{margin:0;font-size:clamp(21px,2.2vw,30px);color:#f3f6fc;line-height:1.4}
+.ops-brand p{color:#e6c477;font:800 .78rem var(--league-number);margin:5px 0 0;letter-spacing:1px}
+.ops-nav{display:flex;align-items:center;justify-content:flex-end;gap:3px;flex-wrap:wrap}
+.ops-nav a{color:#a9b8ce;white-space:nowrap;text-decoration:none;font-weight:800;font-size:.85rem;padding:12px 11px;border-bottom:3px solid transparent}
+.ops-nav a[aria-current=page],.ops-nav a:hover{color:#fff;border-color:#e6c477}
+.ops-header .header-actions{flex-shrink:0}
+.league-ops .panel{border-color:#31415d;background:#16233a}
+.league-ops .primary-button:hover:not(:disabled){background:#f4d694;border-color:#f4d694}
+.league-ops .help-text{line-height:1.6}
+@media(max-width:850px){.ops-header-inner{flex-wrap:wrap;gap:6px;padding:6px 8px}.ops-brand{gap:9px}.ops-brand img{width:104px;height:65px}.ops-nav{flex-basis:100%;justify-content:center}.ops-nav a{padding:8px 6px;font-size:.74rem}.ops-header .header-actions{margin-left:auto}.ops-brand h1{font-size:20px}}
+
+.league-ops .team-color:has(.master-team-logo){width:60px;height:54px;border-radius:5px;display:grid;place-items:center;overflow:hidden;background:var(--team-color,#25344a)}
+.master-team-logo{width:100%;height:100%;object-fit:contain;padding:4px}

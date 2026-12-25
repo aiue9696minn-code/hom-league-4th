@@ -234,6 +234,7 @@ export async function saveTeam(team) {
     name,
     color,
     logo: String(team.logo || "").trim(),
+    ...(Object.prototype.hasOwnProperty.call(team,"reading")?{reading:String(team.reading||"").trim().slice(0,100)}:{}),
     active: team.active !== false,
     order,
     updatedAt: serverTimestamp()

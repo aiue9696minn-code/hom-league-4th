@@ -1,0 +1,16 @@
+// Display-only labels and ordering for public pre-match cards.
+const REGISTERED_3=["ツキMAKURI","ストラスギア","絆","Resurge","Mavericks","The Unstoppables","Undefeated Victors","ブライト・イグニッション"];
+const READINGS={"ツキMAKURI":"つきまくり","ストラスギア":"すとらすぎあ","絆":"きずな","Resurge":"りさーじ","Mavericks":"まーべりっくす","The Unstoppables":"じあんすとっぱぶるず","Undefeated Victors":"あんでぃふぃーてっどびくたーず","ブライト・イグニッション":"ぶらいといぐにっしょん"};
+const ja=new Intl.Collator("ja",{numeric:true,sensitivity:"base"});
+const name=p=>String(p.teamName||"");
+const reading=p=>String(p.teamReading||READINGS[name(p)]||name(p)).normalize("NFKC");
+const oldOrder=p=>{const ix=REGISTERED_3.indexOf(name(p));return ix>=0?ix+1:Number.isFinite(p.teamOrder)?p.teamOrder:9999};
+export function sortPublicPlayers(players,season){
+ return [...players].sort((a,b)=>(season===3?oldOrder(a)-oldOrder(b):ja.compare(reading(a),reading(b)))||ja.compare(name(a),name(b))||ja.compare(String(a.name),String(b.name))||String(a.id).localeCompare(String(b.id)));
+}
+export function matchCardPosition(m){
+ const n=Number(m.matchNumber),legacy=m.season===3&&m.stage==="regular";
+ const section=Number.isInteger(m.section)&&m.section>0?m.section:Math.ceil(n/(legacy?4:2));
+ const game=Number.isInteger(m.gameInSection)&&[1,2].includes(m.gameInSection)?m.gameInSection:legacy&&n<=96?Math.floor(((n-1)%4)/2)+1:(n-1)%2+1;
+ return {section,game,sectionLabel:"第"+section+"節",gameLabel:"第"+game+"試合"};
+}

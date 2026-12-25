@@ -192,51 +192,13 @@
 
   </style>
 
+<link rel="stylesheet" href="./site-theme.css?v=5">
+<link rel="stylesheet" href="./ops-theme.css?v=1">
 </head>
 
-<body>
+<body class="league-ops">
 
-  <header class="header">
-
-    <div class="control-header-inner">
-
-      <div class="control-brand">
-
-        <a class="home-logo"
-           href="../index.html"
-           aria-label="HOM.LEAGUE ホームへ戻る">
-
-          <img src="./HOM_LEAGUE_logo_transparent.png"
-               alt="HOM.LEAGUE">
-
-        </a>
-
-        <div>
-
-          <h1>運営画面</h1>
-
-          <p>CONTROL PANEL</p>
-
-        </div>
-
-      </div>
-
-      <nav class="control-nav"
-           aria-label="サイトメニュー">
-
-        <a href="./live.html">
-          LIVE速報
-        </a>
-
-        <a href="./historical-stats.html">
-          個人成績
-        </a>
-
-      </nav>
-
-    </div>
-
-  </header>
+  <header class="header ops-header"><div class="ops-header-inner"><div class="ops-brand"><a href="../index.html" aria-label="HOME"><img src="./HOM_LEAGUE_logo_transparent.png" alt="HOM.LEAGUE"></a><div><h1>運営画面</h1><p>CONTROL PANEL</p></div></div><nav class="ops-nav" aria-label="運営メニュー"><a href="../index.html">HOME</a><a href="./control.html" aria-current="page">対局運営</a><a href="./master.html">チーム編成</a><a href="./obs-links.html">OBSリンク</a><a href="./live.html">LIVE速報</a></nav></div></header>
 
   <!-- ログイン -->
 
@@ -420,7 +382,7 @@
           </div>
         </div>
 
-        <p>上のシーズン・試合番号・卓・出場選手を登録します。試合は開始されません。</p>
+        <p>出場選手4人を登録します。公開カードに席順は表示されません。登録時の選択順は任意です。試合開始前に実際の東南西北の席順を設定してください。</p>
         <div class="operation-buttons">
           <button id="schedule-save" type="button">対戦カードを公開登録</button>
           <button id="schedule-load" type="button">登録済みカードを読み込む</button>
@@ -798,7 +760,7 @@
   <div id="status" role="status"></div>
 
   <script type="module"
-          src="./control.js"></script>
+          src="./control.js?v=4"></script>
 
 </body>
 </html>

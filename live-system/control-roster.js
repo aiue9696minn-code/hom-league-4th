@@ -308,7 +308,9 @@ export async function readRosterPlayers(winds) {
       teamId: team.id,
       teamName: team.name,
       teamColor: team.color || "#808080",
-      teamLogo: team.logo || ""
+      teamLogo: team.logo || "",
+      teamReading: team.reading || "",
+      teamOrder: Number.isInteger(team.order)?team.order:9999
     };
   });
 }

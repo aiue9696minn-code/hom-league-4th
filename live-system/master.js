@@ -2,6 +2,7 @@
 // Master Control v1.2
 
 import { auth } from "./firebase-config.js";
+import {SEASON3_TEAMS} from "./standings-engine.js?v=2";
 
 import {
   signInWithEmailAndPassword,
@@ -24,7 +25,7 @@ import {
   setPlayerActive,
   subscribeTeams,
   subscribePlayers
-} from "./master-sync.js?v=2";
+} from "./master-sync.js?v=3";
 
 import {
   isDeletedPlayer,
@@ -425,10 +426,10 @@ function renderTeams() {
       team.color || "#354761"
     );
 
-    const color = element(
-      "div",
-      "team-color"
-    );
+    const color = element("div","team-color");
+    const fallback=SEASON3_TEAMS[team.name]?.logo;
+    const logo=team.logo||(fallback?"https://homleague-3rd-season.kind-rook-9169.chatgpt.site/team-logos/"+fallback+".webp":"");
+    if(logo){try{const u=new URL(logo,location.href);if(u.protocol==="https:"){const img=element("img","master-team-logo");img.alt="";img.src=u.href;img.onerror=()=>img.remove();color.append(img)}}catch{}}
 
     const info = element(
       "div",
@@ -944,6 +945,7 @@ async function openTeamDialog(team = null) {
 
     $("team-name").value =
       team?.name || "";
+    $("team-reading").value = team?.reading || "";
 
     $("team-color").value =
       team?.color || "#FFC519";
@@ -996,6 +998,7 @@ async function submitTeam(event) {
     const team = {
       id,
       name: $("team-name").value,
+      reading: $("team-reading").value.trim(),
       color: $("team-color-code").value.trim(),
       logo,
       order: Number($("team-order").value),

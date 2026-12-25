@@ -7,6 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
 import { OFFICIAL_STAGES } from "./competition-config.js";
+import {sortPublicPlayers} from "./match-card-format.js?v=1";
 
 export const SCHEDULE_PATH = "statistics/schedule";
 
@@ -61,14 +62,15 @@ export function buildScheduledMatch(competition, table, date, time, players) {
     date,
     time: time || "",
     timezone: "Asia/Tokyo",
-    players: players.map((p, i) => ({
-      initialSeat: i,
+    players: sortPublicPlayers(players,season).map(p => ({
       id: p.id,
       name: p.name,
       teamId: p.teamId,
       teamName: p.teamName,
       teamColor: p.teamColor || "#808080",
-      teamLogo: p.teamLogo || ""
+      teamLogo: p.teamLogo || "",
+      teamReading: p.teamReading || "",
+      teamOrder: Number.isInteger(p.teamOrder)?p.teamOrder:9999
     }))
   };
 }
@@ -77,10 +79,9 @@ export function matchesScheduledRoster(schedule, table, players) {
   return schedule?.table === table &&
     Array.isArray(schedule.players) && schedule.players.length === 4 &&
     Array.isArray(players) && players.length === 4 &&
-    players.every((p, i) =>
-      schedule.players[i]?.id === p.id &&
-      schedule.players[i]?.teamId === p.teamId
-    );
+    new Set(players.map(p=>p.id)).size===4 &&
+    new Set(schedule.players.map(p=>p.id)).size===4 &&
+    players.every(p=>schedule.players.some(s=>s.id===p.id&&s.teamId===p.teamId));
 }
 
 export async function loadScheduledMatch(matchId) {

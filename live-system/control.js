@@ -21,7 +21,7 @@ import {
 import {
   createRosterFields,
   readRosterPlayers
-} from "./control-roster.js";
+} from "./control-roster.js?v=2";
 
 import {
   buildScheduledMatch,
@@ -29,7 +29,7 @@ import {
   loadScheduledMatch,
   saveScheduledMatch,
   removeScheduledMatch
-} from "./schedule-sync.js";
+} from "./schedule-sync.js?v=2";
 
 import {
   signInWithEmailAndPassword,
@@ -421,7 +421,7 @@ $("schedule-load").onclick = () => runScheduleOperation(async ({
   verifyScheduleConnection(generation);
   $("schedule-date").value = card.date;
   $("schedule-time").value = card.time || "";
-  return "登録済みの開催日・選手を読み込みました";
+  return "4選手を読み込みました。試合開始前に実際の席順を設定してください";
 });
 
 $("schedule-remove").onclick = () => runScheduleOperation(async ({
@@ -488,11 +488,12 @@ $("start-btn").onclick = async () => {
 
       if (scheduled && !matchesScheduledRoster(scheduled, table, players)) {
         throw new Error(
-          "登録済みの対戦カードと卓・選手が一致しません。カードを読み込むか事前登録を修正してください"
+          "登録済みの対戦カードと卓・出場選手が一致しません。カードを読み込むか事前登録を修正してください"
         );
       }
     }
 
+    if(competition.official&&!window.confirm("実際の席順を確認してください。\n"+players.map((p,i)=>WINDS[i]+"家："+p.name).join("\n")+"\nこの席順で試合を開始しますか？"))return;
     const match = createMatch(players);
 
     Object.assign(match, competition);

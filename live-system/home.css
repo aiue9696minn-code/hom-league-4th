@@ -168,3 +168,8 @@ footer{border-top:1px solid var(--line);max-width:1250px;margin:auto;padding:16p
  .trend-value{grid-column:2;font-size:.76rem}
  .trend-controls{flex-wrap:wrap}.trend-controls input{flex-basis:50%}
 }
+
+/* Public match cards do not imply a seat assignment. */
+.match-card .match-title{font-size:clamp(1rem,2vw,1.3rem)}
+.match-card .player-card{justify-content:center;min-height:180px;gap:4px}
+@media(max-width:760px){.match-card .player-card{min-height:135px}}

@@ -9,18 +9,16 @@
   <title>HOM.LEAGUE MASTER CONTROL</title>
 
   <link rel="stylesheet" href="./master.css">
+  <link rel="stylesheet" href="./site-theme.css?v=5">
+  <link rel="stylesheet" href="./ops-theme.css?v=1">
 </head>
 
-<body>
+<body class="league-ops">
 
-  <header class="site-header">
-    <div class="header-inner">
-      <div>
-        <h1>HOM.LEAGUE</h1>
-        <p class="season-label">
-          MASTER CONTROL
-        </p>
-      </div>
+  <header class="site-header ops-header">
+    <div class="ops-header-inner">
+      <div class="ops-brand"><a href="../index.html" aria-label="HOME"><img src="./HOM_LEAGUE_logo_transparent.png" alt="HOM.LEAGUE"></a><div><h1>チーム編成</h1><p>MASTER CONTROL</p></div></div>
+      <nav class="ops-nav" aria-label="運営メニュー"><a href="../index.html">HOME</a><a href="./control.html">対局運営</a><a href="./master.html" aria-current="page">チーム編成</a><a href="./obs-links.html">OBSリンク</a><a href="./live.html">LIVE速報</a></nav>
 
       <div class="header-actions">
         <span id="connection-status"
@@ -307,6 +305,8 @@
              type="text"
              required>
 
+      <label for="team-reading">チーム名の読み（五十音順用・任意）</label>
+      <input id="team-reading" type="text" maxlength="100" placeholder="例：りさーじ">
       <label for="team-color">
         チームカラー
       </label>
@@ -452,7 +452,7 @@
   </footer>
 
   <script type="module"
-          src="./master.js?v=2">
+          src="./master.js?v=3">
   </script>
 
 </body>
