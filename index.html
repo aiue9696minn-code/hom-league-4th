@@ -7,6 +7,7 @@
 <title>HOM.LEAGUE | 公式サイト</title>
 <link rel="stylesheet" href="./live-system/home.css?v=11">
 <link rel="stylesheet" href="./live-system/site-theme.css?v=5">
+<link rel="stylesheet" href="./live-system/records.css?v=1">
 </head>
 <body class="league-public home-public">
 <header class="league-header">
@@ -18,6 +19,7 @@
       <a href="#home" data-view="home" aria-current="page">HOME</a>
       <a href="#team-ranking" data-view="team-ranking">TEAM RANKING</a>
       <a href="#player-stats" data-view="player-stats">PLAYER STATS</a>
+      <a href="#records" data-view="records">RECORD</a>
       <a href="./live-system/live.html">LIVE速報</a>
       <a href="./live-system/historical-stats.html">歴代成績</a>
     </nav>
@@ -105,9 +107,13 @@
     <div class="stat-key" aria-label="成績の色分け"><span><i class="stat-key-swatch top"></i>上位3</span><span><i class="stat-key-swatch worst"></i>下位3</span><span class="stat-key-note">枠線が太い順に1〜3位</span></div>
     <div id="player-full" class="table-wrap" tabindex="0" role="region" aria-label="個人成績表（縦横スクロール）"></div>
   </section>
+  <section id="records" class="view" hidden>
+    <div class="section-head"><h2>個人記録</h2><a class="more" href="./live-system/historical-stats.html#records">歴代RECORDを見る</a></div>
+    <div id="stage-records" class="records-shell"></div>
+  </section>
 </main>
 
 <footer><a href="./live-system/control.html">運営画面</a><span>HOM.LEAGUE</span></footer>
-<script type="module" src="./live-system/home.js?v=11"></script>
+<script type="module" src="./live-system/home.js?v=12"></script>
 </body>
 </html>
