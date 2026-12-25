@@ -123,3 +123,22 @@ footer{border-top:1px solid var(--line);max-width:1250px;margin:auto;padding:16p
 .team-row .rank.rank-tier-final,.team-ranking-table tbody td.rank.rank-tier-final{background:#bd333e;color:#fff}
 .team-row .rank.rank-tier-semi,.team-ranking-table tbody td.rank.rank-tier-semi{background:#b85a12;color:#fff}
 .team-row .rank.rank-tier-out,.team-ranking-table tbody td.rank.rank-tier-out{background:#292d36;color:#f3f5f8}
+
+/* Larger qualification numbers; only the team ranking badges change scale. */
+.team-row.team-themed{grid-template-columns:58px minmax(0,1fr) auto}
+.team-row .rank{font-size:clamp(1.35rem,2.4vw,1.8rem);line-height:1.2;padding:6px 2px}
+.team-ranking-table th:first-child,.team-ranking-table tbody td:first-child{min-width:84px;width:84px}
+.team-ranking-table tbody td:first-child{font-size:clamp(1.4rem,2.4vw,1.85rem);line-height:1.15;text-align:center}
+/* Vertical and horizontal scrolling use one table viewport. Opaque headings and frozen
+   rank/name columns remain readable where the two sticky axes intersect. */
+#player-full{overflow:auto;max-height:70vh;max-height:min(70dvh,740px);scrollbar-gutter:stable}
+#player-full:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#player-full .player-table thead th{position:sticky;top:0;z-index:4;background:#1d304c;color:var(--gold);box-shadow:0 1px 0 #b79a5a}
+#player-full .player-table thead th:first-child,
+#player-full .player-table thead th:nth-child(2){z-index:6;background:#1d304c}
+@media(max-width:760px){
+  .team-row.team-themed{grid-template-columns:44px minmax(0,1fr) auto}
+  .team-row .rank{font-size:1.35rem;padding:5px 1px}
+  .team-ranking-table th:first-child,.team-ranking-table tbody td:first-child{min-width:68px;width:68px}
+  .team-ranking-table tbody td:first-child{font-size:1.4rem}
+}
