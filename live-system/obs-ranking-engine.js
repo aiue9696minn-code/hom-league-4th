@@ -1,4 +1,4 @@
-// HOM.LEAGUE OBS team ranking. Integer tenths, same aggregation as the website.
+// HOM.LEAGUE OBS team / player ranking. Integer tenths, same aggregation as the website.
 import {aggregateStage,finalCarry,regularStageRows,SEASON3_TEAMS} from "./standings-engine.js";
 
 function byCompletion(a,b){
@@ -26,21 +26,36 @@ export function teamRows({season,stage,records,schedule,regular}){
   }
   return data.teams;
 }
+export function playerRows({season,stage,records,schedule,regular}){
+  const legacy=season===3&&stage==="regular";
+  const carry=season===3&&stage==="final"?finalCarry(regular):null;
+  const data=legacy?regularStageRows(regular):aggregateStage({season,stage,records,schedule,carry});
+  return data.players.map(p=>{
+    const team=data.teams.find(t=>t.id===p.teamId)||data.teams.find(t=>t.name===p.team);
+    return {id:p.id||p.team+"\u0000"+p.name,name:p.name,teamName:p.team,teamId:p.teamId||team?.id||p.team,
+      teamColor:team?.teamColor||p.teamColor||"",teamLogo:team?.teamLogo||p.teamLogo||"",
+      total10:p.points10,points10:p.points10,rank:p.rank,games:p.games};
+  });
+}
+export function rankingPage(rows,kind="team",page=1){
+  return kind==="player"?rows.slice((page-1)*10,page*10):rows;
+}
 export function matchSignature(m){
   return JSON.stringify([m.matchId,m.matchNumber,m.players.map(x=>[x.teamId,x.teamName,x.id,x.points10])]);
 }
-export function buildRanking({season,stage,records=[],schedule=[],regular=null,matchNumber=null}){
+export function buildRanking({season,stage,records=[],schedule=[],regular=null,matchNumber=null,kind="team"}){
+  const rows=kind==="player"?playerRows:teamRows;
   const all=relevant(records,season,stage);
   const legacy=season===3&&stage==="regular";
-  if(legacy)return {before:teamRows({season,stage,records:[],schedule,regular}),after:teamRows({season,stage,records:[],schedule,regular}),games:[],target:null,waiting:false};
+  if(legacy)return {before:rows({season,stage,records:[],schedule,regular}),after:rows({season,stage,records:[],schedule,regular}),games:[],target:null,waiting:false};
   // Explicit match replays standings through that match number, not later matches.
   const selected=matchNumber==null?all:all.filter(m=>m.matchNumber<=matchNumber);
   // Validate all results with the shared engine before choosing an animation.
   const base={season,stage,schedule:[...schedule,...rosterCards(selected)],regular};
-  const after=teamRows({...base,records:selected});
+  const after=rows({...base,records:selected});
   const target=matchNumber==null?[...selected].sort(byCompletion).at(-1)||null:
     selected.find(m=>m.matchNumber===matchNumber)||null;
-  const before=target?teamRows({...base,records:selected.filter(m=>m.matchId!==target.matchId)}):after;
+  const before=target?rows({...base,records:selected.filter(m=>m.matchId!==target.matchId)}):after;
   return {before,after,games:selected,target,waiting:matchNumber!==null&&!target};
 }
 export function rowDeltas(before,after){
@@ -50,7 +65,7 @@ export function rowDeltas(before,after){
 }
 export function rankingSignature(model){
   return JSON.stringify({games:model.games.map(matchSignature).sort(),rows:model.after.map(t=>[
-    t.id,t.rank,t.name,t.total10,t.teamColor,t.teamLogo,t.eliminated===true
+    t.id,t.rank,t.name,t.total10,t.teamName,t.games,t.teamColor,t.teamLogo,t.eliminated===true
   ]),waiting:model.waiting});
 }
 export function sampleInputs(){
@@ -68,4 +83,21 @@ export function sampleInputs(){
 export function rankChanges(before,after){
   const old=new Map(before.map(t=>[t.id,t.rank]));
   return new Map(after.map(t=>[t.id,t.eliminated||!Number.isInteger(t.rank)||!Number.isInteger(old.get(t.id))?null:old.get(t.id)-t.rank]));
+}
+
+export function samplePlayerInputs(){
+  const base=sampleInputs(),teams=base.regular.order.slice(0,4).map(([name])=>name);
+  const match=(number,ids,points)=>{
+    const ranks=points.map(p=>1+points.filter(v=>v>p).length);
+    const players=ids.map((id,i)=>({id:"demo-player-"+id,name:"DEMO PLAYER "+String(id).padStart(2,"0"),
+      teamId:teams[i],teamName:teams[i],teamColor:SEASON3_TEAMS[teams[i]].color,
+      rank:ranks[i],score:30000+points[i]*20,points10:points[i]}));
+    return {season:3,stage:"final",official:true,matchNumber:number,matchId:"S3-FINAL-"+String(number).padStart(2,"0"),table:"A",players};
+  };
+  return {...base,records:[
+    match(1,[1,2,3,4],[520,90,-160,-450]),
+    match(2,[5,6,7,8],[-320,550,-120,-110]),
+    match(3,[9,10,11,12],[-110,-350,560,-100]),
+    match(4,[5,2,7,12],[580,-110,-310,-160])
+  ]};
 }
