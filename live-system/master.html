@@ -18,7 +18,7 @@
       <div>
         <h1>HOM.LEAGUE</h1>
         <p class="season-label">
-          4th Season / MASTER CONTROL
+          MASTER CONTROL
         </p>
       </div>
 
@@ -408,6 +408,10 @@
 
       <select id="player-team" required>
       </select>
+      <label for="player-portrait">選手紹介用画像URL（任意）</label>
+      <input id="player-portrait" type="url" maxlength="2048" placeholder="https://..." autocomplete="off">
+      <p class="help-text">本人が公開・配信への使用を了承した画像の直接URLを入力してください。保存すると公開されます。空欄で画像を削除できます。</p>
+      <img id="player-portrait-preview" alt="登録画像のプレビュー" style="width:100%;max-height:170px;object-fit:contain;background:#101e36" referrerpolicy="no-referrer" hidden>
 
       <label class="checkbox-row">
 
@@ -443,12 +447,12 @@
   </dialog>
 
   <footer class="site-footer">
-    HOM.LEAGUE 4th Season
+    HOM.LEAGUE
     / MASTER CONTROL SYSTEM
   </footer>
 
   <script type="module"
-          src="./master.js">
+          src="./master.js?v=2">
   </script>
 
 </body>
