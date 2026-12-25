@@ -145,3 +145,17 @@ footer{height:34px;display:flex;justify-content:space-between;align-items:center
 #canvas[data-ranking="player"] #ranking.page-reveal{animation:player-page-reveal .42s ease-out both}
 @keyframes player-page-reveal{from{opacity:0;transform:translateY(13px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){#canvas[data-ranking="player"] #ranking.page-reveal{animation:none}}
+
+/* Match header geometry to row content: row borders add 8px left / 1px right.
+   The rank heading follows the number, not the separate rank-change arrow. */
+#canvas .columns{padding-left:31px;padding-right:24px}
+#canvas[data-ranking="team"]:not([data-mode="static"]) .rank-cell{
+  display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;justify-items:center
+}
+#canvas[data-ranking="team"]:not([data-mode="static"]) .rank-cell .rank{width:72px;min-width:72px}
+#canvas[data-ranking="team"]:not([data-mode="static"]) .columns>span:first-child{width:72px;justify-self:start;text-align:center}
+#canvas[data-ranking="team"] .columns>span:nth-child(2){padding-left:130px}
+#canvas[data-ranking="player"] .columns>span:nth-child(2){padding-left:128px}
+#canvas .columns>span:nth-child(n+3){padding-right:18px}
+#canvas[data-ranking="player"] .columns>span:nth-child(3){padding-right:20px}
+#canvas[data-ranking="player"] .columns>span:nth-child(4){padding-right:0}
