@@ -131,3 +131,17 @@ footer{height:34px;display:flex;justify-content:space-between;align-items:center
 #canvas[data-ranking="player"] .total{font-size:clamp(38px,calc(var(--row-height)*.59),54px);padding-right:20px}
 #canvas[data-ranking="player"] .player-name{font-size:clamp(30px,calc(var(--row-height)*.46),43px)}
 #canvas[data-ranking="player"] .player-name.long{font-size:clamp(23px,calc(var(--row-height)*.35),35px)}
+
+/* Qualification position badges are independent from team colors and rank movement arrows. */
+#canvas[data-ranking="team"] .rank-cell .rank{min-width:68px;padding:6px 5px;border-radius:6px;color:#fff;text-shadow:0 1px 2px #0005}
+#canvas[data-ranking="team"] .rank.rank-tier-final{background:#bd333e}
+#canvas[data-ranking="team"] .rank.rank-tier-semi{background:#b85a12}
+#canvas[data-ranking="team"] .rank.rank-tier-out{background:#292d36;color:#f3f5f8}
+#canvas[data-ranking="team"][data-mode="static"] .columns,
+#canvas[data-ranking="team"][data-mode="static"] .team-row{grid-template-columns:118px minmax(0,1fr) 430px}
+#canvas[data-ranking="team"][data-mode="static"] .columns>span:nth-child(3){display:none}
+#canvas[data-ranking="team"][data-mode="static"] .rank-cell{gap:0}
+#canvas[data-ranking="team"][data-mode="static"] .total{font-size:clamp(38px,calc(var(--row-height)*.58),55px)}
+#canvas[data-ranking="player"] #ranking.page-reveal{animation:player-page-reveal .42s ease-out both}
+@keyframes player-page-reveal{from{opacity:0;transform:translateY(13px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){#canvas[data-ranking="player"] #ranking.page-reveal{animation:none}}
