@@ -1,6 +1,6 @@
 import {SEASON3_TEAMS,SEASON3_REGULAR_URL,readSeason3Regular} from "./standings-engine.js";
 import {OFFICIAL_STAGES,STAGE_LABELS} from "./competition-config.js";
-import {buildRanking,rowDeltas,rankingSignature,matchSignature,sampleInputs,samplePlayerInputs,rankChanges,rankingPage} from "./obs-ranking-engine.js?v=3";
+import {buildRanking,rowDeltas,rankingSignature,matchSignature,sampleInputs,samplePlayerInputs,rankChanges,rankingPage,rankingContext,seasonLabel} from "./obs-ranking-engine.js?v=5";
 import {stageProgress,progressText} from "./match-progress.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
 let readPublic,readRegularLive;
@@ -17,8 +17,10 @@ const lifecycle=window.homObsLifecycle;
 const sceneMode=!!window.obsstudio&&query.get("trigger")!=="load"&&!!lifecycle;
 let onAir=!sceneMode||lifecycle.isOnAir(),enterPending=sceneMode&&onAir;
 const seasonValue=Number(query.get("season"));
-const season=demo?3:Number.isInteger(seasonValue)&&seasonValue>=1&&seasonValue<=99?seasonValue:3;
-const stage=demo?"final":OFFICIAL_STAGES.includes(query.get("stage"))?query.get("stage"):season===3?"final":"regular";
+const pinnedSeason=Number.isInteger(seasonValue)&&seasonValue>=1&&seasonValue<=99?seasonValue:null;
+const pinnedStage=OFFICIAL_STAGES.includes(query.get("stage"))?query.get("stage"):null;
+let season=pinnedSeason||(demo&&kind==="player"?4:3);
+let stage=pinnedStage||(season===3?"final":"regular");
 const matchValue=Number(query.get("match"));
 const matchNumber=!demo&&Number.isInteger(matchValue)&&matchValue>0?matchValue:null;
 const staticMode=query.get("mode")==="static";
@@ -42,9 +44,11 @@ updateReplayButton();
 const errors={};
 let latest=null, displayed=null, animating=false, queued=false, feedLive=false, initialRegularBusy=false, introSerial=0, replayQueued=false, animationSerial=0;
 const mapNodes=new Map();
-const seasonText=n=>n+(n===1?"ST":n===2?"ND":n===3?"RD":"TH")+" SEASON";
-$("season").textContent=seasonText(season)+" · "+STAGE_LABELS[stage];
-$("intro-season").textContent=$("season").textContent;
+function updateSeasonLabel(){
+  const label=seasonLabel(season)+" · "+STAGE_LABELS[stage];
+  $("season").textContent=label;$("intro-season").textContent=label;
+}
+updateSeasonLabel();
 $("demo-label").hidden=!demo;updateProgress(null);
 function fit(){ $("canvas").style.setProperty("--scale",Math.min(innerWidth/1920,innerHeight/1080)); }
 fit();addEventListener("resize",fit);
@@ -54,7 +58,7 @@ function safeLogo(value){
   try{const u=new URL(value,location.href);return ["http:","https:"].includes(u.protocol)?u.href:"";}catch{return "";}
 }
 function branding(t){
-  const base=season===3?SEASON3_TEAMS[t.teamName||t.name]:null;
+  const base=season===3||demo?SEASON3_TEAMS[t.teamName||t.name]:null;
   const color=/^#[0-9a-f]{6}$/i.test(t.teamColor||"")?t.teamColor:base?.color||"#637998";
   const fallback=base?.logo?"https://homleague-3rd-season.kind-rook-9169.chatgpt.site/team-logos/"+base.logo+".webp":"";
   return {color,logo:safeLogo(t.teamLogo)||safeLogo(fallback),fallback:safeLogo(fallback)};
@@ -83,7 +87,7 @@ function makeRow(t){
   const node=el("article","team-row no-move");
   const rank=el("span","rank",t.rank??"—");
   const rankCell=el("div","rank-cell"),change=el("span","rank-change");
-  rankCell.append(rank,change);
+  rankCell.append(rank);if(kind==="team")rankCell.append(change);
   const info=el("div","team-brand");
   const theme=branding(t);
   const title=el("span","team-name"+(t.name.length>22?" long":""),t.name);
@@ -93,7 +97,10 @@ function makeRow(t){
     info.append(logo,identity);
   }else info.append(logo,title);
   const delta=numberBox("delta"),total=numberBox("total");
-  node.append(ghost,rankCell,info,delta,total);
+  if(kind==="player"){
+    const games=el("div","player-games",Number.isInteger(t.games)?t.games:"—");
+    node.append(ghost,rankCell,info,total,games);
+  }else node.append(ghost,rankCell,info,delta,total);
   const light=!t.eliminated&&(t.teamName||t.name).toLowerCase()==="mavericks";
   node.classList.toggle("light",light);node.classList.toggle("eliminated",!!t.eliminated);
   node.style.setProperty("--team-accent",light?"#fff":theme.color);
@@ -168,8 +175,8 @@ function showEmpty(message){
   setPhase("データ待機中");$("status").textContent=message;
 }
 function staticView(model,enter=false){
-  $("match-label").textContent=matchLabel(model);
-  setPhase(model.waiting?"結果確定待ち":model.target?"終了時点":season===3&&stage==="final"?"持ち越しポイント":"現在の順位");
+  $("match-label").textContent=kind==="player"&&matchNumber===null?"公式成績":matchLabel(model);
+  setPhase(model.waiting?"結果確定待ち":kind==="player"?"現在の順位":model.target?"終了時点":season===3&&stage==="final"?"持ち越しポイント":"現在の順位");
   pageStatus(model.after);
   if(!viewRows(model.after).length){showEmpty(model.after.length?"このページに該当する選手はいません":"公式成績・対戦カードの公開をお待ちください");updateProgress(model);return;}
   mountRows(model.after,model.after);
@@ -289,6 +296,20 @@ function present(force=false){
   if(animating){queued=true;return;}
   const model=latest,previous=displayed;
   if(!force&&previous&&rankingSignature(previous)===rankingSignature(model)){updateStatus(model);return;}
+  // Individual points and appearances are always final values. Only entering the scene plays the HUD.
+  if(kind==="player"){
+    staticView(model,false);displayed=model;
+    if((!previous||force||!viewRows(previous.after).length)&&viewRows(model.after).length&&!staticMode){
+      const serial=++animationSerial;
+      animating=true;$("sound-button").textContent="音を有効にする";
+      void intro().then(()=>{
+        if(serial!==animationSerial||!onAir)return;
+        animating=false;$("sound-button").textContent="音ありで再生";
+        const replay=replayQueued;replayQueued=false;queued=false;present(replay);
+      }).catch(fail);
+    }
+    return;
+  }
   if(staticMode||model.waiting||(!model.target&&!previous)||!viewRows(model.after).length){
     staticView(model,!previous||force);displayed=model;return;
   }
@@ -307,8 +328,18 @@ function fail(error){
   cancelAnimation();
   showEmpty(error?.message||"成績表示に失敗しました");
 }
+function todayJST(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
 function refreshModel(){
-  if(data.records===null||data.schedule===null||season===3&&!data.regular){
+  if(!demo&&data.records!==null&&data.schedule!==null&&data.settings!==null){
+    const next=rankingContext({season:pinnedSeason,stage:pinnedStage,records:data.records,schedule:data.schedule,settings:data.settings,today:todayJST()});
+    if(next.season!==season||next.stage!==stage){
+      cancelAnimation();latest=null;displayed=null;enterPending=onAir;
+      season=data.season=next.season;stage=data.stage=next.stage;data.regular=null;delete errors.regular;
+      updateSeasonLabel();showEmpty("公式成績を読み込み中…");
+      if(season===3)void loadRegular();
+    }
+  }
+  if(data.records===null||data.schedule===null||data.settings===null||season===3&&!data.regular){
     updateProgress(null);
     if(!latest&&Object.keys(errors).length)showEmpty(Object.values(errors).join(" ／ "));
     return;
@@ -317,10 +348,12 @@ function refreshModel(){
   catch(e){if(!latest)showEmpty(e.message);else $("status").textContent="更新確認中 · "+e.message+"（前回の表示を維持）";}
 }
 async function loadRegular(){
-  if(initialRegularBusy)return;initialRegularBusy=true;
-  try{data.regular=kind==="player"&&stage==="regular"&&readRegularLive?await readRegularLive():readSeason3Regular(await readPublic(SEASON3_REGULAR_URL,true));delete errors.regular;}
-  catch{errors.regular="レギュラー成績を取得できません";}
-  finally{initialRegularBusy=false;refreshModel();}
+  if(initialRegularBusy||season!==3)return;initialRegularBusy=true;
+  const requestedStage=stage;
+  try{const regular=kind==="player"&&requestedStage==="regular"&&readRegularLive?await readRegularLive():readSeason3Regular(await readPublic(SEASON3_REGULAR_URL,true));
+    if(season===3&&stage===requestedStage){data.regular=regular;delete errors.regular;}}
+  catch{if(season===3&&stage===requestedStage)errors.regular="レギュラー成績を取得できません";}
+  finally{initialRegularBusy=false;refreshModel();if(season===3&&stage!==requestedStage&&!data.regular)void loadRegular();}
 }
 if(sceneMode)lifecycle.subscribe(active=>{
   if(active===onAir)return;
@@ -337,16 +370,29 @@ $("sound-button").onclick=()=>{
   // Browser autoplay permission is acquired from this direct user interaction.
   if(!onAir)return;
   if(!animating)present(true);
-  else{if(audioBlocked)playCue("click");replayQueued=true;$("sound-button").textContent="音あり再生待ち";}
+  else{if(audioBlocked)playCue(kind==="player"?"intro":"click");if(kind==="team"){replayQueued=true;$("sound-button").textContent="音あり再生待ち";}}
 };
 if(demo){
-  Object.assign(data,kind==="player"?samplePlayerInputs():sampleInputs());latest=buildRanking(data);present();
+  const sample=kind==="player"?samplePlayerInputs():sampleInputs();
+  // Demonstration data can preview a future season without publishing any results.
+  if(season!==3||stage!=="final"){
+    sample.records=sample.records.map(m=>({...m,season,stage,matchId:`S${season}-${stage.toUpperCase()}-${m.matchNumber}`}));
+    sample.season=season;sample.stage=stage;
+  }
+  if(season===3&&stage==="regular"){
+    // The historical regular aggregation takes CSV-shaped player rows; keep demo in a supported stage.
+    stage=sample.stage="final";sample.records=sample.records.map(m=>({...m,stage,matchId:`S3-FINAL-${m.matchNumber}`}));
+    data.stage=stage;updateSeasonLabel();
+  }
+  Object.assign(data,sample);
+  if(season>3)data.settings={[season]:{version:1,season,stages:{regular:{enabled:true,maxMatches:80},semifinal:{enabled:stage==="semifinal",maxMatches:stage==="semifinal"?16:null},final:{enabled:true,maxMatches:16}}}};
+  latest=buildRanking(data);present();
 }else{
   const feed=await import("./public-stats-feed.js").catch(()=>null);
   if(!feed){showEmpty("公式成績の読み込みモジュールを取得できません");}
   else {
   readPublic=feed.readPublic;readRegularLive=feed.readRegularLive;
-  if(season===3&&stage==="regular"){data.records=[];data.schedule=[];void loadRegular();setInterval(loadRegular,60000);}
+  if(pinnedSeason===3&&pinnedStage==="regular"){data.records=[];data.schedule=[];data.settings={};void loadRegular();setInterval(loadRegular,60000);}
   else {
   feed.startPublicFeed({keys:["schedule","results","settings"],onData(key,value,isLive){
     data[key==="results"?"records":key]=value;delete errors[key];
@@ -355,10 +401,12 @@ if(demo){
   },onError(key){
     errors[key]=key==="schedule"?"対戦カードを取得できません":key==="settings"?"大会設定を取得できません":"公式成績を取得できません";
     if(key==="schedule"&&data.schedule===null)data.schedule=[];
+    if(key==="settings"&&data.settings===null)data.settings={};
     if(key==="results")feedLive=false;
     refreshModel();if(latest&&!animating)updateStatus(latest);
   }});
-  if(season===3){void loadRegular();setInterval(loadRegular,60000);}
+  if(season===3)void loadRegular();
+  setInterval(()=>{if(season===3)void loadRegular();else if(!pinnedStage)refreshModel();},60000);
   }
   }
 }
