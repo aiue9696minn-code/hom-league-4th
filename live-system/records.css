@@ -20,6 +20,8 @@
 .record-metric-top{box-shadow:inset 0 0 0 1px var(--record-pink)}.record-metric-bottom{box-shadow:inset 0 0 0 1px var(--record-blue)}
 .record-label,.record-detail{font-size:.76rem;font-weight:700}.record-detail{font-variant-numeric:tabular-nums;opacity:.85}
 .record-empty{color:#a9b8ce;font-size:.84rem;padding:12px 0}
-.records-shell .light-team{color:#111b2b}.records-shell .light-team .record-value{color:#111b2b}
+/* RECORD cards keep their dark background even for white-team branding. */
+.records-shell .record-row.light-team,.records-shell .record-metric.light-team{color:#f3f6fc}
+.records-shell .light-team .record-value{color:inherit}
 .record-jump{display:inline-block;margin:8px 0;color:#e6c477;font-weight:800}
 @media(max-width:650px){.record-boards{grid-template-columns:1fr}.record-row{grid-template-columns:36px minmax(0,1fr) auto;padding:7px}.record-value{font-size:1rem}.record-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.record-toolbar select{min-width:180px}}
