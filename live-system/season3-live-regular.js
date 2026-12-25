@@ -1,5 +1,5 @@
 // 3rd Season regular: published match/hand data + verified 108-match baseline.
-import {parseCSV,readSeason3Regular,SEASON3_REGULAR_URL} from "./standings-engine.js";
+import {parseCSV,readSeason3Regular,SEASON3_REGULAR_URL} from "./standings-engine.js?v=2";
 import {SEASON3_STATS,SEASON3_STATS_META} from "./historical-stats-season3.js";
 import {getHistoricalPlayerByName} from "./historical-players.js";
 export const SEASON3_HAND_URL=SEASON3_REGULAR_URL.replace("gid=1001379806","gid=393211329");
