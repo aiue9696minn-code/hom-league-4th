@@ -24,7 +24,7 @@ import {
   setPlayerActive,
   subscribeTeams,
   subscribePlayers
-} from "./master-sync.js";
+} from "./master-sync.js?v=2";
 
 import {
   isDeletedPlayer,
@@ -1102,6 +1102,8 @@ async function openPlayerDialog(
 
     $("player-name").value =
       player?.name || "";
+    $("player-portrait").value = player?.portraitUrl || "";
+    previewPortrait();
 
     renderPlayerTeamOptions(
       player?.teamId || ""
@@ -1118,6 +1120,17 @@ async function openPlayerDialog(
   });
 }
 
+function previewPortrait(){
+  const img=$("player-portrait-preview");
+  img.hidden=true;img.removeAttribute("src");
+  try{
+    const u=new URL($("player-portrait").value.trim());
+    if(u.protocol!=="https:"||u.username||u.password)return;
+    img.onload=()=>img.hidden=false;img.onerror=()=>img.hidden=true;
+    img.src=u.href;
+  }catch{}
+}
+
 async function submitPlayer(event) {
   event.preventDefault();
 
@@ -1126,6 +1139,7 @@ async function submitPlayer(event) {
       id: $("player-id").value,
       name: $("player-name").value,
       teamId: $("player-team").value,
+      portraitUrl: $("player-portrait").value.trim(),
       active: $("player-active").checked
     };
 
@@ -1590,6 +1604,7 @@ function bindEvents() {
     "submit",
     submitPlayer
   );
+  $("player-portrait").addEventListener("change",previewPortrait);
 
   $("team-cancel-btn").onclick = () => {
     if (!busy) {
