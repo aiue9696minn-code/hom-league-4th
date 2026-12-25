@@ -2,7 +2,7 @@ import {stageProgress,teamProgress,progressText} from "./match-progress.js?v=1";
 import {metricHighlights,decorateMetricCell} from "./stat-highlights.js?v=2";
 import {
   OFFICIAL_STAGES, STAGE_LABELS, getCompetitionSettings, teamRankTier
-} from "./competition-config.js?v=2";
+} from "./competition-config.js?v=3";
 import {
   SEASON3_TEAMS, SEASON3_REGULAR_URL, readSeason3Regular,
   finalCarry, aggregateStage, regularStageRows
