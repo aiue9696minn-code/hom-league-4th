@@ -1,5 +1,5 @@
 import {SEASON3_TEAMS,SEASON3_REGULAR_URL,readSeason3Regular} from "./standings-engine.js";
-import {OFFICIAL_STAGES,STAGE_LABELS} from "./competition-config.js";
+import {OFFICIAL_STAGES,STAGE_LABELS,teamRankTier} from "./competition-config.js?v=2";
 import {buildRanking,rowDeltas,rankingSignature,matchSignature,sampleInputs,samplePlayerInputs,rankChanges,rankingPage,rankingContext,seasonLabel} from "./obs-ranking-engine.js?v=5";
 import {stageProgress,progressText} from "./match-progress.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
@@ -10,7 +10,10 @@ const query=new URLSearchParams(location.search);
 const demo=query.get("demo")==="1";
 const kind=$("canvas").dataset.ranking==="player"?"player":"team";
 const pageValue=Number(query.get("page"));
-const page=kind==="player"&&Number.isInteger(pageValue)&&pageValue>=1&&pageValue<=999?pageValue:1;
+const fixedPage=kind==="player"&&Number.isInteger(pageValue)&&pageValue>=1&&pageValue<=999?pageValue:null;
+const autoPage=kind==="player"&&fixedPage===null;
+let page=fixedPage||1,pageTimer=null;
+const PAGE_MS=12000;
 const viewRows=rows=>rankingPage(rows,kind,page);
 const lifecycle=window.homObsLifecycle;
 // Ordinary browser demos still start at load. Inside OBS, wait for the program activation event.
@@ -24,6 +27,8 @@ let stage=pinnedStage||(season===3?"final":"regular");
 const matchValue=Number(query.get("match"));
 const matchNumber=!demo&&Number.isInteger(matchValue)&&matchValue>0?matchValue:null;
 const staticMode=query.get("mode")==="static";
+const pregame=kind==="team"&&staticMode;
+if(pregame)$("canvas").dataset.mode="static";
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const data={season,stage,records:null,schedule:null,regular:null,settings:null,matchNumber,kind};
 const soundEnabled=query.get("sound")!=="0";
@@ -87,7 +92,7 @@ function makeRow(t){
   const node=el("article","team-row no-move");
   const rank=el("span","rank",t.rank??"—");
   const rankCell=el("div","rank-cell"),change=el("span","rank-change");
-  rankCell.append(rank);if(kind==="team")rankCell.append(change);
+  rankCell.append(rank);if(kind==="team"&&!pregame)rankCell.append(change);
   const info=el("div","team-brand");
   const theme=branding(t);
   const title=el("span","team-name"+(t.name.length>22?" long":""),t.name);
@@ -100,13 +105,22 @@ function makeRow(t){
   if(kind==="player"){
     const games=el("div","player-games",Number.isInteger(t.games)?t.games:"—");
     node.append(ghost,rankCell,info,total,games);
-  }else node.append(ghost,rankCell,info,delta,total);
+  }else if(pregame)node.append(ghost,rankCell,info,total);
+  else node.append(ghost,rankCell,info,delta,total);
   const light=!t.eliminated&&(t.teamName||t.name).toLowerCase()==="mavericks";
   node.classList.toggle("light",light);node.classList.toggle("eliminated",!!t.eliminated);
   node.style.setProperty("--team-accent",light?"#fff":theme.color);
   node.style.setProperty("--team-front",light?"#f7f8fa":blend(theme.color,.61));
   node.style.setProperty("--team-back",light?"#cbd2dd":blend(theme.color,.27));
-  return {node,rank,change,total,delta,team:t};
+  const item={node,rank,change,total,delta,team:t};
+  setRankTier(item,t.rank);
+  return item;
+}
+function setRankTier(item,rank){
+  if(kind!=="team")return;
+  item.shownRank=rank;
+  item.rank.classList.remove("rank-tier-final","rank-tier-semi","rank-tier-out");
+  item.rank.classList.add("rank-tier-"+teamRankTier(rank,{season,stage,settings:data.settings,eliminated:item.team.eliminated}));
 }
 function rowHeight(count){return Math.min(98,Math.floor((805-5*(count-1))/Math.max(count,1)));}
 function position(item,index,h){item.node.style.setProperty("--position",index*(h+5)+"px");}
@@ -146,7 +160,7 @@ function mountRows(before,after){
   mapNodes.clear();$("ranking").replaceChildren();
   function add(t,i,hidden=false){
     const item=makeRow(next.get(t.id)||t);
-    item.rank.textContent=t.rank??"—";setNumber(item.total,t.eliminated?null:t.total10);
+    item.rank.textContent=t.rank??"—";setRankTier(item,t.rank);setNumber(item.total,t.eliminated?null:t.total10);
     item.start=t.eliminated?null:t.total10;item.node.style.setProperty("--entry-order",i);
     item.node.hidden=hidden;
     mapNodes.set(t.id,item);position(item,i,h);$("ranking").append(item.node);
@@ -165,6 +179,7 @@ function matchLabel(model){
 }
 function updateStatus(model){
   updateProgress(model);
+  for(const item of mapNodes.values())setRankTier(item,item.shownRank);
   if(demo){$("status").textContent="演出確認用の架空ポイント · 実際の記録には反映されません";return;}
   const issues=Object.values(errors);
   $("status").textContent=issues.length?"公式成績 · "+issues.join(" ／ "):
@@ -175,8 +190,9 @@ function showEmpty(message){
   setPhase("データ待機中");$("status").textContent=message;
 }
 function staticView(model,enter=false){
-  $("match-label").textContent=kind==="player"&&matchNumber===null?"公式成績":matchLabel(model);
-  setPhase(model.waiting?"結果確定待ち":kind==="player"?"現在の順位":model.target?"終了時点":season===3&&stage==="final"?"持ち越しポイント":"現在の順位");
+  if(autoPage)page=Math.min(page,Math.max(1,Math.ceil(model.after.length/10)));
+  $("match-label").textContent=(kind==="player"||pregame)&&matchNumber===null?"公式成績":matchLabel(model);
+  setPhase(model.waiting?"結果確定待ち":kind==="player"||pregame?"現在の順位":model.target?"終了時点":season===3&&stage==="final"?"持ち越しポイント":"現在の順位");
   pageStatus(model.after);
   if(!viewRows(model.after).length){showEmpty(model.after.length?"このページに該当する選手はいません":"公式成績・対戦カードの公開をお待ちください");updateProgress(model);return;}
   mountRows(model.after,model.after);
@@ -216,7 +232,27 @@ function countPoints(after,duration,serial){
     requestAnimationFrame(tick);
   });
 }
+function stopPageRotation(){
+  if(pageTimer!==null)clearTimeout(pageTimer);
+  pageTimer=null;$("ranking").classList.remove("page-reveal");
+}
+function armPageRotation(){
+  const pages=Math.ceil((latest?.after.length||0)/10);
+  if(!autoPage||!onAir||animating||pages<=1){stopPageRotation();return;}
+  if(pageTimer!==null)return;
+  pageTimer=setTimeout(()=>{
+    pageTimer=null;
+    if(!onAir||animating||!latest)return;
+    const count=Math.ceil(latest.after.length/10);
+    if(count<=1){page=1;return;}
+    page=page%count+1;
+    staticView(latest);displayed=latest;
+    if(!reduced){const board=$("ranking");board.classList.remove("page-reveal");void board.offsetWidth;board.classList.add("page-reveal");}
+    armPageRotation();
+  },PAGE_MS);
+}
 function cancelAnimation(){
+  stopPageRotation();
   animationSerial++;introSerial++;playSerial++;
   cuePlayer.pause();
   $("canvas").classList.remove("intro");
@@ -261,7 +297,7 @@ async function animate(before,model,label,enter=false,doneBefore=null){
     const item=mapNodes.get(t.id),change=changes.get(t.id);
     if(item.node.hidden){item.node.hidden=false;item.node.classList.add("rank-entering");}
     if(change)item.node.classList.add("rank-moving",change>0?"up-lock":"down-lock");
-    position(item,i,h);item.rank.textContent=t.rank??"—";setRankChange(item,change);
+    position(item,i,h);item.rank.textContent=t.rank??"—";setRankTier(item,t.rank);setRankChange(item,change);
     if(kind==="player"&&!beforeIds.has(t.id)&&t.rank!=null){
       item.change.classList.add("new");item.change.textContent="NEW";item.change.setAttribute("aria-label","初登場");
     }
@@ -289,25 +325,27 @@ function changeLabel(previous,model){
 function present(force=false){
   if(!latest)return;
   if(!onAir){
+    stopPageRotation();
     if(animating)cancelAnimation();
     staticView(latest,false);displayed=latest;return;
   }
   if(enterPending){force=true;enterPending=false;}
   if(animating){queued=true;return;}
   const model=latest,previous=displayed;
-  if(!force&&previous&&rankingSignature(previous)===rankingSignature(model)){updateStatus(model);return;}
+  if(!force&&previous&&rankingSignature(previous)===rankingSignature(model)){updateStatus(model);if(kind==="player")armPageRotation();return;}
   // Individual points and appearances are always final values. Only entering the scene plays the HUD.
   if(kind==="player"){
     staticView(model,false);displayed=model;
     if((!previous||force||!viewRows(previous.after).length)&&viewRows(model.after).length&&!staticMode){
+      stopPageRotation();
       const serial=++animationSerial;
       animating=true;$("sound-button").textContent="音を有効にする";
       void intro().then(()=>{
         if(serial!==animationSerial||!onAir)return;
         animating=false;$("sound-button").textContent="音ありで再生";
-        const replay=replayQueued;replayQueued=false;queued=false;present(replay);
+        const replay=replayQueued;replayQueued=false;queued=false;present(replay);armPageRotation();
       }).catch(fail);
-    }
+    }else armPageRotation();
     return;
   }
   if(staticMode||model.waiting||(!model.target&&!previous)||!viewRows(model.after).length){
@@ -333,7 +371,7 @@ function refreshModel(){
   if(!demo&&data.records!==null&&data.schedule!==null&&data.settings!==null){
     const next=rankingContext({season:pinnedSeason,stage:pinnedStage,records:data.records,schedule:data.schedule,settings:data.settings,today:todayJST()});
     if(next.season!==season||next.stage!==stage){
-      cancelAnimation();latest=null;displayed=null;enterPending=onAir;
+      cancelAnimation();if(autoPage)page=1;latest=null;displayed=null;enterPending=onAir;
       season=data.season=next.season;stage=data.stage=next.stage;data.regular=null;delete errors.regular;
       updateSeasonLabel();showEmpty("公式成績を読み込み中…");
       if(season===3)void loadRegular();
@@ -363,6 +401,7 @@ if(sceneMode)lifecycle.subscribe(active=>{
     if(latest){staticView(latest,false);displayed=latest;}
     return;
   }
+  if(autoPage)page=1;
   enterPending=true;present(true);
 });
 addEventListener("keydown",e=>{if(e.key.toLowerCase()==="r"&&!animating&&onAir)present(true);});
@@ -384,8 +423,17 @@ if(demo){
     stage=sample.stage="final";sample.records=sample.records.map(m=>({...m,stage,matchId:`S3-FINAL-${m.matchNumber}`}));
     data.stage=stage;updateSeasonLabel();
   }
+  if(kind==="team"&&season>3&&stage==="regular"){
+    // Eight fictional team rows make both qualification cutoffs previewable.
+    const extra=sample.regular.order.slice(4,8).map(([name],i)=>({
+      id:"demo-extra-"+i,name:"DEMO "+(i+5),teamId:name,teamName:name,teamColor:SEASON3_TEAMS[name].color,
+      rank:i+1,score:[41000,32000,26000,21000][i],points10:[410,120,-140,-390][i]
+    }));
+    sample.records.push({season,stage,official:true,matchNumber:2,matchId:`S${season}-REGULAR-2`,table:"A",players:extra});
+  }
   Object.assign(data,sample);
-  if(season>3)data.settings={[season]:{version:1,season,stages:{regular:{enabled:true,maxMatches:80},semifinal:{enabled:stage==="semifinal",maxMatches:stage==="semifinal"?16:null},final:{enabled:true,maxMatches:16}}}};
+  const demoSemi=stage==="semifinal"||query.get("semi")==="1";
+  if(season>3)data.settings={[season]:{version:1,season,stages:{regular:{enabled:true,maxMatches:80},semifinal:{enabled:demoSemi,maxMatches:demoSemi?16:null},final:{enabled:true,maxMatches:16}}}};
   latest=buildRanking(data);present();
 }else{
   const feed=await import("./public-stats-feed.js").catch(()=>null);
