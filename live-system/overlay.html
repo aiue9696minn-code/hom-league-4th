@@ -14,8 +14,8 @@
 
   <title>HOM.LEAGUE OBS OVERLAY</title>
 
-  <link rel="stylesheet"
-        href="./overlay.css">
+  <link rel="stylesheet" href="./site-theme.css?v=5">
+  <link rel="stylesheet" href="./overlay.css?v=3">
 
 </head>
 
@@ -40,7 +40,7 @@
           <h1>HOM.LEAGUE</h1>
 
           <span class="season-label">
-            4th Season
+            HOM.LEAGUE
           </span>
 
         </div>
@@ -123,6 +123,12 @@
     </section>
 
     <!-- ==================== -->
+    <!-- DORA DISPLAY -->
+    <section id="dora-panel" class="overlay-panel dora-panel" data-part="dora">
+      <h2 class="overlay-section-title">ドラ表示牌</h2>
+      <div id="dora-tiles" class="dora-tiles"></div>
+    </section>
+
     <!-- LAST HAND RESULT -->
     <!-- ==================== -->
 
@@ -210,6 +216,7 @@
       "all",
       "score",
       "round",
+      "dora",
       "hand",
       "final"
     ];
@@ -240,7 +247,7 @@
   <!-- ==================== -->
 
   <script type="module"
-          src="./display.js?v=5"></script>
+          src="./display.js?v=6"></script>
 
 </body>
 

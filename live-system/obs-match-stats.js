@@ -1,10 +1,11 @@
+import {matchCardPosition} from "./match-card-format.js?v=3";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {startPublicFeed} from "./public-stats-feed.js?v=4";
 import {SEASON3_TEAMS} from "./standings-engine.js?v=2";
 import {isMatchSummary,readDetail} from "./match-detail-engine.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
 const $=id=>document.getElementById(id),canvas=$("canvas"),q=new URLSearchParams(location.search);
-const demo=!REHEARSAL&&q.get("demo")==="1",trend=q.get("view")==="trend",lifecycle=window.homObsLifecycle,sceneMode=!!window.obsstudio&&q.get("trigger")!=="load"&&!!lifecycle;
+const demo=!REHEARSAL&&q.get("demo")==="1",trend=q.get("view")==="trend",resultOnly=q.get("view")==="result",lifecycle=window.homObsLifecycle,sceneMode=!!window.obsstudio&&q.get("trigger")!=="load"&&!!lifecycle;
 let onAir=!sceneMode||lifecycle.isOnAir(),current=null,played=false,timer,serial=0;
 const browserDemo=demo&&!window.obsstudio;
 const cue=new Audio(CUES.intro);cue.preload="auto";cue.muted=false;cue.volume=.72;
@@ -47,7 +48,7 @@ $("sound-button").onclick=intro;
 if($("audio-start-button"))$("audio-start-button").onclick=intro;
 function select(records){return records.filter(isMatchSummary).filter(m=>(!q.has("season")||m.season===Number(q.get("season")))&&(!q.has("stage")||m.stage===q.get("stage"))&&(!q.has("table")||String(m.table).replace("卓","")===q.get("table").replace("卓",""))&&(!q.has("match")||m.matchId===q.get("match")||String(m.matchNumber)===q.get("match"))).sort((a,b)=>(Number(b.finishedAt)||0)-(Number(a.finishedAt)||0)||b.season-a.season||["regular","semifinal","final"].indexOf(b.stage)-["regular","semifinal","final"].indexOf(a.stage)||b.matchNumber-a.matchNumber)[0]||null}
 function seasonText(n){return n+(n%100>=11&&n%100<=13?"th":({1:"st",2:"nd",3:"rd"}[n%10]||"th"))+" SEASON"}
-function matchLabel(m){const n=m.matchNumber,stage={regular:"REGULAR",semifinal:"SEMI FINAL",final:"FINAL"}[m.stage];return stage+" ／ 第"+(Number.isInteger(m.section)?m.section:Math.ceil(n/2))+"節 第"+((n-1)%2+1)+"試合"+(m.table?" "+String(m.table).replace("卓","")+"卓":"")}
+function matchLabel(m){const p=matchCardPosition(m),stage={regular:"REGULAR",semifinal:"SEMI FINAL",final:"FINAL"}[m.stage];return stage+" ／ "+p.sectionLabel+" "+p.gameLabel+(m.table?" "+String(m.table).replace("卓","")+"卓":"")}
 function svg(tag,attrs,txt){const n=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(txt!=null)n.textContent=txt;return n}
 function chart(m){const panel=elem("div","trend-panel"),d=readDetail(m);if(!d){panel.append(elem("div","trend-empty","局ごとの持ち点データが未収録です"));return panel}
 const w=1680,h=550,l=105,r=40,top=22,bot=85,all=d.steps.flatMap(s=>s.scores),min=Math.floor(Math.min(...all)/10000)*10000,max=Math.max(min+10000,Math.ceil(Math.max(...all)/10000)*10000),x=i=>l+(w-l-r)*i/(d.steps.length-1),y=v=>top+(h-top-bot)*(max-v)/(max-min),g=svg("svg",{viewBox:"0 0 "+w+" "+h,role:"img","aria-label":"局別持ち点推移"});
@@ -56,15 +57,15 @@ d.steps.forEach((s,i)=>{if(d.steps.length>23&&i%2&&i!==d.steps.length-1)return;g
 d.playerIds.forEach((id,i)=>{const p=m.players.find(p=>p.id===id),c=color(p,i);g.append(svg("polyline",{points:d.steps.map((s,j)=>x(j)+","+y(s.scores[i])).join(" "),stroke:c,"stroke-width":5,fill:"none","stroke-linejoin":"round"}));d.steps.forEach((s,j)=>g.append(svg("circle",{cx:x(j),cy:y(s.scores[i]),r:4,fill:c})))});
 panel.append(g);return panel}
 function render(m){const board=$("match-board");if(!m){board.replaceChildren(elem("p",null,"確定試合がありません"));board.firstChild.id="empty";$("phase").textContent="待機中";return}
-$("season").textContent=$("intro-season").textContent=seasonText(m.season);$("match-label").textContent=matchLabel(m);$("phase").textContent=trend?"持ち点推移":"試合結果 ・ スタッツ";
-const grid=elem("div","stats-grid"),players=[...m.players].sort((a,b)=>a.rank-b.rank||b.score-a.score);
-grid.append(elem("div","stat-label-top",trend?"最終成績":"STATS"));
+$("season").textContent=$("intro-season").textContent=seasonText(m.season);$("match-label").textContent=matchLabel(m);$("phase").textContent=trend?"持ち点推移":resultOnly?"最終結果":"試合結果 ・ スタッツ";
+const grid=elem("div","stats-grid"+(resultOnly?" result-only":"")),players=[...m.players].sort((a,b)=>a.rank-b.rank||b.score-a.score);
+if(!resultOnly)grid.append(elem("div","stat-label-top",trend?"最終成績":"STATS"));
 players.forEach((p,i)=>{const c=elem("article","stat-card"+(p.teamName==="Mavericks"?" light":""));c.style.setProperty("--accent",color(p,i));c.style.setProperty("--order",i);const url=logo(p);if(url){const img=elem("img","ghost");img.alt="";img.src=url;img.onerror=()=>img.remove();c.append(img)}c.append(elem("span","card-rank"+(p.rank===1?" first":""),p.rank+"位"),elem("div","card-name",p.name),elem("div","card-team",p.teamName||"—"),elem("div","card-score",fmt(p.score)+" 点"),elem("div","card-point"+(p.points10<0?" negative":""),pt(p.points10)));grid.append(c)});
-if(trend)grid.append(chart(m));else{const fields=[["和了",p=>fmt(p.wins),p=>rate(p.wins,p.rounds)],["放銃",p=>fmt(p.deals),p=>rate(p.deals,p.rounds)],["立直",p=>fmt(p.riichiCount),p=>rate(p.riichiCount,p.rounds)],["副露",p=>fmt(p.openRounds),p=>rate(p.openRounds,p.rounds)],["平均和了打点",p=>avg(p.winPointsRecorded,p.wins)],["平均放銃打点",p=>avg(p.dealPoints,p.deals)]];
+if(trend)grid.append(chart(m));else if(!resultOnly){const fields=[["和了",p=>fmt(p.wins),p=>rate(p.wins,p.rounds)],["放銃",p=>fmt(p.deals),p=>rate(p.deals,p.rounds)],["立直",p=>fmt(p.riichiCount),p=>rate(p.riichiCount,p.rounds)],["副露",p=>fmt(p.openRounds),p=>rate(p.openRounds,p.rounds)],["平均和了打点",p=>avg(p.winPointsRecorded,p.wins)],["平均放銃打点",p=>avg(p.dealPoints,p.deals)]];
 fields.forEach(([label,value,ratio],i)=>{const row=elem("div","stat-row");const head=elem("div","stat-label",label);head.style.setProperty("--order",i);row.append(head);players.forEach((p,j)=>{const cell=elem("div");cell.style.setProperty("--accent",color(p,j));cell.style.setProperty("--order",i);cell.append(elem("span","stat-value",value(p)));if(ratio)cell.append(elem("span","stat-rate",ratio(p)));row.append(cell)});grid.append(row)})}
 board.replaceChildren(grid)}
-function update(records,live){const m=select(records),changed=current?.matchId!==m?.matchId;const same=JSON.stringify(current)===JSON.stringify(m);current=m;if(!same||!played)render(m);$("status").textContent=demo?"テストデータ":live?"公式成績 ・ リアルタイム同期":"公式成績";if(m&&onAir&&(changed||!played))intro();else if(!m)stop()}
-if(trend){document.querySelector("h1").textContent="SCORE TREND";document.querySelector(".hud-title").textContent="SCORE TREND"}
+function update(records,live){const m=select(records),changed=current?.matchId!==m?.matchId;const same=JSON.stringify(current)===JSON.stringify(m);current=m;if(!same||!played)render(m);$("status").textContent=REHEARSAL?"模擬対局 ・ 同期中":demo?"テストデータ":live?"公式成績 ・ リアルタイム同期":"公式成績";if(m&&onAir&&(changed||!played))intro();else if(!m)stop()}
+if(trend||resultOnly){const title=trend?"SCORE TREND":"MATCH RESULT";document.querySelector("h1").textContent=title;document.querySelector(".hud-title").textContent=title;}
 if(demo){$("demo-label").hidden=false;const teams=["ツキMAKURI","The Unstoppables","Mavericks","Resurge"];const scores=[42000,30000,19000,9000],players=teams.map((teamName,i)=>({id:"d"+i,name:"DEMO "+(i+1),teamName,rank:i+1,score:scores[i],points10:[620,100,-210,-510][i],rounds:10,wins:[4,3,2,1][i],deals:[1,2,3,4][i],riichiCount:[4,3,4,2][i],openRounds:[2,3,1,4][i],winPointsRecorded:[24000,15000,8800,3900][i],dealPoints:[3900,8800,15000,24000][i]}));update([{official:true,season:Number(q.get("season"))||4,stage:q.get("stage")||"regular",matchNumber:1,matchId:"demo",table:q.get("table")||"A",players,detail:{playerIds:players.map(p=>p.id),steps:[{label:"開始前",scores:[25000,25000,25000,25000]},{label:"東1局",scores:[33000,25000,25000,17000]},{label:"東2局",scores:[30000,28000,25000,17000]},{label:"南1局",scores:[39000,28000,16000,17000]},{label:"南4局",scores}]}}],false)}
 else startPublicFeed({keys:["results"],onData(key,records,live){update(records,live)},onError(){ $("status").textContent="再接続中";if(!current)$("empty").textContent="公式成績の接続待ち…";}});
 

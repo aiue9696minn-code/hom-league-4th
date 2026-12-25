@@ -21,3 +21,9 @@ export function matchNumberFor({season,stage,section,game,table}){
  if(Number(season)===3&&stage==="regular")return (section-1)*4+(section<=24?(game-1)*2+(table==="B"?2:1):(table==="B"?2:0)+game);
  return (section-1)*2+game;
 }
+
+// OBS uses the requested broadcast lineup order, independent of seat assignment.
+export function sortObsPlayers(players){
+ const broadcastOrder=p=>{const ix=REGISTERED_3.indexOf(name(p));return ix>=0?ix:REGISTERED_3.length+(Number.isFinite(p.teamOrder)?Math.max(0,p.teamOrder):9999)};
+ return [...players].sort((a,b)=>broadcastOrder(a)-broadcastOrder(b)||ja.compare(reading(a),reading(b))||ja.compare(String(a.name),String(b.name))||String(a.id).localeCompare(String(b.id)));
+}

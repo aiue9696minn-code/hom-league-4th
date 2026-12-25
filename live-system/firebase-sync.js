@@ -62,6 +62,7 @@ function createTeamLiveData(match) {
 
   return {
     ...data,
+    season:match.season??null,stage:match.stage??null,matchNumber:match.matchNumber??null,
     players: data.players.map(player => {
       const original = match.players.find(item => item.id === player.id);
 
@@ -75,16 +76,23 @@ function createTeamLiveData(match) {
   };
 }
 
-export async function saveMatch(table, match) {
+function sameRevision(a,b){
+  if(!a||!b)return a===b;
+  return a.matchId===b.matchId&&a.startedAt===b.startedAt&&(a.revision||a.updatedAt||null)===(b.revision||b.updatedAt||null);
+}
+export async function saveMatch(table, match, expectedMatch=undefined) {
   requireAuth();
   validateTable(table);
   validateMatchId(match.matchId);
   if (Boolean(match.rehearsal)!==REHEARSAL) throw new Error("本番と模擬対局の保存先が一致しません");
 
+  if(expectedMatch!==undefined){const latest=await loadMatch(table);if(!sameRevision(latest,expectedMatch))throw new Error("別の運営画面で試合が更新されました。最新状態を再取得してください");}
+  const revision=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
   const updates = {};
 
   updates[activePath(table)] = {
     ...match,
+    revision,
     table,
     updatedAt: serverTimestamp()
   };
@@ -119,6 +127,7 @@ export async function saveMatch(table, match) {
   }
 
   await update(ref(db), updates);
+  match.revision=revision;
 }
 
 export async function loadMatch(table) {
@@ -178,12 +187,13 @@ export async function loadFinishedMatch(matchId) {
   return snapshot.exists() ? restoreMatch(snapshot.val()) : null;
 }
 
-export async function clearActiveMatch(table) {
+export async function clearActiveMatch(table, expectedMatch=undefined) {
   requireAuth();
   validateTable(table);
 
   const match = await loadMatch(table);
 
+  if(expectedMatch!==undefined&&!sameRevision(match,expectedMatch))throw new Error("最新状態を再取得してください");
   if (match && match.status !== "finished") {
     throw new Error("進行中の試合は削除できません");
   }
@@ -204,7 +214,7 @@ export async function cancelActiveMatch(table, expectedMatch) {
     latest.status !== "playing" ||
     !expectedMatch ||
     latest.matchId !== expectedMatch.matchId ||
-    latest.startedAt !== expectedMatch.startedAt
+    !sameRevision(latest,expectedMatch)
   ) {
     throw new Error("試合の状態が変更されています。画面を再読み込みしてください");
   }
@@ -228,4 +238,13 @@ export function subscribeOfficialResults(callback, onError) {
     },
     onError
   );
+}
+
+// Deliberate reset of rehearsal only. No official branch is included.
+export async function resetRehearsalData(){
+  requireAuth();
+  if(!REHEARSAL)throw new Error("本番では模擬初期化を実行できません");
+  const matches=await loadAllMatches();
+  if(Object.values(matches).some(m=>m?.status==="playing"))throw new Error("A・B卓の進行中の模擬対局を終了または中止してから初期化してください");
+  await update(ref(db),{"activeMatches/rehearsal":null,"matches/rehearsal":null,"statistics/rehearsal":null});
 }

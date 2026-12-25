@@ -9,8 +9,8 @@ import {
   loadFinishedMatch,
   clearActiveMatch,
   cancelActiveMatch,
-  subscribeConnection
-} from "./firebase-sync.js?v=5";
+  subscribeConnection,resetRehearsalData
+} from "./firebase-sync.js?v=6";
 
 import { auth } from "./firebase-config.js";
 import { renderDoraPanel } from "./control-dora.js";
@@ -540,7 +540,7 @@ $("start-btn").onclick = async () => {
 
     }
 
-    await saveMatch(table, match);
+    await saveMatch(table, match, null);
 
     if (generation !== authGeneration) return;
 
@@ -590,8 +590,10 @@ async function execute(operation) {
       throw new Error("試合がありません");
     }
 
+    const expected = getMatch();
+    const generation=authGeneration;
     const draft = JSON.parse(
-      JSON.stringify(getMatch())
+      JSON.stringify(expected)
     );
 
     const next = operation(draft);
@@ -608,8 +610,8 @@ async function execute(operation) {
 
     locked = true;
 
-    await saveMatch(table, next);
-
+    await saveMatch(table, next, expected);
+    if(generation!==authGeneration)return false;
     matches[table] = next;
 
     render();
@@ -2190,7 +2192,7 @@ $("new-match-btn").onclick = async () => {
 
     const table = currentTable;
 
-    await clearActiveMatch(table);
+    await clearActiveMatch(table, getMatch());
 
     matches[table] = null;
 
@@ -2294,3 +2296,16 @@ render();
 
 markRehearsal();
 if(REHEARSAL){document.getElementById("rehearsal-link").hidden=true;document.getElementById("production-link").hidden=false;}
+
+$("refresh-matches-btn").onclick=async()=>{
+ const generation=authGeneration;let locked=false;
+ try{requireReady();setBusy(true);locked=true;const loaded=await loadAllMatches();if(generation!==authGeneration)return;Object.assign(matches,loaded);document.querySelectorAll("dialog[open]").forEach(d=>d.close());createSetupFields();render();status("最新の試合状態を取得しました","success");}
+ catch(error){if(generation===authGeneration)status(error.message,"error");}
+ finally{if(locked&&generation===authGeneration)setBusy(false);}
+};
+$("reset-rehearsal-btn").hidden=!REHEARSAL;
+$("reset-rehearsal-btn").onclick=async()=>{
+ if(!REHEARSAL)return;
+ if(!window.confirm("模擬対局の全カード・成績・設定・LIVE表示を消去します。本番データと選手登録は変更しません。よろしいですか？"))return;
+ let locked=false;try{requireReady();setBusy(true);locked=true;await resetRehearsalData();location.reload();}catch(error){status(error.message,"error");if(locked)setBusy(false);}
+};

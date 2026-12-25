@@ -1,3 +1,5 @@
+import {createTile} from "./mahjong-tiles.js";
+import {matchCardPosition} from "./match-card-format.js?v=3";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {
   getDisplayYakuNames
@@ -8,7 +10,7 @@ import {
 import {
   subscribeLive,
   subscribeConnection
-} from "./firebase-sync.js?v=5";
+} from "./firebase-sync.js?v=6";
 
 const $ = id => document.getElementById(id);
 
@@ -257,10 +259,14 @@ function renderConnection() {
 
 function renderMatchInfo(data) {
   setText("table-name", `${table}卓`);
+  const season=document.querySelector(".overlay .season-label");
+  const matchParts=/^S(\d+)-(REGULAR|SEMIFINAL|FINAL)-(\d+)$/.exec(data?.matchId||"");
+  const n=Number(data?.season||matchParts?.[1]||params.get("season"));
+  if(season)season.textContent=REHEARSAL?"REHEARSAL":Number.isInteger(n)&&n>0?`${n}${n%100>=11&&n%100<=13?"th":({1:"st",2:"nd",3:"rd"}[n%10]||"th")} Season`:"HOM.LEAGUE";
 
   setText(
     "match-id",
-    data?.matchId || "―"
+    document.body.classList.contains("overlay")&&matchParts?(()=>{const pos=matchCardPosition({season:Number(matchParts[1]),stage:matchParts[2].toLowerCase(),matchNumber:Number(matchParts[3])});return `${pos.sectionLabel} ${pos.gameLabel}`;})():data?.matchId || "―"
   );
 
   setText(
@@ -275,7 +281,7 @@ function renderMatchInfo(data) {
 
   setText(
     "kyotaku",
-    `供託 ${data?.kyotaku ?? 0}本`
+    `供託 ${document.body.classList.contains("overlay")&&data?.status==="playing"?Math.max(0,(data.kyotaku??0)-Object.values(data.players||{}).filter(p=>p?.riichi===true).length):data?.kyotaku??0}本`
   );
 
   const updatedAt =
@@ -327,6 +333,7 @@ function renderPlayers(data) {
 
   container.replaceChildren();
 
+  if(!data && document.body.classList.contains("overlay")){container.append(element("p","empty-message","対局開始をお待ちください"));return;}
   const players = getPlayers(data);
 
   const playing =
@@ -512,11 +519,12 @@ function renderPlayers(data) {
 
     info.appendChild(states);
 
-    card.append(
-      seat,
-      info,
-      score
-    );
+    if(document.body.classList.contains("overlay")){
+      if(player.teamLogo){try{const u=new URL(player.teamLogo,location.href);if(["https:","http:"].includes(u.protocol)){const img=element("img","score-brand");img.alt="";img.src=u.href;img.onerror=()=>img.remove();card.append(img);}}catch{}}
+      const block=element("div","score-block");block.append(score);
+      if(!playing){const result=Object.values(data?.results||{}).find(r=>r.id===player.id);if(result){const finish=element("div","score-finish"),rank=element("span","rank"+(result.rank===1?" first":""),result.rank+"位"),pt=element("span",result.leaguePoint<0?"negative":"positive",formatLeaguePoint(result.leaguePoint)+" pt");finish.append(rank,pt);block.append(finish);}}
+      card.append(seat,info,block);
+    }else card.append(seat,info,score);
 
     container.appendChild(card);
   });
@@ -863,12 +871,15 @@ function renderFinalResults(data) {
     data.results || {}
   );
 
-  results.forEach(result => {
+  results.sort((a,b)=>a.rank-b.rank||b.score-a.score).forEach(result => {
     const row = element(
       "div",
       "final-row"
     );
 
+    const player=getPlayers(data).find(p=>p.id===result.id);
+    row.style.setProperty("--team-color",player?.teamColor||"#354761");
+    row.classList.toggle("first",result.rank===1);
     const rank = element(
       "span",
       "final-rank",
@@ -901,7 +912,7 @@ function renderFinalResults(data) {
       "final-point",
       formatLeaguePoint(
         result.leaguePoint
-      )
+      ) + " pt"
     );
 
     point.classList.toggle(
@@ -932,7 +943,8 @@ function render(data) {
   renderMatchInfo(data);
 
   renderPlayers(data);
-
+  const tiles=$("dora-tiles");
+  if(tiles){tiles.replaceChildren();for(const id of Object.values(data?.doraIndicators||{})){try{tiles.append(createTile(id,60))}catch{}}if(!tiles.children.length)tiles.append(element("span","empty-message",data?"未設定":"対局開始前"));}
   renderLastHand(data);
 
   renderFinalResults(data);

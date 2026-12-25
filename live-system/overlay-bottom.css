@@ -590,3 +590,16 @@ html, body {
   }
 
 }
+
+/* Same typography as official website; retain existing OBS dimensions. */
+html,body{font-family:var(--league-text,system-ui,sans-serif)}
+.player-score,.finish-rank,.finish-point,.finish-unit,#win-points,#win-payment,#win-total,#win-value,#win-round{font-family:var(--league-number,var(--league-text));font-variant-numeric:tabular-nums}
+.player-name,.team-name,#win-team,#win-name,.yaku-tag{font-family:var(--league-text,system-ui,sans-serif)}
+#rehearsal-tag{position:fixed;top:3px;right:4px;background:#ffd16a;color:#172035;font:800 12px var(--league-text);padding:2px 7px;border-radius:3px;z-index:20;pointer-events:none}
+
+.color-band,#winner-card{isolation:isolate;position:relative}
+.color-band::after,#winner-card::after{content:"";position:absolute;inset:0;z-index:-1;opacity:.17;pointer-events:none;background-image:var(--team-logo,none);background-repeat:no-repeat;background-position:right 8% center;background-size:auto 135%}
+.player-score.score-final{gap:clamp(3px,.45vw,9px)}
+.finish-point{font-size:clamp(24px,min(3.5vw,25vh),66px)}
+.finish-rank{font-size:clamp(20px,min(2.25vw,15vh),42px)}
+.finish-rank.is-tied{font-size:clamp(16px,min(1.5vw,11vh),27px)}

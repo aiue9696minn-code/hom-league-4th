@@ -1,5 +1,5 @@
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
-import {sortPublicPlayers,matchCardPosition} from "./match-card-format.js?v=1";
+import {sortObsPlayers,matchCardPosition} from "./match-card-format.js?v=3";
 import {startPublicFeed} from "./public-stats-feed.js?v=4";
 import {SEASON3_TEAMS} from "./standings-engine.js?v=2";
 import {CUES} from "./obs-ranking-cues.js?v=2";
@@ -67,7 +67,7 @@ function show(m){
  $("match-label").textContent=pos.sectionLabel;
  $("phase").textContent=pos.gameLabel+" "+m.table+"卓";
  const grid=elem("div","match-lineup");
- sortPublicPlayers(m.players,m.season).forEach((p,i)=>{
+ sortObsPlayers(m.players).forEach((p,i)=>{
   const card=elem("article","lineup-card"+(p.teamName==="Mavericks"?" light":""));card.style.setProperty("--accent",color(p,i));card.style.setProperty("--order",i);
   const fallback=()=>elem("div","lineup-logo-placeholder",p.teamName.slice(0,2).toUpperCase());
   const url=logo(p),brand=url?elem("img","lineup-logo"):fallback();

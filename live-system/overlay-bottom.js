@@ -4,7 +4,8 @@
 import {
   subscribeLive,
   subscribeConnection
-} from "./firebase-sync.js";
+} from "./firebase-sync.js?v=6";
+import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
 
 import {
   getDisplayYakuNames
@@ -52,7 +53,9 @@ function fmt(value) {
 // チームカラー・文字色
 // ====================
 
-function teamStyle(node, value) {
+function teamStyle(node, value, logo) {
+  node.style.setProperty("--team-logo","none");
+  if(logo){try{const u=new URL(logo,location.href);if(["https:","http:"].includes(u.protocol))node.style.setProperty("--team-logo",`url(${JSON.stringify(u.href)})`);}catch{}}
 
   const color =
     /^#[0-9a-f]{6}$/i.test(value || "")
@@ -248,7 +251,7 @@ function renderPlayers(
     const dealer =
       playing && p.seat === "東";
 
-    teamStyle(card, p.teamColor);
+    teamStyle(card, p.teamColor, p.teamLogo);
 
     card.classList.toggle(
       "dealer",
@@ -337,7 +340,7 @@ function renderWin(hand, data) {
 
   teamStyle(
     $("winner-card"),
-    liveWinner.teamColor
+    liveWinner.teamColor,liveWinner.teamLogo
   );
 
   $("win-team").textContent =
@@ -695,3 +698,5 @@ subscribeLive(
   }
 
 );
+
+if(REHEARSAL){markRehearsal({badge:false});document.getElementById("rehearsal-tag").hidden=false;}

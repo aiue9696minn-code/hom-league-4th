@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HOM.LEAGUE OBS SIDE</title>
 
+<link rel="stylesheet" href="./site-theme.css?v=5">
 <style>
 :root {
   --logo-space: 220px;
@@ -25,7 +26,7 @@ html, body {
   overflow: hidden;
   background: transparent;
   color: #fff;
-  font-family: "Noto Sans JP", "Meiryo", sans-serif;
+  font-family: var(--league-text, "Meiryo", sans-serif);
   font-variant-numeric: tabular-nums;
 }
 
@@ -149,10 +150,14 @@ main {
     animation: none;
   }
 }
+
+#round,.count-value{font-family:var(--league-number,var(--league-text));font-variant-numeric:tabular-nums}
+.dora-title{font-family:var(--league-heading,var(--league-text));font-weight:400}
+#rehearsal-tag{position:fixed;right:6px;top:5px;background:#ffd16a;color:#172035;padding:3px 8px;border-radius:3px;font:800 12px var(--league-text);z-index:10}
 </style>
 </head>
 
-<body>
+<body><div id="rehearsal-tag" hidden>模擬対局</div>
 
 <main>
   <section class="info-panel">
@@ -196,7 +201,8 @@ main {
 import {
   subscribeLive,
   subscribeConnection
-} from "./firebase-sync.js";
+} from "./firebase-sync.js?v=6";
+import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
 
 import {
   createTile,
@@ -204,6 +210,7 @@ import {
 } from "./mahjong-tiles.js";
 
 const $ = id => document.getElementById(id);
+if(REHEARSAL){markRehearsal({badge:false});$("rehearsal-tag").hidden=false;}
 
 const params = new URLSearchParams(location.search);
 
