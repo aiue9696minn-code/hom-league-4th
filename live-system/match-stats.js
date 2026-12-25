@@ -2,6 +2,7 @@
 // 公式戦の終局記録から1試合分の集計データを生成する。
 
 import { OFFICIAL_STAGES } from "./competition-config.js";
+import { makePublicMatchDetail } from "./match-detail-engine.js?v=1";
 
 function list(value) {
   return Object.values(value || {});
@@ -294,7 +295,8 @@ export function buildOfficialMatchSummary(match, table) {
 
   }
 
-  // 公式試合の集計データ
+  // 公式試合の集計データ（局明細は任意、従来の成績保存と独立）
+  const detail=makePublicMatchDetail(match);
 
   return {
 
@@ -311,6 +313,7 @@ export function buildOfficialMatchSummary(match, table) {
     finishedAt: match.finishedAt,
 
     recordedHands: hands.length,
+    ...(detail?{detail}:{}),
 
     players
 
