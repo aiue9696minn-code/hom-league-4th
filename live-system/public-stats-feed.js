@@ -1,5 +1,5 @@
-import {SEASON3_REGULAR_URL,readSeason3Regular} from "./standings-engine.js";
-import {SEASON3_HAND_URL,buildRegularLive} from "./season3-live-regular.js";
+import {SEASON3_REGULAR_URL,readSeason3Regular} from "./standings-engine.js?v=2";
+import {SEASON3_HAND_URL,buildRegularLive} from "./season3-live-regular.js?v=2";
 export const PUBLIC_DB="https://homleague-4th-season-default-rtdb.asia-southeast1.firebasedatabase.app";
 export async function readPublic(url,asText=false){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
