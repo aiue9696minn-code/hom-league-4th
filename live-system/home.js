@@ -1,8 +1,8 @@
 import {stageProgress,teamProgress,progressText} from "./match-progress.js?v=1";
 import {metricHighlights,decorateMetricCell} from "./stat-highlights.js?v=2";
 import {
-  OFFICIAL_STAGES, STAGE_LABELS, getCompetitionSettings
-} from "./competition-config.js";
+  OFFICIAL_STAGES, STAGE_LABELS, getCompetitionSettings, teamRankTier
+} from "./competition-config.js?v=2";
 import {
   SEASON3_TEAMS, SEASON3_REGULAR_URL, readSeason3Regular,
   finalCarry, aggregateStage, regularStageRows
@@ -212,6 +212,7 @@ function matchProgressForTeam(team){
   const p=teamProgress({...state,team});
   return team.eliminated?"—":progressText(p.done,p.total);
 }
+function rankTier(t){return "rank-tier-"+teamRankTier(t.rank,{...state,eliminated:t.eliminated});}
 function renderTeamPreview(data){
   const c=$("team-preview");
   if(data.teamError||!data.teams.length){empty(c,data.teamError||"公式成績・対戦カードの登録後に表示します。");return;}
@@ -223,7 +224,7 @@ function renderTeamPreview(data){
     if(!t.eliminated&&state.season===3&&state.stage==="final")
       title.append(element("small","持ち越し "+pt(t.carry10)+" ／ FINAL "+pt(t.points10)+" ／ "+matchProgressForTeam(t)+" 試合","team-sub"));
     else if(!t.eliminated)title.append(element("small",matchProgressForTeam(t)+" 試合","team-sub"));
-    r.append(element("span",t.rank??"—","rank"),title,
+    r.append(element("span",t.rank??"—","rank "+rankTier(t)),title,
       element("strong",pt(t.eliminated?null:t.total10),"points "+(t.eliminated?"":tone(t.total10))));
     return r;
   }));
@@ -269,7 +270,9 @@ function table(container,headers,rows,cls="",themes=[],animated=false,highlights
     if(themes[index])applyTeamTheme(tr,themes[index],animated);
     row.forEach((v,i)=>{const td=element("td",null,i===0?"rank":(cls==="team-ranking-table"?i>=2:i>2)?"numeric":"");
       if(v instanceof Node)td.append(v);else td.textContent=String(v??"—");
-      decorateMetricCell(td,highlights[index]?.[i]);tr.append(td);});
+      decorateMetricCell(td,highlights[index]?.[i]);
+      if(cls==="team-ranking-table"&&i===0&&themes[index])td.classList.add(rankTier(themes[index]));
+      tr.append(td);});
     body.append(tr);
   });
   t.append(head,body);container.replaceChildren(t);
