@@ -5,11 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HOM.LEAGUE | OBS PLAYER RANKING</title>
 <link rel="stylesheet" href="./site-theme.css?v=5">
-<link rel="stylesheet" href="./obs-team-ranking.css?v=9">
+<link rel="stylesheet" href="./obs-team-ranking.css?v=10">
 <script src="./obs-scene-events.js?v=1"></script>
 </head>
 <body>
 <main id="canvas" data-ranking="player" aria-label="個人ポイントランキング">
+  <div id="audio-start-overlay" hidden>
+    <div class="audio-start-panel"><strong>PLAYER RANKING</strong><p>ブラウザの自動再生制限により音声の許可が必要です。</p><button id="audio-start-button" type="button">音ありで演出を再生</button></div>
+  </div>
   <div id="intro-overlay" aria-hidden="true">
     <div class="hud-grid"></div>
     <div class="hud-scan"></div>
@@ -38,6 +41,6 @@
   <section id="ranking" aria-label="個人順位"><p id="empty">公式成績を読み込み中…</p></section>
   <footer><span id="status" role="status">データ取得中</span><span id="page-label" hidden></span><button id="sound-button" type="button" hidden>音ありで再生</button><span>HOM.LEAGUE</span></footer>
 </main>
-<script type="module" src="./obs-team-ranking.js?v=8"></script>
+<script type="module" src="./obs-team-ranking.js?v=9"></script>
 </body>
 </html>
