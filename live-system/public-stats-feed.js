@@ -14,7 +14,7 @@ export async function readRegularLive(){
 }
 // REST fallback remains active only when the SDK listener has not delivered.
 export function startPublicFeed({keys=["schedule","results","settings"],onData,onError}={}){
-  const live=new Set(),paths={schedule:"statistics/schedule",results:"statistics/officialMatches",settings:"statistics/competitionSettings"};
+  const live=new Set(),paths={schedule:"statistics/schedule",results:"statistics/officialMatches",settings:"statistics/competitionSettings",portraits:"statistics/playerPortraits"};
   let stopped=false,unsub=()=>{},busy=false;
   async function refresh(){
     if(busy||stopped)return;
@@ -25,7 +25,7 @@ export function startPublicFeed({keys=["schedule","results","settings"],onData,o
     }));
     busy=false;
   }
-  import("./public-stats-firebase.js").then(({watchPublicStats})=>{
+  import("./public-stats-firebase.js?v=2").then(({watchPublicStats})=>{
     if(stopped)return;
     unsub=watchPublicStats((key,v)=>{live.add(key);onData(key,v,true);},(key,e)=>{live.delete(key);onError?.(key,e);refresh();},keys);
   }).catch(()=>{});
