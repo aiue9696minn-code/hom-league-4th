@@ -1,4 +1,4 @@
-import {startPublicFeed} from "./public-stats-feed.js?v=2";
+import {startPublicFeed} from "./public-stats-feed.js?v=3";
 import {SEASON3_TEAMS} from "./standings-engine.js?v=2";
 import {CUES} from "./obs-ranking-cues.js?v=2";
 const $=id=>document.getElementById(id),canvas=$("canvas"),q=new URLSearchParams(location.search);
@@ -56,6 +56,9 @@ function select(schedule,results){
  return list.sort((a,b)=>a.date.localeCompare(b.date)||(a.time||"99:99").localeCompare(b.time||"99:99")||a.matchNumber-b.matchNumber||a.table.localeCompare(b.table))[0]||null;
 }
 function seasonText(n){return n+(n%100>=11&&n%100<=13?"th":({1:"st",2:"nd",3:"rd"}[n%10]||"th"))+" SEASON"}
+function portraitUrl(id){
+  try{const u=new URL(portraits.get(id)||"");return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}
+}
 function show(m){
  const board=$("match-board");if(!m){const msg=elem("p",null,"次の対戦カードを待っています");msg.id="empty";board.replaceChildren(msg);$("match-label").textContent="対戦カード";$("phase").textContent="待機中";return}
  $("season").textContent=$("intro-season").textContent=seasonText(m.season)+" ／ "+labels[m.stage];
@@ -67,11 +70,21 @@ function show(m){
   const fallback=()=>elem("div","lineup-logo-placeholder",p.teamName.slice(0,2).toUpperCase());
   const url=logo(p),brand=url?elem("img","lineup-logo"):fallback();
   if(url){brand.alt=p.teamName;brand.src=url;brand.onerror=()=>brand.replaceWith(fallback())}
-  const info=elem("div","lineup-info");info.append(elem("div","lineup-team",p.teamName),elem("h2","lineup-name"+(p.name.length>12?" long":""),p.name));
-  card.append(elem("span","lineup-seat",seats[i]),brand,info);grid.append(card)
+  const media=elem("div","lineup-media");media.append(brand);
+  const photo=portraitUrl(p.id);
+  if(photo){
+    const img=elem("img","lineup-portrait");img.alt=p.name+"の紹介画像";img.referrerPolicy="no-referrer";
+    img.onload=()=>media.classList.add("has-portrait");
+    img.onerror=()=>{media.classList.remove("has-portrait");img.remove()};
+    img.src=photo;media.append(img);
+  }
+  const info=elem("div","lineup-info"),team=elem("div","lineup-team",p.teamName);
+  if(url){const mark=elem("img","lineup-team-mark");mark.alt="";mark.src=url;mark.onerror=()=>mark.remove();team.prepend(mark)}
+  info.append(team,elem("h2","lineup-name"+(p.name.length>12?" long":""),p.name));
+  card.append(elem("span","lineup-seat",seats[i]),media,info);grid.append(card)
  });board.replaceChildren(grid)
 }
-let schedule=null,results=null;
+let schedule=null,results=null,portraits=new Map();
 function update(live){if(schedule===null||results===null)return;
  const m=select(schedule,results),changed=JSON.stringify(m)!==JSON.stringify(current);current=m;
  if(changed||!played)show(m);
@@ -82,4 +95,13 @@ if(demo){
  $("demo-label").hidden=false;
  const teams=["ツキMAKURI","The Unstoppables","Mavericks","Resurge"];
  schedule=[{official:true,season:Number(q.get("season"))||4,stage:stages.includes(q.get("stage"))?q.get("stage"):"regular",matchNumber:1,table:q.get("table")==="B"?"B":"A",date:q.get("date")||today(),time:"20:00",players:teams.map((teamName,i)=>({name:"DEMO "+(i+1),teamName}))}];results=[];update(false);
-}else startPublicFeed({keys:["schedule","results"],onData(k,records,live){if(k==="schedule")schedule=records;else results=records;update(live)},onError(){ $("status").textContent="対戦カードを再取得中…";if(!current&&$("empty"))$("empty").textContent="接続待ち…";}});
+}else startPublicFeed({keys:["schedule","results","portraits"],onData(k,records,live){
+  if(k==="portraits"){
+    const next=new Map(records.filter(p=>typeof p?.id==="string"&&typeof p.url==="string").map(p=>[p.id,p.url]));
+    const changed=current?.players.some(p=>next.get(p.id)!==portraits.get(p.id));
+    portraits=next;
+    if(changed&&current)show(current);
+    return;
+  }
+  if(k==="schedule")schedule=records;else results=records;update(live)
+},onError(k){if(k==="portraits")return; $("status").textContent="対戦カードを再取得中…";if(!current&&$("empty"))$("empty").textContent="接続待ち…";}});
