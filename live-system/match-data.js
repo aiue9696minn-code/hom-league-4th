@@ -1,10 +1,11 @@
-import {startPublicFeed,readPublic} from "./public-stats-feed.js?v=2";
+import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
+import {startPublicFeed,readPublic} from "./public-stats-feed.js?v=4";
 import {SEASON3_TEAMS,SEASON3_REGULAR_URL} from "./standings-engine.js?v=2";
 import {SEASON3_HAND_URL} from "./season3-live-regular.js?v=2";
 import {readLegacyMatchDetails,isMatchSummary,readDetail} from "./match-detail-engine.js?v=1";
 const $=id=>document.getElementById(id),node=(tag,text,cls)=>{let e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
 const params=new URLSearchParams(location.search);
-let season=Number(params.get("season"))||3,stage=["regular","semifinal","final"].includes(params.get("stage"))?params.get("stage"):"regular",chosen=params.get("match")||"",legacy=[],official=[],status1="公式成績取得中…",status2="3期REGULAR取得中…",busy=false,model=null,hidden=new Set();
+let season=REHEARSAL?4:Number(params.get("season"))||3,stage=["regular","semifinal","final"].includes(params.get("stage"))?params.get("stage"):"regular",chosen=params.get("match")||"",legacy=[],official=[],status1="公式成績取得中…",status2="3期REGULAR取得中…",busy=false,model=null,hidden=new Set();
 if(!Number.isInteger(season)||season<3||season>99)season=3;
 const labels={regular:"REGULAR",semifinal:"SEMI FINAL",final:"FINAL"};
 const colors=["#f4a8ce","#93dcf0","#f0cc70","#91dfab"],finite=v=>typeof v==="number"&&Number.isFinite(v);
@@ -55,8 +56,8 @@ function renderMatch(){
   table("stats",["項目",...players.map(p=>p.name)],fields.map(([k,f])=>[k,...players.map(f)]));renderChart();
 }
 function render(){
-  const all=[...legacy,...official],seasons=[...new Set([3,4,season,...all.map(m=>m.season)])].sort((a,b)=>a-b);
-  $("season").replaceChildren(...seasons.map(s=>new Option(s+(s===3?"rd":"th")+" Season",s)));$("season").value=season;
+  const all=[...legacy,...official],seasons=(REHEARSAL?[4]:[...new Set([3,4,season,...all.map(m=>m.season)])]).sort((a,b)=>a-b);
+  $("season").replaceChildren(...seasons.map(s=>new Option(REHEARSAL?"模擬対局":s+(s===3?"rd":"th")+" Season",s)));$("season").value=season;$("season").disabled=REHEARSAL;
   const stages=["regular",...(all.some(m=>m.season===season&&m.stage==="semifinal")||stage==="semifinal"?["semifinal"]:[]),"final"];
   if(!stages.includes(stage))stage="regular";
   $("stage").replaceChildren(...stages.map(s=>new Option(labels[s],s)));$("stage").value=stage;
@@ -76,4 +77,4 @@ startPublicFeed({keys:["results"],onData(k,records,live){
 async function refresh(){
  if(busy)return;busy=true;try{const [m,h]=await Promise.allSettled([readPublic(SEASON3_REGULAR_URL,true),readPublic(SEASON3_HAND_URL,true)]);if(m.status!=="fulfilled")throw m.reason;legacy=readLegacyMatchDetails(m.value,h.status==="fulfilled"?h.value:null);status2="3期REGULAR "+legacy.length+"試合（局別明細 "+legacy.filter(m=>m.detail).length+"試合）";}catch{status2="3期REGULAR取得エラー（前回結果維持）";}finally{busy=false;render();}
 }
-render();refresh();setInterval(()=>{if(!document.hidden)refresh()},60000);
+if(REHEARSAL){status2="模擬成績のみ";markRehearsal();render();}else{render();refresh();setInterval(()=>{if(!document.hidden)refresh()},60000);}

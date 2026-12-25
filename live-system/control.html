@@ -198,7 +198,7 @@
 
 <body class="league-ops">
 
-  <header class="header ops-header"><div class="ops-header-inner"><div class="ops-brand"><a href="../index.html" aria-label="HOME"><img src="./HOM_LEAGUE_logo_transparent.png" alt="HOM.LEAGUE"></a><div><h1>運営画面</h1><p>CONTROL PANEL</p></div></div><nav class="ops-nav" aria-label="運営メニュー"><a href="../index.html">HOME</a><a href="./control.html" aria-current="page">対局運営</a><a href="./master.html">チーム編成</a><a href="./obs-links.html">OBSリンク</a><a href="./live.html">LIVE速報</a></nav></div></header>
+  <header class="header ops-header"><div class="ops-header-inner"><div class="ops-brand"><a href="../index.html" aria-label="HOME"><img src="./HOM_LEAGUE_logo_transparent.png" alt="HOM.LEAGUE"></a><div><h1>運営画面</h1><p>CONTROL PANEL</p></div></div><nav class="ops-nav" aria-label="運営メニュー"><a href="../index.html">HOME</a><a href="./control.html" aria-current="page">対局運営</a><a href="./master.html">チーム編成</a><a href="./obs-links.html">OBSリンク</a><a href="./control.html?rehearsal=1" id="rehearsal-link">模擬対局</a><a href="./control.html" data-production id="production-link" hidden>本番運営</a></nav></div></header>
 
   <!-- ログイン -->
 
@@ -275,9 +275,7 @@
 
           <select id="competition-stage">
 
-            <option value="test" selected>
-              TEST（練習）
-            </option>
+            <option value="test" hidden disabled>旧TEST</option>
 
             <option value="regular">
               REGULAR
@@ -287,7 +285,7 @@
               SEMI FINAL
             </option>
 
-            <option value="final">
+            <option value="final" selected>
               FINAL
             </option>
 
@@ -295,19 +293,12 @@
 
         </div>
 
-        <div id="competition-number-field" hidden>
-
-          <label for="competition-number">
-            試合番号
-          </label>
-
-          <input id="competition-number"
-                 type="number"
-                 min="1"
-                 max="999"
-                 step="1"
-                 value="1">
-
+        <div id="competition-number-field">
+          <label for="competition-section">節</label>
+          <input id="competition-section" type="number" min="1" max="500" step="1" value="1">
+          <label for="competition-game">試合</label>
+          <select id="competition-game"><option value="1">第1試合</option><option value="2">第2試合</option></select>
+          <input id="competition-number" type="hidden" value="1">
         </div>
 
         <div>
@@ -370,6 +361,9 @@
 
       <details class="panel" id="schedule-panel">
         <summary>対戦カード・日程の事前登録</summary>
+        <p id="schedule-match-label" style="font-size:1.15rem;font-weight:bold">第1節 第1試合</p>
+        <div class="competition-fields"><div><label for="schedule-section">節</label><input id="schedule-section" type="number" min="1" max="500" value="1"></div><div><label for="schedule-game">試合</label><select id="schedule-game"><option value="1">第1試合</option><option value="2">第2試合</option></select></div></div>
+        <p class="help-text">試合設定と同じ節・試合に連動します。開催日は表示対象の判定に使用します。</p>
 
         <div class="competition-fields">
           <div>
@@ -760,7 +754,7 @@
   <div id="status" role="status"></div>
 
   <script type="module"
-          src="./control.js?v=4"></script>
+          src="./control.js?v=5"></script>
 
 </body>
 </html>

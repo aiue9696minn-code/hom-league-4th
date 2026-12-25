@@ -1,3 +1,4 @@
+import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {SEASON3_REGULAR_URL,readSeason3Regular} from "./standings-engine.js?v=2";
 import {SEASON3_HAND_URL,buildRegularLive} from "./season3-live-regular.js?v=2";
 export const PUBLIC_DB="https://homleague-4th-season-default-rtdb.asia-southeast1.firebasedatabase.app";
@@ -14,7 +15,7 @@ export async function readRegularLive(){
 }
 // REST fallback remains active only when the SDK listener has not delivered.
 export function startPublicFeed({keys=["schedule","results","settings"],onData,onError}={}){
-  const live=new Set(),paths={schedule:"statistics/schedule",results:"statistics/officialMatches",settings:"statistics/competitionSettings",portraits:"statistics/playerPortraits"};
+  const live=new Set(),paths={schedule:statsPath("schedule"),results:statsPath("officialMatches"),settings:statsPath("competitionSettings"),portraits:"statistics/playerPortraits"};
   let stopped=false,unsub=()=>{},busy=false;
   async function refresh(){
     if(busy||stopped)return;
@@ -25,7 +26,7 @@ export function startPublicFeed({keys=["schedule","results","settings"],onData,o
     }));
     busy=false;
   }
-  import("./public-stats-firebase.js?v=2").then(({watchPublicStats})=>{
+  import("./public-stats-firebase.js?v=4").then(({watchPublicStats})=>{
     if(stopped)return;
     unsub=watchPublicStats((key,v)=>{live.add(key);onData(key,v,true);},(key,e)=>{live.delete(key);onError?.(key,e);refresh();},keys);
   }).catch(()=>{});

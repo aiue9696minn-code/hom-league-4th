@@ -1,3 +1,4 @@
+import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 // HOM.LEAGUE - Published match schedule v1.0
 // Match cards are independent from official finished results.
 
@@ -9,7 +10,7 @@ import {
 import { OFFICIAL_STAGES } from "./competition-config.js";
 import {sortPublicPlayers} from "./match-card-format.js?v=1";
 
-export const SCHEDULE_PATH = "statistics/schedule";
+export const SCHEDULE_PATH = statsPath("schedule");
 
 function validDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return false;

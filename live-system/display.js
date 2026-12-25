@@ -1,3 +1,4 @@
+import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {
   getDisplayYakuNames
 } from "./yaku-display.js";
@@ -7,7 +8,7 @@ import {
 import {
   subscribeLive,
   subscribeConnection
-} from "./firebase-sync.js";
+} from "./firebase-sync.js?v=5";
 
 const $ = id => document.getElementById(id);
 
@@ -1015,3 +1016,6 @@ if (document.readyState === "loading") {
 } else {
   initDisplay();
 }
+
+markRehearsal({badge:false});
+if(REHEARSAL){const b=document.createElement("div");b.textContent="REHEARSAL / 模擬対局";b.style.cssText="position:fixed;top:4px;right:8px;z-index:9999;background:#ffd16a;color:#172035;padding:4px 10px;border-radius:4px;font:bold 14px sans-serif;pointer-events:none";document.body.append(b);}

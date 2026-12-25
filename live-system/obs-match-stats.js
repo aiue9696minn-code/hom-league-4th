@@ -1,9 +1,10 @@
-import {startPublicFeed} from "./public-stats-feed.js?v=2";
+import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
+import {startPublicFeed} from "./public-stats-feed.js?v=4";
 import {SEASON3_TEAMS} from "./standings-engine.js?v=2";
 import {isMatchSummary,readDetail} from "./match-detail-engine.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
 const $=id=>document.getElementById(id),canvas=$("canvas"),q=new URLSearchParams(location.search);
-const demo=q.get("demo")==="1",trend=q.get("view")==="trend",lifecycle=window.homObsLifecycle,sceneMode=!!window.obsstudio&&q.get("trigger")!=="load"&&!!lifecycle;
+const demo=!REHEARSAL&&q.get("demo")==="1",trend=q.get("view")==="trend",lifecycle=window.homObsLifecycle,sceneMode=!!window.obsstudio&&q.get("trigger")!=="load"&&!!lifecycle;
 let onAir=!sceneMode||lifecycle.isOnAir(),current=null,played=false,timer,serial=0;
 const browserDemo=demo&&!window.obsstudio;
 const cue=new Audio(CUES.intro);cue.preload="auto";cue.muted=false;cue.volume=.72;
@@ -66,3 +67,5 @@ function update(records,live){const m=select(records),changed=current?.matchId!=
 if(trend){document.querySelector("h1").textContent="SCORE TREND";document.querySelector(".hud-title").textContent="SCORE TREND"}
 if(demo){$("demo-label").hidden=false;const teams=["ツキMAKURI","The Unstoppables","Mavericks","Resurge"];const scores=[42000,30000,19000,9000],players=teams.map((teamName,i)=>({id:"d"+i,name:"DEMO "+(i+1),teamName,rank:i+1,score:scores[i],points10:[620,100,-210,-510][i],rounds:10,wins:[4,3,2,1][i],deals:[1,2,3,4][i],riichiCount:[4,3,4,2][i],openRounds:[2,3,1,4][i],winPointsRecorded:[24000,15000,8800,3900][i],dealPoints:[3900,8800,15000,24000][i]}));update([{official:true,season:Number(q.get("season"))||4,stage:q.get("stage")||"regular",matchNumber:1,matchId:"demo",table:q.get("table")||"A",players,detail:{playerIds:players.map(p=>p.id),steps:[{label:"開始前",scores:[25000,25000,25000,25000]},{label:"東1局",scores:[33000,25000,25000,17000]},{label:"東2局",scores:[30000,28000,25000,17000]},{label:"南1局",scores:[39000,28000,16000,17000]},{label:"南4局",scores}]}}],false)}
 else startPublicFeed({keys:["results"],onData(key,records,live){update(records,live)},onError(){ $("status").textContent="再接続中";if(!current)$("empty").textContent="公式成績の接続待ち…";}});
+
+if(REHEARSAL){markRehearsal({badge:false});$("demo-label").hidden=false;$("demo-label").textContent="REHEARSAL / 模擬対局";}

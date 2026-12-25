@@ -1,9 +1,10 @@
+import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {sortPublicPlayers,matchCardPosition} from "./match-card-format.js?v=1";
-import {startPublicFeed} from "./public-stats-feed.js?v=3";
+import {startPublicFeed} from "./public-stats-feed.js?v=4";
 import {SEASON3_TEAMS} from "./standings-engine.js?v=2";
 import {CUES} from "./obs-ranking-cues.js?v=2";
 const $=id=>document.getElementById(id),canvas=$("canvas"),q=new URLSearchParams(location.search);
-const demo=q.get("demo")==="1",lifecycle=window.homObsLifecycle,sceneMode=!!window.obsstudio&&q.get("trigger")!=="load"&&!!lifecycle;
+const demo=!REHEARSAL&&q.get("demo")==="1",lifecycle=window.homObsLifecycle,sceneMode=!!window.obsstudio&&q.get("trigger")!=="load"&&!!lifecycle;
 let onAir=!sceneMode||lifecycle.isOnAir(),current=null,played=false,timer,serial=0;
 const browserDemo=demo&&!window.obsstudio;
 const cue=new Audio(CUES.intro);cue.preload="auto";cue.muted=false;cue.volume=.72;
@@ -106,3 +107,5 @@ if(demo){
   }
   if(k==="schedule")schedule=records;else results=records;update(live)
 },onError(k){if(k==="portraits")return; $("status").textContent="対戦カードを再取得中…";if(!current&&$("empty"))$("empty").textContent="接続待ち…";}});
+
+if(REHEARSAL){markRehearsal({badge:false});$("demo-label").hidden=false;$("demo-label").textContent="REHEARSAL / 模擬対局";}

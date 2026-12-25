@@ -14,3 +14,10 @@ export function matchCardPosition(m){
  const game=Number.isInteger(m.gameInSection)&&[1,2].includes(m.gameInSection)?m.gameInSection:legacy&&n<=96?Math.floor(((n-1)%4)/2)+1:(n-1)%2+1;
  return {section,game,sectionLabel:"第"+section+"節",gameLabel:"第"+game+"試合"};
 }
+
+export function matchNumberFor({season,stage,section,game,table}){
+ section=Number(section);game=Number(game);
+ if(!Number.isInteger(section)||section<1||![1,2].includes(game))throw new Error("節・試合番号を確認してください");
+ if(Number(season)===3&&stage==="regular")return (section-1)*4+(section<=24?(game-1)*2+(table==="B"?2:1):(table==="B"?2:0)+game);
+ return (section-1)*2+game;
+}

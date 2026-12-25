@@ -1,3 +1,5 @@
+import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
+import {matchCardPosition} from "./match-card-format.js?v=2";
 // HOM.LEAGUE
 // Control Panel v3.5
 
@@ -8,7 +10,7 @@ import {
   clearActiveMatch,
   cancelActiveMatch,
   subscribeConnection
-} from "./firebase-sync.js";
+} from "./firebase-sync.js?v=5";
 
 import { auth } from "./firebase-config.js";
 import { renderDoraPanel } from "./control-dora.js";
@@ -16,7 +18,7 @@ import { renderDoraPanel } from "./control-dora.js";
 import {
   resetCompetitionSetup,
   readCompetitionSetup
-} from "./competition-setup.js";
+} from "./competition-setup.js?v=3";
 
 import {
   createRosterFields,
@@ -29,7 +31,7 @@ import {
   loadScheduledMatch,
   saveScheduledMatch,
   removeScheduledMatch
-} from "./schedule-sync.js?v=2";
+} from "./schedule-sync.js?v=3";
 
 import {
   signInWithEmailAndPassword,
@@ -325,7 +327,7 @@ function createSetupFields() {
     WINDS
   );
 
-  $("schedule-date").value = "";
+  $("schedule-date").value = REHEARSAL ? new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()) : "";
   $("schedule-time").value = "";
   $("schedule-status").textContent = "";
 
@@ -496,7 +498,7 @@ $("start-btn").onclick = async () => {
     if(competition.official&&!window.confirm("実際の席順を確認してください。\n"+players.map((p,i)=>WINDS[i]+"家："+p.name).join("\n")+"\nこの席順で試合を開始しますか？"))return;
     const match = createMatch(players);
 
-    Object.assign(match, competition);
+    Object.assign(match, competition, {rehearsal:REHEARSAL});
 
     match.table = table;
 
@@ -2114,8 +2116,10 @@ $("cancel-match-btn").onclick = async () => {
 
     if (Number.isInteger(match.matchNumber)) {
 
-      $("competition-number").value =
-        match.matchNumber;
+      const pos=matchCardPosition(match);
+      $("competition-section").value=pos.section;
+      $("competition-game").value=pos.game;
+      $("competition-number").value=match.matchNumber;
 
     }
 
@@ -2287,3 +2291,6 @@ function render() {
 createSetupFields();
 
 render();
+
+markRehearsal();
+if(REHEARSAL){document.getElementById("rehearsal-link").hidden=true;document.getElementById("production-link").hidden=false;}

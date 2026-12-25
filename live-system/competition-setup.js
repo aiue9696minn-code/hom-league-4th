@@ -1,3 +1,5 @@
+import {matchNumberFor} from "./match-card-format.js?v=2";
+import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 // HOM.LEAGUE - Competition Setup v2.0
 
 import { db, auth } from "./firebase-config.js";
@@ -10,7 +12,7 @@ import {
   getCompetitionSettings,
   validateSeason,
   buildCompetition
-} from "./competition-config.js";
+} from "./competition-config.js?v=4";
 
 export { buildCompetition };
 
@@ -51,6 +53,9 @@ export function readCompetitionSetup(table = currentTable) {
     throw new Error(settingsError || "大会設定を取得中です");
   }
 
+  const number = stage==="test" ? 1 : matchNumberFor({season,stage,section:$("competition-section").value,game:$("competition-game").value,table});
+  $("competition-number").value=number;
+  $("schedule-match-label").textContent=`第${$("competition-section").value}節 第${$("competition-game").value}試合`;
   const competition = buildCompetition({
     season,
     stage,
@@ -74,7 +79,7 @@ function syncStageOptions(config) {
   semantic.hidden = !enabled;
   semantic.disabled = !enabled;
 
-  if (!enabled && select.value === "semifinal") select.value = "test";
+  if (!enabled && select.value === "semifinal") select.value = Number($("competition-season").value)===3?"final":"regular";
 }
 
 function refreshSettingsForm(force = false) {
@@ -122,6 +127,8 @@ function refreshSettingsForm(force = false) {
 }
 
 function updatePreview() {
+  $("schedule-section").value=$("competition-section").value;
+  $("schedule-game").value=$("competition-game").value;
   const config = refreshSettingsForm();
   const stage = $("competition-stage").value;
   const number = $("competition-number");
@@ -129,11 +136,13 @@ function updatePreview() {
 
   $("competition-number-field").hidden = test;
   number.disabled = test;
+  $("schedule-section").disabled=test;$("schedule-game").disabled=test;
+  $("competition-section").disabled=test;$("competition-game").disabled=test;
   number.max = config?.stages[stage]?.maxMatches ?? 999;
 
   $("competition-mode-note").textContent = test
     ? "テスト対局：公式成績には集計されません。"
-    : "公式対局：終局記録が自動集計の対象になります。";
+    : REHEARSAL ? "模擬対局：テスト専用ランキングに集計されます。本番には反映されません。" : "公式対局：終局記録が自動集計の対象になります。";
 
   try {
     readCompetitionSetup();
@@ -228,13 +237,17 @@ export function resetCompetitionSetup(table) {
   currentTable = table;
 
   if (!initialized) {
+    if(REHEARSAL){$("competition-season").value=4;$("competition-season").readOnly=true;$("competition-stage").value="regular";}
     for (const id of [
-      "competition-season", "competition-stage", "competition-number"
+      "competition-season", "competition-stage", "competition-section", "competition-game"
     ]) {
       $(id).addEventListener("input", updatePreview);
       $(id).addEventListener("change", updatePreview);
     }
 
+    for(const [source,dest] of [["schedule-section","competition-section"],["schedule-game","competition-game"]]){
+      for(const event of ["input","change"])$(source).addEventListener(event,()=>{$(dest).value=$(source).value;updatePreview();});
+    }
     $("config-semifinal-enabled").addEventListener("change", () => {
       $("config-semifinal-limit").disabled =
         !$("config-semifinal-enabled").checked;

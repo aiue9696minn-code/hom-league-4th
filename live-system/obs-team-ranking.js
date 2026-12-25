@@ -1,5 +1,6 @@
+import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {SEASON3_TEAMS,SEASON3_REGULAR_URL,readSeason3Regular} from "./standings-engine.js";
-import {OFFICIAL_STAGES,STAGE_LABELS,teamRankTier} from "./competition-config.js?v=3";
+import {OFFICIAL_STAGES,STAGE_LABELS,teamRankTier} from "./competition-config.js?v=4";
 import {buildRanking,rowDeltas,rankingSignature,matchSignature,sampleInputs,samplePlayerInputs,rankChanges,rankingPage,rankingContext,seasonLabel} from "./obs-ranking-engine.js?v=5";
 import {stageProgress,progressText} from "./match-progress.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
@@ -7,7 +8,7 @@ let readPublic,readRegularLive;
 
 const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
-const demo=query.get("demo")==="1";
+const demo=!REHEARSAL&&query.get("demo")==="1";
 const browserDemo=demo&&!window.obsstudio;
 const kind=$("canvas").dataset.ranking==="player"?"player":"team";
 const pageValue=Number(query.get("page"));
@@ -21,8 +22,8 @@ const lifecycle=window.homObsLifecycle;
 const sceneMode=!!window.obsstudio&&query.get("trigger")!=="load"&&!!lifecycle;
 let onAir=!sceneMode||lifecycle.isOnAir(),enterPending=sceneMode&&onAir;
 const seasonValue=Number(query.get("season"));
-const pinnedSeason=Number.isInteger(seasonValue)&&seasonValue>=1&&seasonValue<=99?seasonValue:null;
-const pinnedStage=OFFICIAL_STAGES.includes(query.get("stage"))?query.get("stage"):null;
+const pinnedSeason=REHEARSAL?4:Number.isInteger(seasonValue)&&seasonValue>=1&&seasonValue<=99?seasonValue:null;
+const pinnedStage=OFFICIAL_STAGES.includes(query.get("stage"))?query.get("stage"):REHEARSAL?"regular":null;
 let season=pinnedSeason||(demo&&kind==="player"?4:3);
 let stage=pinnedStage||(season===3?"final":"regular");
 const matchValue=Number(query.get("match"));
@@ -50,11 +51,11 @@ const errors={};
 let latest=null, displayed=null, animating=false, queued=false, feedLive=false, initialRegularBusy=false, introSerial=0, replayQueued=false, animationSerial=0;
 const mapNodes=new Map();
 function updateSeasonLabel(){
-  const label=seasonLabel(season)+" · "+STAGE_LABELS[stage];
+  const label=(REHEARSAL?"REHEARSAL":seasonLabel(season))+" · "+STAGE_LABELS[stage];
   $("season").textContent=label;$("intro-season").textContent=label;
 }
 updateSeasonLabel();
-$("demo-label").hidden=!demo;updateProgress(null);
+$("demo-label").hidden=!(demo||REHEARSAL);updateProgress(null);
 function fit(){ $("canvas").style.setProperty("--scale",Math.min(innerWidth/1920,innerHeight/1080)); }
 fit();addEventListener("resize",fit);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
@@ -466,7 +467,7 @@ if(demo){
   if(season>3)data.settings={[season]:{version:1,season,stages:{regular:{enabled:true,maxMatches:80},semifinal:{enabled:demoSemi,maxMatches:demoSemi?16:null},final:{enabled:true,maxMatches:16}}}};
   latest=buildRanking(data);if(browserDemo)void beginBrowserDemo();else present();
 }else{
-  const feed=await import("./public-stats-feed.js").catch(()=>null);
+  const feed=await import("./public-stats-feed.js?v=4").catch(()=>null);
   if(!feed){showEmpty("公式成績の読み込みモジュールを取得できません");}
   else {
   readPublic=feed.readPublic;readRegularLive=feed.readRegularLive;
@@ -488,3 +489,5 @@ if(demo){
   }
   }
 }
+
+if(REHEARSAL){markRehearsal({badge:false});$("demo-label").hidden=false;$("demo-label").textContent="REHEARSAL / 模擬対局";}

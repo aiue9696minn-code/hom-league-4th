@@ -1,3 +1,4 @@
+import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 // HOM.LEAGUE - Competition configuration v1.0
 // 公式戦ステージの共通定義。新規シーズンのセミファイナルは無効。
 
@@ -14,7 +15,7 @@ export const STAGE_LABELS = Object.freeze({
 });
 
 export const COMPETITION_SETTINGS_PATH =
-  "statistics/competitionSettings";
+  statsPath("competitionSettings");
 
 export function validateSeason(value) {
   const season = Number(value);
@@ -40,15 +41,15 @@ export function getCompetitionSettings(value, stored = null) {
     stages: {
       regular: {
         enabled: true,
-        maxMatches: season === 3 ? 112 : 999
+        maxMatches: REHEARSAL ? 4 : season === 3 ? 112 : 999
       },
       semifinal: {
-        enabled: false,
-        maxMatches: null
+        enabled: REHEARSAL,
+        maxMatches: REHEARSAL ? 2 : null
       },
       final: {
         enabled: true,
-        maxMatches: season === 3 ? 16 : 999
+        maxMatches: REHEARSAL ? 2 : season === 3 ? 16 : 999
       }
     }
   };

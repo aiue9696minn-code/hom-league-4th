@@ -1,3 +1,4 @@
+import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 // HOM.LEAGUE — Firebase Sync v1.4
 import { db, auth } from "./firebase-config.js";
 import {
@@ -11,7 +12,7 @@ import { createLiveData } from "./match-engine.js";
 import { buildOfficialMatchSummary } from "./match-stats.js?v=2";
 import { OFFICIAL_STAGES } from "./competition-config.js";
 
-const OFFICIAL_RESULTS_PATH = "statistics/officialMatches";
+const OFFICIAL_RESULTS_PATH = statsPath("officialMatches");
 
 function requireAuth() {
   if (!auth.currentUser) {
@@ -78,16 +79,17 @@ export async function saveMatch(table, match) {
   requireAuth();
   validateTable(table);
   validateMatchId(match.matchId);
+  if (Boolean(match.rehearsal)!==REHEARSAL) throw new Error("本番と模擬対局の保存先が一致しません");
 
   const updates = {};
 
-  updates[`activeMatches/${table}`] = {
+  updates[activePath(table)] = {
     ...match,
     table,
     updatedAt: serverTimestamp()
   };
 
-  updates[`live/${table}`] = {
+  updates[livePath(table)] = {
     ...createTeamLiveData(match),
     matchId: match.matchId,
     table,
@@ -97,13 +99,13 @@ export async function saveMatch(table, match) {
   if (match.status === "finished") {
     const { undoHistory, ...archive } = match;
 
-    updates[`matches/${match.matchId}`] = {
+    updates[archivePath(match.matchId)] = {
       ...archive,
       table,
       savedAt: serverTimestamp()
     };
   } else {
-    updates[`matches/${match.matchId}`] = null;
+    updates[archivePath(match.matchId)] = null;
   }
 
   // すべてのシーズン・公式ステージを共通の保存先に集約する。
@@ -123,7 +125,7 @@ export async function loadMatch(table) {
   requireAuth();
   validateTable(table);
 
-  const snapshot = await get(ref(db, `activeMatches/${table}`));
+  const snapshot = await get(ref(db, activePath(table)));
   return snapshot.exists() ? restoreMatch(snapshot.val()) : null;
 }
 
@@ -143,7 +145,7 @@ export function subscribeMatch(table, callback, onError) {
   validateTable(table);
 
   return onValue(
-    ref(db, `activeMatches/${table}`),
+    ref(db, activePath(table)),
     snapshot => callback(
       snapshot.exists() ? restoreMatch(snapshot.val()) : null
     ),
@@ -155,7 +157,7 @@ export function subscribeLive(table, callback, onError) {
   validateTable(table);
 
   return onValue(
-    ref(db, `live/${table}`),
+    ref(db, livePath(table)),
     snapshot => callback(snapshot.exists() ? snapshot.val() : null),
     onError
   );
@@ -172,7 +174,7 @@ export async function loadFinishedMatch(matchId) {
   requireAuth();
   validateMatchId(matchId);
 
-  const snapshot = await get(ref(db, `matches/${matchId}`));
+  const snapshot = await get(ref(db, archivePath(matchId)));
   return snapshot.exists() ? restoreMatch(snapshot.val()) : null;
 }
 
@@ -187,7 +189,7 @@ export async function clearActiveMatch(table) {
   }
 
   await update(ref(db), {
-    [`activeMatches/${table}`]: null
+    [activePath(table)]: null
   });
 }
 
@@ -208,8 +210,8 @@ export async function cancelActiveMatch(table, expectedMatch) {
   }
 
   await update(ref(db), {
-    [`activeMatches/${table}`]: null,
-    [`live/${table}`]: null
+    [activePath(table)]: null,
+    [livePath(table)]: null
   });
 }
 

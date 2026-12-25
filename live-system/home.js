@@ -1,15 +1,16 @@
+import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {sortPublicPlayers,matchCardPosition} from "./match-card-format.js?v=1";
 import {stageProgress,teamProgress,progressText} from "./match-progress.js?v=1";
 import {metricHighlights,decorateMetricCell} from "./stat-highlights.js?v=2";
 import {
   OFFICIAL_STAGES, STAGE_LABELS, getCompetitionSettings, teamRankTier
-} from "./competition-config.js?v=3";
+} from "./competition-config.js?v=4";
 import {
   SEASON3_TEAMS, SEASON3_REGULAR_URL, readSeason3Regular,
   finalCarry, aggregateStage, regularStageRows
 } from "./standings-engine.js?v=2";
 
-import {startPublicFeed,readRegularLive} from "./public-stats-feed.js?v=2";
+import {startPublicFeed,readRegularLive} from "./public-stats-feed.js?v=4";
 import {createRecordsView} from "./records-view.js?v=2";
 import {STAGE_METRICS} from "./records-engine.js?v=1";
 import {createTeamTrendView} from "./team-trend-view.js?v=2";
@@ -19,12 +20,12 @@ let recordTeams=[];
 const recordsView=createRecordsView($("stage-records"),STAGE_METRICS,{theme:(node,p)=>applyTeamTheme(node,playerBrand(p,recordTeams))});
 const params = new URLSearchParams(location.search);
 const validSeason=n=>Number.isInteger(n)&&n>=1&&n<=99;
-const selectionKey="homleague-stage-selection-v1";
+const selectionKey="homleague-stage-selection-v1"+(REHEARSAL?"-rehearsal":"");
 let remembered={};
 try{remembered=JSON.parse(sessionStorage.getItem(selectionKey)||"{}")||{};}catch{}
 const qSeason=Number(params.get("season"));
 const explicitSeason=validSeason(qSeason);
-const selectedSeason=explicitSeason?qSeason:validSeason(remembered.season)?remembered.season:3;
+const selectedSeason=REHEARSAL?4:explicitSeason?qSeason:validSeason(remembered.season)?remembered.season:3;
 const rememberedStage=remembered.season===selectedSeason?remembered.stage:null;
 const state = {
   season:selectedSeason,
@@ -46,7 +47,7 @@ function pt(n){return isNum(n)?(n>0?"+":"")+(n/10).toFixed(1)+" pt":"—";}
 function percent(n){return isNum(n)?(n*100).toFixed(1)+"%":"—";}
 function integer(n){return isNum(n)?Math.round(n).toLocaleString("ja-JP"):"—";}
 function tone(n){return n>0?"positive":n<0?"negative":"";}
-function seasonLabel(n){const tail=n===1?"st":n===2?"nd":n===3?"rd":"th";return n+tail+" Season";}
+function seasonLabel(n){if(REHEARSAL)return "模擬対局";const tail=n===1?"st":n===2?"nd":n===3?"rd":"th";return n+tail+" Season";}
 function todayJST(){
   const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Tokyo",
     year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
@@ -139,14 +140,14 @@ function setQuery(){
   });
 }
 function renderSelectors(){
-  const seasons=new Set([3,4,state.season]);
+  const seasons=new Set(REHEARSAL?[4]:[3,4,state.season]);
   for(const x of [...(state.schedule||[]),...(state.records||[])])
     if(Number.isInteger(x?.season)&&x.season>=1&&x.season<=99)seasons.add(x.season);
   for(const k of Object.keys(state.settings||{})){
     const n=Number(k);if(Number.isInteger(n)&&n>=1&&n<=99)seasons.add(n);
   }
-  $("season-select").replaceChildren(...[...seasons].sort((a,b)=>a-b).map(n=>new Option(seasonLabel(n),n)));
-  $("season-select").value=String(state.season);
+  $("season-select").replaceChildren(...[...seasons].filter(n=>!REHEARSAL||n===4).sort((a,b)=>a-b).map(n=>new Option(seasonLabel(n),n)));
+  $("season-select").value=String(state.season);$("season-select").disabled=REHEARSAL;
   let config;
   try{config=getCompetitionSettings(state.season,state.settings?.[state.season]);}
   catch{config=getCompetitionSettings(state.season);}
@@ -389,3 +390,6 @@ $("refresh").onclick=refresh;
 window.addEventListener("hashchange",()=>{renderView();window.scrollTo({top:0});});
 render();connectPublicFeed();refresh();
 setInterval(()=>{if(!document.hidden&&state.season===3)refresh();},60000);
+
+markRehearsal();
+if(REHEARSAL)document.querySelectorAll('a[href*="homleague-3rd-season"]').forEach(a=>a.style.display="none");
