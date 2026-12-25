@@ -1,13 +1,21 @@
 import {SEASON3_TEAMS,SEASON3_REGULAR_URL,readSeason3Regular} from "./standings-engine.js";
 import {OFFICIAL_STAGES,STAGE_LABELS} from "./competition-config.js";
-import {buildRanking,rowDeltas,rankingSignature,matchSignature,sampleInputs,rankChanges} from "./obs-ranking-engine.js?v=2";
+import {buildRanking,rowDeltas,rankingSignature,matchSignature,sampleInputs,samplePlayerInputs,rankChanges,rankingPage} from "./obs-ranking-engine.js?v=3";
 import {stageProgress,progressText} from "./match-progress.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
-let readPublic;
+let readPublic,readRegularLive;
 
 const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
 const demo=query.get("demo")==="1";
+const kind=$("canvas").dataset.ranking==="player"?"player":"team";
+const pageValue=Number(query.get("page"));
+const page=kind==="player"&&Number.isInteger(pageValue)&&pageValue>=1&&pageValue<=999?pageValue:1;
+const viewRows=rows=>rankingPage(rows,kind,page);
+const lifecycle=window.homObsLifecycle;
+// Ordinary browser demos still start at load. Inside OBS, wait for the program activation event.
+const sceneMode=!!window.obsstudio&&query.get("trigger")!=="load"&&!!lifecycle;
+let onAir=!sceneMode||lifecycle.isOnAir(),enterPending=sceneMode&&onAir;
 const seasonValue=Number(query.get("season"));
 const season=demo?3:Number.isInteger(seasonValue)&&seasonValue>=1&&seasonValue<=99?seasonValue:3;
 const stage=demo?"final":OFFICIAL_STAGES.includes(query.get("stage"))?query.get("stage"):season===3?"final":"regular";
@@ -15,12 +23,12 @@ const matchValue=Number(query.get("match"));
 const matchNumber=!demo&&Number.isInteger(matchValue)&&matchValue>0?matchValue:null;
 const staticMode=query.get("mode")==="static";
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-const data={season,stage,records:null,schedule:null,regular:null,settings:null,matchNumber};
+const data={season,stage,records:null,schedule:null,regular:null,settings:null,matchNumber,kind};
 const soundEnabled=query.get("sound")!=="0";
 const cuePlayer=new Audio();cuePlayer.preload="auto";cuePlayer.volume=.72;
 let audioBlocked=false,playSerial=0;
 function playCue(name){
-  if(!soundEnabled||!CUES[name])return;
+  if(!soundEnabled||!CUES[name]||!onAir)return;
   const serial=++playSerial;
   const blocked=()=>{if(serial!==playSerial)return;audioBlocked=true;$("sound-button").hidden=false;$("sound-button").textContent=animating?"音を有効にする":"音ありで再生";};
   try{
@@ -32,7 +40,7 @@ function playCue(name){
 function updateReplayButton(){ $("sound-button").hidden=!soundEnabled||(!demo&&!audioBlocked); }
 updateReplayButton();
 const errors={};
-let latest=null, displayed=null, animating=false, queued=false, feedLive=false, initialRegularBusy=false, introSerial=0, replayQueued=false;
+let latest=null, displayed=null, animating=false, queued=false, feedLive=false, initialRegularBusy=false, introSerial=0, replayQueued=false, animationSerial=0;
 const mapNodes=new Map();
 const seasonText=n=>n+(n===1?"ST":n===2?"ND":n===3?"RD":"TH")+" SEASON";
 $("season").textContent=seasonText(season)+" · "+STAGE_LABELS[stage];
@@ -46,7 +54,7 @@ function safeLogo(value){
   try{const u=new URL(value,location.href);return ["http:","https:"].includes(u.protocol)?u.href:"";}catch{return "";}
 }
 function branding(t){
-  const base=season===3?SEASON3_TEAMS[t.name]:null;
+  const base=season===3?SEASON3_TEAMS[t.teamName||t.name]:null;
   const color=/^#[0-9a-f]{6}$/i.test(t.teamColor||"")?t.teamColor:base?.color||"#637998";
   const fallback=base?.logo?"https://homleague-3rd-season.kind-rook-9169.chatgpt.site/team-logos/"+base.logo+".webp":"";
   return {color,logo:safeLogo(t.teamLogo)||safeLogo(fallback),fallback:safeLogo(fallback)};
@@ -80,9 +88,13 @@ function makeRow(t){
   const theme=branding(t);
   const title=el("span","team-name"+(t.name.length>22?" long":""),t.name);
   const logo=image("team-logo",theme),ghost=image("ghost-logo",theme);
-  info.append(logo,title);const delta=numberBox("delta"),total=numberBox("total");
+  if(kind==="player"){
+    const identity=el("div","player-identity");identity.append(el("span","player-name"+(t.name.length>22?" long":""),t.name),el("span","player-team",t.teamName));
+    info.append(logo,identity);
+  }else info.append(logo,title);
+  const delta=numberBox("delta"),total=numberBox("total");
   node.append(ghost,rankCell,info,delta,total);
-  const light=!t.eliminated&&t.name.toLowerCase()==="mavericks";
+  const light=!t.eliminated&&(t.teamName||t.name).toLowerCase()==="mavericks";
   node.classList.toggle("light",light);node.classList.toggle("eliminated",!!t.eliminated);
   node.style.setProperty("--team-accent",light?"#fff":theme.color);
   node.style.setProperty("--team-front",light?"#f7f8fa":blend(theme.color,.61));
@@ -105,19 +117,37 @@ function updateProgress(model,done=null){
   const progress=stageProgress({...data,records:model?.games??data.records});
   $("match-progress").textContent=progressText(done??progress.done,progress.total);
 }
+function pageStatus(rows){
+  const label=$("page-label"),pages=Math.max(1,Math.ceil(rows.length/10));
+  label.hidden=kind!=="player";
+  if(kind==="player"){
+    const first=(page-1)*10+1,last=Math.min(page*10,rows.length);
+    label.textContent=first<=last?first+"–"+last+" / "+rows.length+"人  ·  "+page+"/"+pages+"ページ":page+"/"+pages+"ページ";
+  }
+}
 function mountRows(before,after){
-  const nextIds=new Set(after.map(t=>t.id));
-  const previous=new Map(before.map(t=>[t.id,t]));
-  const list=before.filter(t=>nextIds.has(t.id));
-  for(const t of after)if(!previous.has(t.id))list.push({...t,total10:t.eliminated?null:0,rank:null});
-  const h=rowHeight(list.length);$("ranking").style.setProperty("--row-height",h+"px");
+  // The complete rankings drive points and rank changes; only the chosen page is rendered.
+  const old=new Map(before.map(t=>[t.id,t])),next=new Map(after.map(t=>[t.id,t]));
+  const prior=viewRows(before),target=viewRows(after);
+  const list=kind==="team"?prior.filter(t=>next.has(t.id)):prior.slice();
+  const ids=new Set(list.map(t=>t.id)),capacity=Math.max(list.length,target.length);
+  for(const t of target){
+    if(!ids.has(t.id)&&list.length<capacity){list.push(old.get(t.id)||{...t,total10:t.eliminated?null:0,rank:null});ids.add(t.id);}
+  }
+  const h=rowHeight(capacity);
+  $("ranking").style.setProperty("--row-height",h+"px");
   mapNodes.clear();$("ranking").replaceChildren();
-  for(const [i,t] of list.entries()){
-    // Use current branding, but show the previous rank and points first.
-    const style=after.find(x=>x.id===t.id)||t;
-    const item=makeRow(style);item.rank.textContent=t.rank??"—";setNumber(item.total,t.eliminated?null:t.total10);
+  function add(t,i,hidden=false){
+    const item=makeRow(next.get(t.id)||t);
+    item.rank.textContent=t.rank??"—";setNumber(item.total,t.eliminated?null:t.total10);
     item.start=t.eliminated?null:t.total10;item.node.style.setProperty("--entry-order",i);
+    item.node.hidden=hidden;
     mapNodes.set(t.id,item);position(item,i,h);$("ranking").append(item.node);
+  }
+  for(const [i,t] of list.entries())add(t,i);
+  // Incoming players not previously in this page stay outside the reveal until ranks lock.
+  for(const [i,t] of target.entries()){
+    if(!mapNodes.has(t.id))add(old.get(t.id)||{...t,total10:t.eliminated?null:0,rank:null},i,true);
   }
   return h;
 }
@@ -140,7 +170,8 @@ function showEmpty(message){
 function staticView(model,enter=false){
   $("match-label").textContent=matchLabel(model);
   setPhase(model.waiting?"結果確定待ち":model.target?"終了時点":season===3&&stage==="final"?"持ち越しポイント":"現在の順位");
-  if(!model.after.length){showEmpty("公式成績・対戦カードの公開をお待ちください");return;}
+  pageStatus(model.after);
+  if(!viewRows(model.after).length){showEmpty(model.after.length?"このページに該当する選手はいません":"公式成績・対戦カードの公開をお待ちください");updateProgress(model);return;}
   mountRows(model.after,model.after);
   updateStatus(model);
   if(enter)void intro();
@@ -150,18 +181,19 @@ async function intro(){
   if(reduced){playCue("intro");return;}
   const serial=++introSerial,canvas=$("canvas");canvas.classList.remove("intro");void canvas.offsetWidth;
   canvas.classList.add("intro");playCue("intro");
-  await sleep(1800+mapNodes.size*75);
+  await sleep(1800+[...mapNodes.values()].filter(item=>!item.node.hidden).length*75);
   if(serial===introSerial)canvas.classList.remove("intro");
 }
-function countPoints(before,after,duration){
-  if(!duration){for(const t of after)setNumber(mapNodes.get(t.id).total,t.eliminated?null:t.total10);return Promise.resolve();}
-  const moving=after.filter(t=>!t.eliminated&&mapNodes.get(t.id).start!==t.total10);
+function countPoints(after,duration,serial){
+  const moving=after.filter(t=>{const item=mapNodes.get(t.id);return item&&!t.eliminated&&item.start!==t.total10;});
+  if(!duration){for(const t of moving)setNumber(mapNodes.get(t.id).total,t.total10);return Promise.resolve();}
   if(!moving.length)return Promise.resolve();
   for(const t of moving)mapNodes.get(t.id).node.classList.add("counting");
-  playCue("count");
+  if(moving.some(t=>!mapNodes.get(t.id).node.hidden))playCue("count");
   return new Promise(resolve=>{
     const start=performance.now();
     function tick(now){
+      if(serial!==animationSerial||!onAir){resolve();return;}
       const p=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-p,2);
       for(const t of moving){
         const item=mapNodes.get(t.id);
@@ -177,35 +209,63 @@ function countPoints(before,after,duration){
     requestAnimationFrame(tick);
   });
 }
+function cancelAnimation(){
+  animationSerial++;introSerial++;playSerial++;
+  cuePlayer.pause();
+  $("canvas").classList.remove("intro");
+  animating=false;queued=false;replayQueued=false;
+  $("sound-button").textContent="音ありで再生";
+}
 async function animate(before,model,label,enter=false,doneBefore=null){
-  if(!model.after.length){staticView(model);return;}
-  animating=true;$("sound-button").textContent="音を有効にする";const h=mountRows(before,model.after),deltas=rowDeltas(before,model.after),changes=rankChanges(before,model.after);
+  if(!viewRows(model.after).length){staticView(model);displayed=model;return;}
+  const serial=++animationSerial,valid=()=>serial===animationSerial&&onAir;
+  animating=true;$("sound-button").textContent="音を有効にする";
+  introSerial++;$("canvas").classList.remove("intro");
+  const h=mountRows(before,model.after),deltas=rowDeltas(before,model.after),changes=rankChanges(before,model.after);
+  const beforeMap=new Map(before.map(t=>[t.id,t])),afterMap=new Map(model.after.map(t=>[t.id,t])),beforeIds=new Set(beforeMap.keys()),target=viewRows(model.after),targetIds=new Set(target.map(t=>t.id));
+  pageStatus(before.length?before:model.after);
   $("match-label").textContent=label;setPhase(label==="公式成績更新"?"更新前ポイント":"試合前ポイント");updateStatus(model);
   updateProgress(model,doneBefore);
   if(enter)await intro();
+  if(!valid())return;
   await sleep(reduced?100:2200);
+  if(!valid())return;
   setPhase("獲得ポイント");playCue("click");
-  for(const t of model.after){
-    const item=mapNodes.get(t.id),d=deltas.get(t.id);
+  for(const [id,item] of mapNodes){
+    const raw=deltas.get(id),d=kind==="player"&&raw===0&&beforeMap.get(id)?.games===afterMap.get(id)?.games?null:raw;
     setNumber(item.delta,d);
     item.node.classList.toggle("changed",Number.isFinite(d)&&d!==0);
     item.node.classList.toggle("gain",Number.isFinite(d)&&d>0);
     item.node.classList.toggle("loss",Number.isFinite(d)&&d<0);
   }
   await sleep(reduced?100:1300);
+  if(!valid())return;
   setPhase("総ポイント加算");
-  await countPoints(before,model.after,reduced?0:1800);
+  await countPoints(model.after,reduced?0:1800,serial);
+  if(!valid())return;
   for(const item of mapNodes.values())item.node.classList.remove("no-move");
   await sleep(reduced?0:70);
-  playCue("lock");updateProgress(model);
-  for(const [i,t] of model.after.entries()){
+  if(!valid())return;
+  playCue("lock");updateProgress(model);pageStatus(model.after);
+  for(const [id,item] of mapNodes){
+    if(!targetIds.has(id))item.node.classList.add("rank-leaving");
+  }
+  for(const [i,t] of target.entries()){
     const item=mapNodes.get(t.id),change=changes.get(t.id);
-    if(change){item.node.classList.add("rank-moving",change>0?"up-lock":"down-lock");}
+    if(item.node.hidden){item.node.hidden=false;item.node.classList.add("rank-entering");}
+    if(change)item.node.classList.add("rank-moving",change>0?"up-lock":"down-lock");
     position(item,i,h);item.rank.textContent=t.rank??"—";setRankChange(item,change);
+    if(kind==="player"&&!beforeIds.has(t.id)&&t.rank!=null){
+      item.change.classList.add("new");item.change.textContent="NEW";item.change.setAttribute("aria-label","初登場");
+    }
   }
   setPhase("順位確定");
   await sleep(reduced?0:1000);
-  for(const t of model.after){const item=mapNodes.get(t.id);item.node.classList.remove("rank-moving","up-lock","down-lock");$("ranking").append(item.node);}
+  if(!valid())return;
+  for(const [id,item] of mapNodes)if(!targetIds.has(id)){item.node.remove();mapNodes.delete(id);}
+  for(const t of target){
+    const item=mapNodes.get(t.id);item.node.classList.remove("rank-moving","up-lock","down-lock","rank-entering");$("ranking").append(item.node);
+  }
   setPhase("終了時点");animating=false;$("sound-button").textContent="音ありで再生";displayed=model;
   if(replayQueued){replayQueued=false;queued=false;present(true);}
   else if(queued){queued=false;present();}
@@ -221,10 +281,15 @@ function changeLabel(previous,model){
 }
 function present(force=false){
   if(!latest)return;
+  if(!onAir){
+    if(animating)cancelAnimation();
+    staticView(latest,false);displayed=latest;return;
+  }
+  if(enterPending){force=true;enterPending=false;}
   if(animating){queued=true;return;}
   const model=latest,previous=displayed;
   if(!force&&previous&&rankingSignature(previous)===rankingSignature(model)){updateStatus(model);return;}
-  if(staticMode||model.waiting||(!model.target&&!previous)||!model.after.length){
+  if(staticMode||model.waiting||(!model.target&&!previous)||!viewRows(model.after).length){
     staticView(model,!previous||force);displayed=model;return;
   }
   if(!previous||force){
@@ -233,13 +298,13 @@ function present(force=false){
     return;
   }
   const a=new Map(previous.after.map(t=>[t.id,t.total10]));
-  const changed=model.after.some(t=>a.get(t.id)!==t.total10)||previous.after.length!==model.after.length;
+  const changed=model.after.some(t=>a.get(t.id)!==t.total10)||previous.after.length!==model.after.length||JSON.stringify(previous.after.map(t=>[t.id,t.rank]))!==JSON.stringify(model.after.map(t=>[t.id,t.rank]));
   if(changed&&!(season===3&&stage==="regular")){
     void animate(previous.after,model,changeLabel(previous,model),false,previous.games.length).catch(fail);
   }else{staticView(model,!previous||force);displayed=model;}
 }
 function fail(error){
-  animating=false;queued=false;
+  cancelAnimation();
   showEmpty(error?.message||"成績表示に失敗しました");
 }
 function refreshModel(){
@@ -253,23 +318,34 @@ function refreshModel(){
 }
 async function loadRegular(){
   if(initialRegularBusy)return;initialRegularBusy=true;
-  try{data.regular=readSeason3Regular(await readPublic(SEASON3_REGULAR_URL,true));delete errors.regular;}
+  try{data.regular=kind==="player"&&stage==="regular"&&readRegularLive?await readRegularLive():readSeason3Regular(await readPublic(SEASON3_REGULAR_URL,true));delete errors.regular;}
   catch{errors.regular="レギュラー成績を取得できません";}
   finally{initialRegularBusy=false;refreshModel();}
 }
-addEventListener("keydown",e=>{if(e.key.toLowerCase()==="r"&&!animating)present(true);});
+if(sceneMode)lifecycle.subscribe(active=>{
+  if(active===onAir)return;
+  onAir=active;
+  if(!active){
+    cancelAnimation();
+    if(latest){staticView(latest,false);displayed=latest;}
+    return;
+  }
+  enterPending=true;present(true);
+});
+addEventListener("keydown",e=>{if(e.key.toLowerCase()==="r"&&!animating&&onAir)present(true);});
 $("sound-button").onclick=()=>{
   // Browser autoplay permission is acquired from this direct user interaction.
+  if(!onAir)return;
   if(!animating)present(true);
   else{if(audioBlocked)playCue("click");replayQueued=true;$("sound-button").textContent="音あり再生待ち";}
 };
 if(demo){
-  Object.assign(data,sampleInputs());latest=buildRanking(data);present();
+  Object.assign(data,kind==="player"?samplePlayerInputs():sampleInputs());latest=buildRanking(data);present();
 }else{
   const feed=await import("./public-stats-feed.js").catch(()=>null);
   if(!feed){showEmpty("公式成績の読み込みモジュールを取得できません");}
   else {
-  readPublic=feed.readPublic;
+  readPublic=feed.readPublic;readRegularLive=feed.readRegularLive;
   if(season===3&&stage==="regular"){data.records=[];data.schedule=[];void loadRegular();setInterval(loadRegular,60000);}
   else {
   feed.startPublicFeed({keys:["schedule","results","settings"],onData(key,value,isLive){
@@ -280,7 +356,7 @@ if(demo){
     errors[key]=key==="schedule"?"対戦カードを取得できません":key==="settings"?"大会設定を取得できません":"公式成績を取得できません";
     if(key==="schedule"&&data.schedule===null)data.schedule=[];
     if(key==="results")feedLive=false;
-    refreshModel();if(latest)updateStatus(latest);
+    refreshModel();if(latest&&!animating)updateStatus(latest);
   }});
   if(season===3){void loadRegular();setInterval(loadRegular,60000);}
   }
