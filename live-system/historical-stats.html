@@ -329,7 +329,7 @@ td:nth-child(2){font-weight:700}
 
 </style>
 <link rel="stylesheet" href="./site-theme.css?v=5">
-<link rel="stylesheet" href="./records.css?v=4">
+<link rel="stylesheet" href="./records.css?v=5">
 </head>
 
 <body class="league-public historical-public">
@@ -437,6 +437,26 @@ td:nth-child(2){font-weight:700}
   </section>
 </main>
 
+<script>
+// Preserve the last season/stage of the main site, independently of history filters.
+(function(){
+  const q=new URLSearchParams(location.search);
+  let saved={};
+  try{saved=JSON.parse(sessionStorage.getItem("homleague-stage-selection-v1")||"{}")||{};}catch{}
+  const validSeason=n=>Number.isInteger(n)&&n>=1&&n<=99;
+  const validStage=s=>["regular","semifinal","final"].includes(s);
+  const requested=Number(q.get("returnSeason")), explicit=validSeason(requested);
+  const season=explicit?requested:validSeason(saved.season)?saved.season:3;
+  const fromStage=q.get("returnStage");
+  const stage=explicit&&validStage(fromStage)?fromStage:saved.season===season&&validStage(saved.stage)?saved.stage:season===3?"final":"regular";
+  document.querySelectorAll('a[href^="../index.html#"]').forEach(a=>{
+    const target=new URL(a.href,location.href);
+    target.searchParams.set("season",season);
+    target.searchParams.set("stage",stage);
+    a.href=target.href;
+  });
+})();
+</script>
 <script type="module">
 import {createRecordsView} from "./records-view.js?v=2";
 import {metric} from "./records-engine.js?v=1";
