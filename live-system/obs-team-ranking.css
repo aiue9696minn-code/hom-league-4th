@@ -46,12 +46,64 @@ footer{height:34px;display:flex;justify-content:space-between;align-items:center
 .triangle{display:block;width:19px;height:16px;background:currentColor;clip-path:polygon(50% 0,100% 100%,0 100%)}
 .down .triangle{transform:rotate(180deg)}
 @keyframes rank-mark{from{opacity:0;transform:translateY(6px) scale(.84)}to{opacity:1;transform:translateY(0) scale(1)}}
-#canvas.intro header{animation:header-reveal .72s cubic-bezier(.16,.75,.25,1) both}
-#canvas.intro .columns{animation:header-reveal .58s .16s ease-out both}
-#canvas.intro .team-row{animation:row-reveal .64s calc(180ms + 85ms * var(--entry-order,0)) cubic-bezier(.16,.7,.24,1) both}
-#canvas.intro:after{content:"";position:absolute;pointer-events:none;z-index:4;inset:0;background:linear-gradient(110deg,transparent 42%,#ffdaa168 49%,transparent 56%);animation:light-sweep .72s .15s both}
-@keyframes header-reveal{from{opacity:0;transform:translateX(-85px)}to{opacity:1;transform:translateX(0)}}
-@keyframes row-reveal{from{opacity:0;transform:translateY(var(--position,0px)) translateX(-100px);clip-path:inset(0 100% 0 0)}to{opacity:1;transform:translateY(var(--position,0px));clip-path:inset(0 0 0 0)}}
-@keyframes light-sweep{from{opacity:0;transform:translateX(-80%)}30%{opacity:.7}to{opacity:0;transform:translateX(80%)}}
+/* Broadcast HUD: a brief standalone opening followed by a synchronized board reveal. */
+#intro-overlay{display:none;position:absolute;inset:0;z-index:12;overflow:hidden;pointer-events:none;
+ background:radial-gradient(ellipse at 50% 45%,#102d49 0,#071421 49%,#030911 85%);isolation:isolate}
+#canvas.intro #intro-overlay{display:block;animation:hud-exit 1.76s cubic-bezier(.3,.68,.2,1) both}
+#canvas.intro header{animation:header-reveal .66s .91s cubic-bezier(.13,.74,.2,1) both}
+#canvas.intro .columns{animation:header-reveal .54s 1.11s cubic-bezier(.13,.74,.2,1) both}
+#canvas.intro .team-row{animation:row-reveal .61s calc(1110ms + 75ms * var(--entry-order,0)) cubic-bezier(.15,.72,.2,1) both}
+#canvas.intro footer{animation:header-reveal .5s 1.15s both}
+.hud-grid{position:absolute;inset:0;opacity:.57;
+ background-image:linear-gradient(90deg,#58dcfb1c 1px,transparent 1px),linear-gradient(#58dcfb1c 1px,transparent 1px),repeating-linear-gradient(0deg,transparent 0 3px,#6cd8ed0b 4px 5px);
+ background-size:74px 74px,74px 74px,100% 100%;mask-image:radial-gradient(ellipse at center,#000 14%,transparent 86%);
+ animation:hud-grid-in .85s cubic-bezier(.16,.72,.24,1) both}
+.hud-reticle{position:absolute;left:50%;top:50%;width:780px;height:780px;border:1px solid #56dafa36;border-radius:50%;transform:translate(-50%,-50%);
+ box-shadow:0 0 0 46px #49cef509,0 0 0 48px #90eaff22,0 0 0 105px #48d2f606,0 0 0 107px #90eaff14}
+.hud-reticle:before,.hud-reticle:after{content:"";position:absolute;inset:20px;border:2px solid transparent;border-top-color:#75e8ff95;border-bottom-color:#75e8ff95;border-radius:50%;animation:reticle-run 1.7s cubic-bezier(.18,.65,.18,1) both}
+.hud-reticle:after{inset:60px;border-top-color:transparent;border-bottom-color:transparent;border-left-color:#e7c677b0;border-right-color:#e7c677b0;animation-direction:reverse}
+.hud-scan{position:absolute;inset:0;z-index:2;background:linear-gradient(105deg,transparent 40%,#68ddff12 45%,#8ff5ffb3 49%,#baf6ff 50%,#68ddff31 51%,transparent 58%);
+ transform:translateX(-110%);animation:hud-scan 1.36s .04s ease-out both;mix-blend-mode:screen}
+.hud-panel{position:absolute;left:50%;top:50%;width:1330px;transform:translate(-50%,-50%);padding:38px 80px 30px;text-align:center;
+ background:linear-gradient(105deg,#0a162cde,#14314cde 50%,#0a162cde);border-block:2px solid #8ae9fa8a;border-left:7px solid #74dbf4;border-right:7px solid #e5c373;
+ clip-path:polygon(0 13%,4% 0,100% 0,100% 87%,96% 100%,0 100%);box-shadow:inset 0 0 32px #5cdbf82b;
+ animation:hud-panel-in .68s cubic-bezier(.16,.7,.2,1) both}
+.hud-logo{height:145px;display:grid;place-items:center;animation:hud-logo-in .55s .08s both}
+.hud-logo img{width:300px;height:140px;object-fit:contain;filter:drop-shadow(0 0 17px #7dd6ff70)}
+#intro-season{margin:10px 0 7px;color:#e6c477;font:800 28px/1.2 var(--number);letter-spacing:6px;animation:hud-text .46s .15s both}
+.hud-title{font:900 80px/1.1 var(--number);letter-spacing:5px;color:#f0fbff;text-shadow:0 0 17px #63c8ff9e;white-space:nowrap;animation:hud-text .56s .2s both}
+.hud-track{height:4px;width:57%;margin:27px auto 0;background:#72d7f72b;overflow:hidden}
+.hud-track i{display:block;height:100%;background:linear-gradient(90deg,#54cffa,#eafcff,#e6c477);transform-origin:left;animation:hud-progress 1.15s .12s linear both;box-shadow:0 0 16px #79e0ff}
+.hud-corner{position:absolute;width:118px;height:92px;border:3px solid #76d9f1ad;filter:drop-shadow(0 0 8px #42caff50)}
+.hud-corner.tl{left:66px;top:60px;border-right:0;border-bottom:0}
+.hud-corner.tr{right:66px;top:60px;border-left:0;border-bottom:0}
+.hud-corner.bl{left:66px;bottom:60px;border-right:0;border-top:0}
+.hud-corner.br{right:66px;bottom:60px;border-left:0;border-top:0}
+@keyframes hud-grid-in{from{opacity:0;transform:scale(1.45)}to{opacity:.57;transform:scale(1)}}
+@keyframes reticle-run{from{transform:rotate(-110deg);opacity:0}30%{opacity:1}to{transform:rotate(26deg);opacity:.75}}
+@keyframes hud-scan{0%{transform:translateX(-112%);opacity:0}12%{opacity:1}86%{opacity:.88}100%{transform:translateX(112%);opacity:0}}
+@keyframes hud-panel-in{0%{opacity:0;transform:translate(-50%,-50%) scaleX(.1) scaleY(.92)}56%{opacity:1;transform:translate(-50%,-50%) scaleX(1.025) scaleY(1)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes hud-logo-in{from{opacity:0;transform:scale(1.24);filter:blur(5px)}to{opacity:1;transform:scale(1);filter:none}}
+@keyframes hud-text{from{opacity:0;clip-path:inset(0 100% 0 0);transform:translateX(-30px)}to{opacity:1;clip-path:inset(0 0 0 0);transform:translateX(0)}}
+@keyframes hud-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes hud-exit{0%,65%{opacity:1;clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}100%{opacity:0;clip-path:polygon(100% 0,100% 0,100% 100%,100% 100%)}}
+@keyframes header-reveal{from{opacity:0;transform:translateX(-96px);clip-path:inset(0 100% 0 0)}to{opacity:1;transform:translateX(0);clip-path:inset(0 0 0 0)}}
+@keyframes row-reveal{0%{opacity:0;transform:translateY(var(--position,0px)) translateX(120px) scaleX(.94);clip-path:polygon(0 0,0 0,0 100%,0 100%);filter:brightness(1.8)}
+  45%{opacity:1;clip-path:polygon(0 0,72% 0,61% 100%,0 100%);filter:brightness(1.36)}
+  100%{opacity:1;transform:translateY(var(--position,0px)) translateX(0) scaleX(1);clip-path:polygon(0 0,100% 0,100% 100%,0 100%);filter:brightness(1)}}
+/* Count-up feedback reflects the direction of change, not the overall sign of the score. */
+.team-row .total{position:relative;overflow:hidden;transition:box-shadow .2s}
+.team-row.counting .total{box-shadow:inset 0 0 0 2px var(--tally-tone,#8ef2e7);box-shadow:inset 0 0 0 2px var(--tally-tone,#8ef2e7),0 0 16px color-mix(in srgb,var(--tally-tone) 28%,transparent)}
+.team-row.counting .total>span:first-child{color:var(--tally-tone);text-shadow:0 0 12px color-mix(in srgb,var(--tally-tone) 65%,transparent)}
+.team-row.counting .total:after{content:"";position:absolute;left:0;bottom:0;height:4px;width:calc(var(--tally-progress,0)*100%);background:var(--tally-tone);box-shadow:0 0 12px var(--tally-tone)}
+.team-row.counting .ghost-logo{filter:brightness(1.25)}
+.team-row.gain{--tally-tone:#94f7d2}.team-row.loss{--tally-tone:#ffadb8}
+.team-row.changed .delta{animation:delta-lock .55s cubic-bezier(.15,.75,.2,1) both}
+@keyframes delta-lock{0%{opacity:.45;transform:scaleX(.9)}55%{opacity:1;transform:scaleX(1.012)}100%{opacity:1;transform:scaleX(1)}}
+.team-row.rank-moving{z-index:2}
+.team-row.rank-moving.up-lock{box-shadow:inset 0 0 0 2px #8ff2ceae,0 0 22px #66e8cc33}
+.team-row.rank-moving.down-lock{box-shadow:inset 0 0 0 2px #ffadbbad,0 0 22px #f38b9c26}
+.team-row.rank-moving .rank-change{animation:rank-lock .72s cubic-bezier(.16,.8,.2,1) both}
+@keyframes rank-lock{0%{opacity:0;transform:translateX(-8px) scale(.74)}58%{opacity:1;transform:translateX(0) scale(1.12)}100%{opacity:1;transform:translateX(0) scale(1)}}
 #sound-button{color:var(--gold);background:#112338;border:1px solid #ddc0849c;border-radius:4px;padding:4px 12px;font:800 17px/1.25 var(--text);cursor:pointer}
-@media(prefers-reduced-motion:reduce){#canvas.intro header,#canvas.intro .columns,#canvas.intro .team-row,#canvas.intro:after,.rank-change{animation:none!important}}
+@media(prefers-reduced-motion:reduce){#canvas.intro header,#canvas.intro .columns,#canvas.intro .team-row,#canvas.intro footer,.rank-change,.team-row.changed .delta,.team-row.rank-moving .rank-change{animation:none!important}#canvas.intro #intro-overlay{display:none!important}}
