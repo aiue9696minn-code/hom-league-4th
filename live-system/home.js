@@ -1,3 +1,4 @@
+import {stageProgress,teamProgress,progressText} from "./match-progress.js?v=1";
 import {metricHighlights,decorateMetricCell} from "./stat-highlights.js?v=2";
 import {
   OFFICIAL_STAGES, STAGE_LABELS, getCompetitionSettings
@@ -207,6 +208,10 @@ function getStandings(){
     return {...data,teamError};
   }catch(e){return {teams:[],players:[],teamError:e.message,playerError:e.message};}
 }
+function matchProgressForTeam(team){
+  const p=teamProgress({...state,team});
+  return team.eliminated?"—":progressText(p.done,p.total);
+}
 function renderTeamPreview(data){
   const c=$("team-preview");
   if(data.teamError||!data.teams.length){empty(c,data.teamError||"公式成績・対戦カードの登録後に表示します。");return;}
@@ -216,8 +221,8 @@ function renderTeamPreview(data){
     applyTeamTheme(r,t,true);
     const title=element("span",t.name,"team-title");
     if(!t.eliminated&&state.season===3&&state.stage==="final")
-      title.append(element("small","持ち越し "+pt(t.carry10)+" ／ FINAL "+pt(t.points10),"team-sub"));
-    else if(!t.eliminated&&t.games===0)title.append(element("small","未対局","team-sub"));
+      title.append(element("small","持ち越し "+pt(t.carry10)+" ／ FINAL "+pt(t.points10)+" ／ "+matchProgressForTeam(t)+" 試合","team-sub"));
+    else if(!t.eliminated)title.append(element("small",matchProgressForTeam(t)+" 試合","team-sub"));
     r.append(element("span",t.rank??"—","rank"),title,
       element("strong",pt(t.eliminated?null:t.total10),"points "+(t.eliminated?"":tone(t.total10))));
     return r;
@@ -276,11 +281,11 @@ function renderTeams(data){
     :state.season===3&&state.stage==="regular"?"レギュラー全112試合の結果。":
       "公式試合と公開対戦カードから集計。未登録チームは表示されません。";
   if(data.teamError||!data.teams.length){empty(c,data.teamError||"公式成績・対戦カードの登録後に表示します。");return;}
-  table(c,["順位","チーム","総ポイント","持ち越し","ステージpt","試合数"],
+  table(c,["順位","チーム","総ポイント","持ち越し","ステージpt","消化/全試合数"],
     data.teams.map(t=>{
       const n=element("span",null,"table-team");n.append(element("span",t.name));
       return [t.rank??"—",n,element("strong",pt(t.eliminated?null:t.total10),"team-total"),
-        pt(t.eliminated?null:t.carry10),pt(t.eliminated?null:t.points10),t.eliminated?"—":t.games??"—"];
+        pt(t.eliminated?null:t.carry10),pt(t.eliminated?null:t.points10),matchProgressForTeam(t)];
     }),"team-ranking-table",data.teams,true);
 }
 function renderPlayers(data){
@@ -298,7 +303,7 @@ function renderPlayers(data){
   const metricKeys=["rank",null,null,"points10","games","firstCount","secondCount","thirdCount","fourthCount","averageRank","fourthAvoidance","winRate","dealRate","riichiRate","averageWinPoints","averageDealPoints","highestScore"];
   const countKeys=["firstCount","secondCount","thirdCount","fourthCount"];
   const heat=metricHighlights(data.players,metricKeys.filter(Boolean).map(key=>({key,read:r=>countKeys.includes(key)?r.rankCounts?.[countKeys.indexOf(key)]:r[key]})));
-  table(c,["pt順位","選手","チーム","総pt","試合数","1着","2着","3着","4着",
+  table(c,["pt順位","選手","チーム","総pt","出場試合数","1着","2着","3着","4着",
     "平均順位","4着回避率","和了率","放銃率","立直率","平均和了打点","平均放銃打点","最高スコア"],
     sorted.map(p=>[p.rank,p.name,p.team,pt(p.points10),p.games,
       ...(p.rankCounts||["—","—","—","—"]),isNum(p.averageRank)?p.averageRank.toFixed(2):"—",
@@ -310,10 +315,12 @@ function render(){
   const stats=getStandings();renderTeamPreview(stats);renderAwards(stats);renderTeams(stats);renderPlayers(stats);
   const issues=Object.entries(state.errors)
     .filter(([key])=>key!=="regular"||state.season===3).map(([,value])=>value).filter(Boolean);
+  const progress=stageProgress({...state,records:stats.games??state.records});
+  $("match-progress").textContent=progressText(progress.done,progress.total);
   $("data-status").textContent=issues.length?
     (state.refreshing?"更新中…":"取得できないデータあり："+issues.join(" ／ ")):
     state.refreshing?"更新中…":(state.records===null?"データ取得中…":
-      (state.season===3&&state.stage==="regular"?((state.regular?.matches??"—")+"試合確定（REGULAR）"):stats.games?stats.games.length+"試合確定"+(state.resultsLive?" · リアルタイム":""):"公式成績を表示中"));
+      (state.resultsLive?"公式成績 · リアルタイム":"公式成績を表示中"));
 }
 
 let feed=null;
