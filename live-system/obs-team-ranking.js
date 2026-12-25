@@ -2,7 +2,7 @@ import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {SEASON3_TEAMS,SEASON3_REGULAR_URL,readSeason3Regular} from "./standings-engine.js";
 import {OFFICIAL_STAGES,STAGE_LABELS,teamRankTier} from "./competition-config.js?v=4";
-import {buildRanking,rowDeltas,rankingSignature,matchSignature,sampleInputs,samplePlayerInputs,rankChanges,rankingPage,rankingContext,seasonLabel} from "./obs-ranking-engine.js?v=5";
+import {buildRanking,rowDeltas,rankingSignature,matchSignature,sampleInputs,samplePlayerInputs,rankChanges,rankingPage,rankingContext,seasonLabel} from "./obs-ranking-engine.js?v=6";
 import {stageProgress,progressText} from "./match-progress.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
 let readPublic,readRegularLive;

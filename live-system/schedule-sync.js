@@ -1,3 +1,4 @@
+import {withOperationLock} from "./operation-lock.js?v=1";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 // HOM.LEAGUE - Published match schedule v1.0
 // Match cards are independent from official finished results.
@@ -7,7 +8,7 @@ import {
   ref, get, update, onValue, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
-import { OFFICIAL_STAGES } from "./competition-config.js";
+import { OFFICIAL_STAGES,getCompetitionSettings } from "./competition-config.js";
 import {sortPublicPlayers} from "./match-card-format.js?v=1";
 
 export const SCHEDULE_PATH = statsPath("schedule");
@@ -91,12 +92,29 @@ export async function loadScheduledMatch(matchId) {
   return snapshot.exists() ? snapshot.val() : null;
 }
 
-export async function saveScheduledMatch(record) {
+export async function checkCompetitionRecord(record){
+ if(record.official!==true)return;
+ const data=(await get(ref(db,statsPath("competitionSettings")+"/"+record.season))).val();
+ const stage=getCompetitionSettings(record.season,data).stages[record.stage];
+ if(!stage?.enabled||record.matchNumber>stage.maxMatches)throw Error("現在の大会設定に合わない試合です");
+ if(record.season>=4&&record.stage==="regular"&&Array.isArray(data?.teamRoster)&&record.players.some(p=>!data.teamRoster.some(t=>t.teamId===p.teamId)))throw Error("今シーズンの参加チームに登録されていない選手がいます");
+}
+async function checkScheduleWrite(id,expected){
+ const [a,b,archive,old]=await Promise.all([get(ref(db,activePath("A"))),get(ref(db,activePath("B"))),get(ref(db,archivePath(id))),loadScheduledMatch(id)]);
+ if(a.val()?.matchId===id||b.val()?.matchId===id||archive.exists())throw Error("開始済み・終了済みの試合は変更できません");
+ if(expected!==undefined&&JSON.stringify(old)!==JSON.stringify(expected))throw Error("別の運営画面でカードが更新されました。再取得してください");
+}
+export async function saveScheduledMatch(record,expected){
+ return withOperationLock(()=>saveScheduledMatchLocked(record,expected));
+}
+async function saveScheduledMatchLocked(record,expected) {
   requireAuth();
   if (!validId(record?.matchId)) throw new Error("公式試合IDが不正です");
+  await checkScheduleWrite(record.matchId,expected);
   const validated = buildScheduledMatch(
     record, record.table, record.date, record.time, record.players
   );
+  await checkCompetitionRecord(validated);
   await update(ref(db), {
     [`${SCHEDULE_PATH}/${validated.matchId}`]: {
       ...validated,
@@ -105,9 +123,13 @@ export async function saveScheduledMatch(record) {
   });
 }
 
-export async function removeScheduledMatch(matchId) {
+export async function removeScheduledMatch(matchId,expected){
+ return withOperationLock(()=>removeScheduledMatchLocked(matchId,expected));
+}
+async function removeScheduledMatchLocked(matchId,expected) {
   requireAuth();
   if (!validId(matchId)) throw new Error("公式試合IDが不正です");
+  await checkScheduleWrite(matchId,expected);
   await update(ref(db), {
     [`${SCHEDULE_PATH}/${matchId}`]: null
   });

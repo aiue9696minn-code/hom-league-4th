@@ -1,3 +1,5 @@
+import {withOperationLock,recoverOperationLock} from "./operation-lock.js?v=1";
+import {uploadPortrait} from "./portrait-upload.js?v=1";
 // HOM.LEAGUE 4th Season
 // Master Control v1.2
 
@@ -17,6 +19,7 @@ import {
 import {
   initializeMasterData,
   loadMasterData,
+  loadTeam,loadPlayer,
   saveTeam,
   savePlayer,
   generateTeamId,
@@ -48,6 +51,8 @@ let players = [];
 let connected = false;
 let busy = false;
 let ready = false;
+let teamEditBaseline=null,playerEditBaseline=null,portraitPreviewUrl=null;
+function sameMaster(a,b){const stable=v=>v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;return JSON.stringify(stable(a??null))===JSON.stringify(stable(b??null))}
 
 let authGeneration = 0;
 
@@ -215,7 +220,7 @@ async function execute(
     setBusy(true);
     setMessage(messageId);
 
-    await operation();
+    await withOperationLock(operation,"master");
 
   } catch (error) {
     setMessage(
@@ -941,6 +946,7 @@ async function openTeamDialog(team = null) {
         ? "チーム追加"
         : "チーム編集";
 
+    teamEditBaseline=team?JSON.parse(JSON.stringify(team)):null;
     $("team-id").value = id;
 
     $("team-name").value =
@@ -1005,6 +1011,7 @@ async function submitTeam(event) {
       active: $("team-active").checked
     };
 
+    if(!sameMaster(await loadTeam(id),teamEditBaseline))throw Error("別の運営画面でチーム情報が変わりました。編集画面を開き直してください");
     await saveTeam(team);
 
     await refreshMaster();
@@ -1101,6 +1108,8 @@ async function openPlayerDialog(
         ? "選手追加"
         : "選手編集";
 
+    playerEditBaseline=player?JSON.parse(JSON.stringify(player)):null;
+    $("player-image-file").value="";
     $("player-id").value = id;
 
     $("player-name").value =
@@ -1126,6 +1135,8 @@ async function openPlayerDialog(
 function previewPortrait(){
   const img=$("player-portrait-preview");
   img.hidden=true;img.removeAttribute("src");
+  if(portraitPreviewUrl){URL.revokeObjectURL(portraitPreviewUrl);portraitPreviewUrl=null;}
+  const file=$("player-image-file").files[0];if(file){if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>12*1024*1024)return;portraitPreviewUrl=URL.createObjectURL(file);img.onload=()=>img.hidden=false;img.onerror=()=>img.hidden=true;img.src=portraitPreviewUrl;return;}
   try{
     const u=new URL($("player-portrait").value.trim());
     if(u.protocol!=="https:"||u.username||u.password)return;
@@ -1164,6 +1175,13 @@ async function submitPlayer(event) {
       );
     }
 
+    if(!sameMaster(await loadPlayer(player.id),playerEditBaseline))throw Error("別の運営画面で選手情報が変わりました。編集画面を開き直してください");
+    const file=$("player-image-file").files[0];
+    if((file||(player.portraitUrl&&player.portraitUrl!==playerEditBaseline?.portraitUrl))&&!confirm("選手本人（必要に応じて保護者）の公開許可を得た画像ですか？ 公式サイト・OBSで一般公開されます。"))return;
+    if(file){
+      setMessage("player-dialog-message","画像を圧縮・アップロード中…");
+      player.portraitUrl=await uploadPortrait(file,player.id);
+    }
     await savePlayer(player);
 
     await refreshMaster();
@@ -1607,7 +1625,10 @@ function bindEvents() {
     "submit",
     submitPlayer
   );
-  $("player-portrait").addEventListener("change",previewPortrait);
+  $("player-portrait").addEventListener("input",()=>{$("player-image-file").value="";previewPortrait()});
+   $("player-image-file").addEventListener("change",previewPortrait);
+   $("player-dialog").addEventListener("close",()=>{if(portraitPreviewUrl){URL.revokeObjectURL(portraitPreviewUrl);portraitPreviewUrl=null;}});
+   $("master-recover-lock").onclick=async()=>{if(busy)return;try{requireReady();setBusy(true);const ok=await recoverOperationLock("master");setMessage("master-message",ok?"操作ロックを解除しました":"操作ロックは変更されていません");await refreshMaster();}catch(e){setMessage("master-message",e.message,"error")}finally{setBusy(false)}};
 
   $("team-cancel-btn").onclick = () => {
     if (!busy) {

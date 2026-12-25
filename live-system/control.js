@@ -1,3 +1,4 @@
+import {recoverOperationLock} from "./operation-lock.js?v=1";
 import {sendObsCue} from "./obs-cue-sync.js?v=1";
 import {OBS_CUE_TARGETS} from "./obs-cue-scope.js?v=1";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
@@ -11,8 +12,8 @@ import {
   loadFinishedMatch,
   clearActiveMatch,
   cancelActiveMatch,
-  subscribeConnection,resetRehearsalData,openArchivedCorrection
-} from "./firebase-sync.js?v=7";
+  subscribeConnection,resetRehearsalData,openArchivedCorrection,exportMatchBackup
+} from "./firebase-sync.js?v=8";
 
 import { auth } from "./firebase-config.js";
 import { renderDoraPanel } from "./control-dora.js";
@@ -20,7 +21,7 @@ import { renderDoraPanel } from "./control-dora.js";
 import {
   resetCompetitionSetup,
   readCompetitionSetup
-} from "./competition-setup.js?v=3";
+} from "./competition-setup.js?v=4";
 
 import {
   createRosterFields,
@@ -33,7 +34,7 @@ import {
   loadScheduledMatch,
   saveScheduledMatch,
   removeScheduledMatch
-} from "./schedule-sync.js?v=3";
+} from "./schedule-sync.js?v=4";
 
 import {
   signInWithEmailAndPassword,
@@ -419,7 +420,7 @@ $("schedule-save").onclick = () => runScheduleOperation(async ({
   }
 
   verifyScheduleConnection(generation);
-  await saveScheduledMatch(record);
+  await saveScheduledMatch(record,old);
   return `${competition.matchId} の日程・対戦カードを公開登録しました`;
 });
 
@@ -454,7 +455,7 @@ $("schedule-remove").onclick = () => runScheduleOperation(async ({
   }
 
   verifyScheduleConnection(generation);
-  await removeScheduledMatch(competition.matchId);
+  await removeScheduledMatch(competition.matchId,old);
   return "対戦カードの登録を取り消しました";
 });
 
@@ -2340,6 +2341,8 @@ $("refresh-matches-btn").onclick=()=>{
  if(!auth.currentUser||!connected||busy){status("接続・処理完了を待ってください","error");return;}
  reconnectPending=true;void recoverLatest();
 };
+$("export-backup-btn").onclick=async()=>{let locked=false;try{requireReady();setBusy(true);locked=true;const backup=await exportMatchBackup();const u=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=u;a.download="HOM-"+backup.mode+"-"+backup.exportedAt.slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);status("試合データのバックアップを保存しました","success");}catch(e){status(e.message,"error")}finally{if(locked)setBusy(false)}};
+$("recover-lock-btn").onclick=async()=>{let locked=false;try{requireReady();setBusy(true);locked=true;const done=await recoverOperationLock();status(done?"操作ロックを解除しました。最新状態を取得します":"操作ロックは変更されていません");reconnectPending=true;}catch(e){status(e.message,"error")}finally{if(locked)setBusy(false)}};
 $("reset-rehearsal-btn").hidden=!REHEARSAL;
 $("reset-rehearsal-btn").onclick=async()=>{
  if(!REHEARSAL)return;

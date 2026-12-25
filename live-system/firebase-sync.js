@@ -1,3 +1,5 @@
+import {withOperationLock} from "./operation-lock.js?v=1";
+import {loadScheduledMatch,matchesScheduledRoster,checkCompetitionRecord} from "./schedule-sync.js?v=4";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 // HOM.LEAGUE — Firebase Sync v1.4
 import { db, auth } from "./firebase-config.js";
@@ -91,13 +93,19 @@ function archiveRecord(match,table,revision){
  return {...archive,revision,table,...(clean?{undoHistory:[clean]}:{}),...(correctionMode?{correctedAt:serverTimestamp()}:{}),savedAt:serverTimestamp()};
 }
 
-export async function saveMatch(table, match, expectedMatch=undefined) {
+export async function saveMatch(table, match, expectedMatch=undefined){return withOperationLock(()=>saveMatchLocked(table, match, expectedMatch));}
+async function saveMatchLocked(table, match, expectedMatch=undefined) {
   requireAuth();
   validateTable(table);
   validateMatchId(match.matchId);
   if (Boolean(match.rehearsal)!==REHEARSAL) throw new Error("本番と模擬対局の保存先が一致しません");
 
   if(expectedMatch!==undefined){const latest=await loadMatch(table);if(!sameRevision(latest,expectedMatch))throw new Error("別の運営画面で試合が更新されました。最新状態を再取得してください");}
+  if(expectedMatch===null){
+    const all=await loadAllMatches();
+    if(all[table]||Object.values(all).some(m=>m?.matchId===match.matchId)||await loadFinishedMatch(match.matchId))throw Error("試合ID重複または卓が設定済みです");
+    if(match.official){await checkCompetitionRecord(match);const card=await loadScheduledMatch(match.matchId);if(card&&!matchesScheduledRoster(card,table,match.players))throw Error("対戦カードが更新されています。最新カードを読み込んでください");}
+  }
   if(expectedMatch?.correctionMode===true){
     match.correctionMode=true;
     match.correctionArchiveRevision=expectedMatch.correctionArchiveRevision;
@@ -207,7 +215,8 @@ export async function loadFinishedMatch(matchId) {
   return snapshot.exists() ? restoreMatch(snapshot.val()) : null;
 }
 
-export async function clearActiveMatch(table, expectedMatch=undefined) {
+export async function clearActiveMatch(table, expectedMatch=undefined){return withOperationLock(()=>clearActiveMatchLocked(table, expectedMatch));}
+async function clearActiveMatchLocked(table, expectedMatch=undefined) {
   requireAuth();
   validateTable(table);
 
@@ -223,7 +232,8 @@ export async function clearActiveMatch(table, expectedMatch=undefined) {
   });
 }
 
-export async function cancelActiveMatch(table, expectedMatch) {
+export async function cancelActiveMatch(table, expectedMatch){return withOperationLock(()=>cancelActiveMatchLocked(table, expectedMatch));}
+async function cancelActiveMatchLocked(table, expectedMatch) {
   requireAuth();
   validateTable(table);
 
@@ -261,7 +271,8 @@ export function subscribeOfficialResults(callback, onError) {
 }
 
 // Deliberate reset of rehearsal only. No official branch is included.
-export async function resetRehearsalData(){
+export async function resetRehearsalData(){return withOperationLock(()=>resetRehearsalDataLocked());}
+async function resetRehearsalDataLocked(){
   requireAuth();
   if(!REHEARSAL)throw new Error("本番では模擬初期化を実行できません");
   const matches=await loadAllMatches();
@@ -271,7 +282,8 @@ export async function resetRehearsalData(){
 
 // Reopen the archived final hand in a separate correction mode. Do not touch
 // the official result, archive or public live display until corrected finish.
-export async function openArchivedCorrection(table,matchId,expectedRevision){
+export async function openArchivedCorrection(table,matchId,expectedRevision){return withOperationLock(()=>openArchivedCorrectionLocked(table,matchId,expectedRevision));}
+async function openArchivedCorrectionLocked(table,matchId,expectedRevision){
  requireAuth();validateTable(table);validateMatchId(matchId);
  const [all,archive]=await Promise.all([loadAllMatches(),loadFinishedMatch(matchId)]);
  if(all[table]||Object.values(all).some(m=>m?.matchId===matchId))throw new Error("該当卓または試合が使用中です。先に終了済み試合を片付けてください");
@@ -283,4 +295,16 @@ export async function openArchivedCorrection(table,matchId,expectedRevision){
  const draft={...last,undoHistory:[],correctionMode:true,correctionArchiveRevision:archive.revision,correctionOriginalFinishedAt:archive.finishedAt,revision,table};
  await update(ref(db),{[activePath(table)]:{...draft,updatedAt:serverTimestamp()}});
  return draft;
+}
+
+// Read only the selected environment; official backup excludes rehearsal branches.
+export async function exportMatchBackup(){
+ requireAuth();
+ return withOperationLock(async()=>{
+  const paths={A:activePath("A"),B:activePath("B"),archives:REHEARSAL?"matches/rehearsal":"matches",schedule:statsPath("schedule"),results:statsPath("officialMatches"),settings:statsPath("competitionSettings")};
+  const entries=await Promise.all(Object.entries(paths).map(async([k,p])=>[k,(await get(ref(db,p))).val()]));
+  const data=Object.fromEntries(entries);
+  if(!REHEARSAL&&data.archives)delete data.archives.rehearsal;
+  return {version:1,mode:REHEARSAL?"rehearsal":"official",exportedAt:new Date().toISOString(),...data};
+ });
 }

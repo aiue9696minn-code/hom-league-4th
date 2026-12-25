@@ -110,7 +110,7 @@ function ranks(rows, equal, active = true) {
   });
 }
 
-export function aggregateStage({season,stage,records=[],schedule=[],carry=null}) {
+export function aggregateStage({season,stage,records=[],schedule=[],carry=null,teamRoster=[]}) {
   const teams = new Map(), players = new Map(), games = [];
   const final3 = season===3 && stage==="final";
   const teamKey = p => final3 ? p.teamName : p.teamId;
@@ -128,6 +128,7 @@ export function aggregateStage({season,stage,records=[],schedule=[],carry=null})
     return t;
   };
   if (carry) for (const [name,points10] of carry) ensureTeam({teamName:name,teamId:name});
+  if(season>=4&&stage==="regular"&&Array.isArray(teamRoster))for(const t of teamRoster)if(t?.teamId&&t?.teamName)ensureTeam(t);
   for (const card of schedule) {
     if (card?.season===season && card.stage===stage && card.official===true &&
         Array.isArray(card.players)) card.players.forEach(ensureTeam);

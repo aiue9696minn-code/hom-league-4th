@@ -1,5 +1,5 @@
 // HOM.LEAGUE OBS team / player ranking. Integer tenths, same aggregation as the website.
-import {aggregateStage,finalCarry,regularStageRows,SEASON3_TEAMS} from "./standings-engine.js";
+import {aggregateStage,finalCarry,regularStageRows,SEASON3_TEAMS} from "./standings-engine.js?v=3";
 import {OFFICIAL_STAGES,getCompetitionSettings} from "./competition-config.js";
 
 function byCompletion(a,b){
@@ -13,13 +13,13 @@ function rosterCards(games){
   // Keep teams known from any included match present in the pre-match standings.
   return games.map(m=>({season:m.season,stage:m.stage,official:true,players:m.players}));
 }
-export function teamRows({season,stage,records,schedule,regular}){
+export function teamRows({season,stage,records,schedule,regular,settings}){
   if(season===3&&stage==="regular"){
     if(!regular)throw Error("REGULAR成績を読み込み中…");
     return regularStageRows(regular).teams;
   }
   const carry=season===3&&stage==="final"?finalCarry(regular):null;
-  const data=aggregateStage({season,stage,records,schedule,carry});
+  const data=aggregateStage({season,stage,records,schedule,carry,teamRoster:settings?.[season]?.teamRoster});
   if(carry){
     data.teams.push(...regular.order.slice(4).map(([name],i)=>({
       id:name,name,rank:i+5,total10:null,points10:null,carry10:null,games:null,eliminated:true
@@ -27,10 +27,10 @@ export function teamRows({season,stage,records,schedule,regular}){
   }
   return data.teams;
 }
-export function playerRows({season,stage,records,schedule,regular}){
+export function playerRows({season,stage,records,schedule,regular,settings}){
   const legacy=season===3&&stage==="regular";
   const carry=season===3&&stage==="final"?finalCarry(regular):null;
-  const data=legacy?regularStageRows(regular):aggregateStage({season,stage,records,schedule,carry});
+  const data=legacy?regularStageRows(regular):aggregateStage({season,stage,records,schedule,carry,teamRoster:settings?.[season]?.teamRoster});
   return data.players.map(p=>{
     const team=data.teams.find(t=>t.id===p.teamId)||data.teams.find(t=>t.name===p.team);
     return {id:p.id||p.team+"\u0000"+p.name,name:p.name,teamName:p.team,teamId:p.teamId||team?.id||p.team,
@@ -44,7 +44,7 @@ export function rankingPage(rows,kind="team",page=1){
 export function matchSignature(m){
   return JSON.stringify([m.matchId,m.matchNumber,m.players.map(x=>[x.teamId,x.teamName,x.id,x.points10])]);
 }
-export function buildRanking({season,stage,records=[],schedule=[],regular=null,matchNumber=null,kind="team"}){
+export function buildRanking({season,stage,records=[],schedule=[],regular=null,matchNumber=null,kind="team",settings={}}){
   const rows=kind==="player"?playerRows:teamRows;
   const all=relevant(records,season,stage);
   const legacy=season===3&&stage==="regular";
@@ -52,7 +52,7 @@ export function buildRanking({season,stage,records=[],schedule=[],regular=null,m
   // Explicit match replays standings through that match number, not later matches.
   const selected=matchNumber==null?all:all.filter(m=>m.matchNumber<=matchNumber);
   // Validate all results with the shared engine before choosing an animation.
-  const base={season,stage,schedule:[...schedule,...rosterCards(selected)],regular};
+  const base={season,stage,schedule:[...schedule,...rosterCards(selected)],regular,settings};
   const after=rows({...base,records:selected});
   const target=matchNumber==null?[...selected].sort(byCompletion).at(-1)||null:
     selected.find(m=>m.matchNumber===matchNumber)||null;

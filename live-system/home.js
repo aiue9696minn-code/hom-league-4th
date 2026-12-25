@@ -8,7 +8,7 @@ import {
 import {
   SEASON3_TEAMS, SEASON3_REGULAR_URL, readSeason3Regular,
   finalCarry, aggregateStage, regularStageRows
-} from "./standings-engine.js?v=2";
+} from "./standings-engine.js?v=3";
 
 import {startPublicFeed,readRegularLive} from "./public-stats-feed.js?v=4";
 import {createRecordsView} from "./records-view.js?v=2";
@@ -224,7 +224,7 @@ function getStandings(){
   }
   try{
     const data=aggregateStage({season:state.season,stage:state.stage,
-      records:state.records,schedule:state.schedule||[],carry});
+      records:state.records,schedule:state.schedule||[],carry,teamRoster:state.settings?.[state.season]?.teamRoster});
     if(carry&&state.regular){
       data.teams.push(...state.regular.order.slice(4).map(([name,total10],i)=>({
         id:name,name,rank:i+5,total10,carry10:null,points10:null,games:null,eliminated:true

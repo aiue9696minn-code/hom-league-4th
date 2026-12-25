@@ -136,7 +136,7 @@
           <button id="refresh-btn"
                   type="button">
             データ再取得
-          </button>
+          </button><button id="master-recover-lock" type="button">停止した操作ロックの解除</button>
 
         </div>
 
@@ -411,7 +411,7 @@
       <label for="player-portrait">選手紹介用画像URL（任意）</label>
       <input id="player-portrait" type="url" maxlength="2048" placeholder="https://..." autocomplete="off">
       <p class="help-text">本人が公開・配信への使用を了承した画像の直接URLを入力してください。保存すると公開されます。空欄で画像を削除できます。</p>
-      <img id="player-portrait-preview" alt="登録画像のプレビュー" style="width:100%;max-height:170px;object-fit:contain;background:#101e36" referrerpolicy="no-referrer" hidden>
+      <label for="player-image-file">画像ファイルから登録（任意）</label><input id="player-image-file" type="file" accept="image/jpeg,image/png,image/webp"><p>本人の公開許可がある画像のみ登録してください。ファイルは縮小して公開画像として保存します。URLでの登録もできます。</p><img id="player-portrait-preview" alt="登録画像のプレビュー" style="width:100%;max-height:170px;object-fit:contain;background:#101e36" referrerpolicy="no-referrer" hidden>
 
       <label class="checkbox-row">
 
@@ -452,7 +452,7 @@
   </footer>
 
   <script type="module"
-          src="./master.js?v=3">
+          src="./master.js?v=4">
   </script>
 
 </body>

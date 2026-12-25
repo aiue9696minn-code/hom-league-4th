@@ -1,10 +1,12 @@
+import {withOperationLock} from "./operation-lock.js?v=1";
+import {loadMasterData} from "./master-sync.js?v=3";
 import {matchNumberFor} from "./match-card-format.js?v=2";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 // HOM.LEAGUE - Competition Setup v2.0
 
 import { db, auth } from "./firebase-config.js";
 import {
-  ref, onValue, update, serverTimestamp
+  ref, get, onValue, update, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
 import {
@@ -114,6 +116,8 @@ function refreshSettingsForm(force = false) {
   $("config-semifinal-limit").disabled =
     !editable || !$("config-semifinal-enabled").checked;
 
+  $("config-roster-status").textContent=season>=4?(Array.isArray(settingsData[season]?.teamRoster)?settingsData[season].teamRoster.length+"チーム登録済み："+settingsData[season].teamRoster.map(t=>t.teamName).join("・"):"参加チーム未登録（任意）"):"既存シーズンの登録は変更しません";
+  $("config-roster-save").disabled=!editable;
   label.textContent = configError || (
     !settingsReady
       ? settingsError || "大会設定を取得中…"
@@ -190,19 +194,24 @@ async function saveSettings() {
     if (semi && currentSettings().stages.semifinal.enabled !== true &&
         !window.confirm(`${season}期のSEMI FINALを正式に有効化しますか？`)) return;
 
+    const expectedSettings=settingsData[season]||null;
     saving = true;
     updatePreview();
     message.textContent = "大会設定を保存中…";
 
-    await update(ref(db), {
-      [`${COMPETITION_SETTINGS_PATH}/${season}`]: {
-        ...draft,
-        updatedAt: serverTimestamp()
-      }
+    await withOperationLock(async()=>{
+      const key=ref(db,`${COMPETITION_SETTINGS_PATH}/${season}`);
+      const latest=(await get(key)).val();
+      if(JSON.stringify(latest||null)!==JSON.stringify(expectedSettings))throw Error("大会設定が変更されました。再取得してください");
+      const snapshots=await Promise.all([get(ref(db,statsPath("schedule"))),get(ref(db,statsPath("officialMatches"))),get(ref(db,activePath("A"))),get(ref(db,activePath("B")))]);
+      const records=[...Object.values(snapshots[0].val()||{}),...Object.values(snapshots[1].val()||{}),snapshots[2].val(),snapshots[3].val()].filter(r=>r?.official===true&&r.season===season);
+      if(records.some(r=>!draft.stages[r.stage]?.enabled||r.matchNumber>draft.stages[r.stage].maxMatches))throw Error("登録済みの対戦カード・試合結果を含む設定にしてください");
+      if(Array.isArray(latest?.teamRoster))draft.teamRoster=latest.teamRoster;
+      await update(ref(db),{[`${COMPETITION_SETTINGS_PATH}/${season}`]:{...draft,updatedAt:serverTimestamp()}});
     });
 
     // onValue で取得した値と同じ設定を反映。
-    settingsData[season] = draft;
+    // Keep the authoritative onValue snapshot, including its revision timestamp.
     renderedSeason = null;
     message.textContent = `${season}期の大会設定を保存しました`;
 
@@ -214,6 +223,28 @@ async function saveSettings() {
   }
 }
 
+async function saveRoster(){
+ if(saving)return;
+ const message=$("competition-config-status");
+ try{
+  const season=validateSeason($("competition-season").value);
+  if(!auth.currentUser||!settingsReady||season<4)throw Error("4期以降でログインして設定してください");
+  if(!confirm("現在有効なチームを"+season+"期の参加チームとして公開登録しますか？ 公式サイトのシーズン一覧にも追加されます。レギュラー開始前に確定してください。"))return;
+  saving=true;updatePreview();
+  await withOperationLock(async()=>{
+   const key=ref(db,`${COMPETITION_SETTINGS_PATH}/${season}`);
+   const [saved,results,a,b,master,cards]=await Promise.all([get(key),get(ref(db,statsPath("officialMatches"))),get(ref(db,activePath("A"))),get(ref(db,activePath("B"))),loadMasterData(),get(ref(db,statsPath("schedule")))]);
+   if([...Object.values(results.val()||{}),a.val(),b.val()].some(r=>r?.official===true&&r.season===season))throw Error("開始済みのシーズンの参加チームは変更できません");
+   const teams=master.teams.filter(t=>t.active!==false&&!t.deleted).map(t=>({teamId:t.id,teamName:t.name,teamColor:t.color||"#808080",teamLogo:t.logo||""}));
+   if(teams.length<4||new Set(teams.map(t=>t.teamId)).size!==teams.length)throw Error("有効な参加チームを4チーム以上登録してください");
+   if(Object.values(cards.val()||{}).some(card=>card?.season===season&&card.stage==="regular"&&card.players?.some(p=>!teams.some(t=>t.teamId===p.teamId))))throw Error("登録済みの対戦カードに含まれるチームを有効にしてください");
+   const config=getCompetitionSettings(season,saved.val());
+   await update(key,{...config,teamRoster:teams,updatedAt:serverTimestamp()});
+   message.textContent=season+"期の参加チーム"+teams.length+"件を登録しました";
+  });
+ }catch(e){message.textContent="登録できませんでした："+e.message}
+ finally{saving=false;updatePreview()}
+}
 function initSettings() {
   onValue(
     ref(db, COMPETITION_SETTINGS_PATH),
@@ -253,6 +284,7 @@ export function resetCompetitionSetup(table) {
         !$("config-semifinal-enabled").checked;
     });
     $("config-save").addEventListener("click", saveSettings);
+    $("config-roster-save").addEventListener("click", saveRoster);
 
     initialized = true;
     initSettings();
