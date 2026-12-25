@@ -2,7 +2,7 @@ import {SEASON3_TEAMS,SEASON3_REGULAR_URL,readSeason3Regular} from "./standings-
 import {OFFICIAL_STAGES,STAGE_LABELS} from "./competition-config.js";
 import {buildRanking,rowDeltas,rankingSignature,matchSignature,sampleInputs,rankChanges} from "./obs-ranking-engine.js?v=2";
 import {stageProgress,progressText} from "./match-progress.js?v=1";
-import {CUES} from "./obs-ranking-cues.js?v=1";
+import {CUES} from "./obs-ranking-cues.js?v=2";
 let readPublic;
 
 const $=id=>document.getElementById(id);
@@ -18,23 +18,25 @@ const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const data={season,stage,records:null,schedule:null,regular:null,settings:null,matchNumber};
 const soundEnabled=query.get("sound")!=="0";
 const cuePlayer=new Audio();cuePlayer.preload="auto";cuePlayer.volume=.72;
-let audioBlocked=false;
+let audioBlocked=false,playSerial=0;
 function playCue(name){
-  if(!soundEnabled)return;
-  const blocked=()=>{audioBlocked=true;$("sound-button").hidden=false;$("sound-button").textContent=animating?"音を有効にする":"音ありで再生";};
+  if(!soundEnabled||!CUES[name])return;
+  const serial=++playSerial;
+  const blocked=()=>{if(serial!==playSerial)return;audioBlocked=true;$("sound-button").hidden=false;$("sound-button").textContent=animating?"音を有効にする":"音ありで再生";};
   try{
-    cuePlayer.pause();cuePlayer.src=CUES[name];cuePlayer.currentTime=0;
-    cuePlayer.play().then(()=>{audioBlocked=false;if(!demo) $("sound-button").hidden=true;}).catch(blocked);
+    cuePlayer.pause();cuePlayer.volume=name==="count"?.86:name==="lock"?.65:.72;cuePlayer.src=CUES[name];cuePlayer.currentTime=0;
+    cuePlayer.play().then(()=>{if(serial!==playSerial)return;audioBlocked=false;if(!demo) $("sound-button").hidden=true;}).catch(blocked);
   }catch{blocked();}
 
 }
 function updateReplayButton(){ $("sound-button").hidden=!soundEnabled||(!demo&&!audioBlocked); }
 updateReplayButton();
 const errors={};
-let latest=null, displayed=null, animating=false, queued=false, feedLive=false, initialRegularBusy=false, introSerial=0;
+let latest=null, displayed=null, animating=false, queued=false, feedLive=false, initialRegularBusy=false, introSerial=0, replayQueued=false;
 const mapNodes=new Map();
 const seasonText=n=>n+(n===1?"ST":n===2?"ND":n===3?"RD":"TH")+" SEASON";
 $("season").textContent=seasonText(season)+" · "+STAGE_LABELS[stage];
+$("intro-season").textContent=$("season").textContent;
 $("demo-label").hidden=!demo;updateProgress(null);
 function fit(){ $("canvas").style.setProperty("--scale",Math.min(innerWidth/1920,innerHeight/1080)); }
 fit();addEventListener("resize",fit);
@@ -145,23 +147,32 @@ function staticView(model,enter=false){
 }
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function intro(){
-  if(reduced){playCue("sweep");return;}
+  if(reduced){playCue("intro");return;}
   const serial=++introSerial,canvas=$("canvas");canvas.classList.remove("intro");void canvas.offsetWidth;
-  canvas.classList.add("intro");playCue("sweep");
-  await sleep(850+mapNodes.size*85);
+  canvas.classList.add("intro");playCue("intro");
+  await sleep(1800+mapNodes.size*75);
   if(serial===introSerial)canvas.classList.remove("intro");
 }
 function countPoints(before,after,duration){
   if(!duration){for(const t of after)setNumber(mapNodes.get(t.id).total,t.eliminated?null:t.total10);return Promise.resolve();}
+  const moving=after.filter(t=>!t.eliminated&&mapNodes.get(t.id).start!==t.total10);
+  if(!moving.length)return Promise.resolve();
+  for(const t of moving)mapNodes.get(t.id).node.classList.add("counting");
+  playCue("count");
   return new Promise(resolve=>{
     const start=performance.now();
     function tick(now){
-      const p=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-p,3);
-      for(const t of after){
+      const p=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-p,2);
+      for(const t of moving){
         const item=mapNodes.get(t.id);
-        setNumber(item.total,t.eliminated?null:Math.round(item.start+(t.total10-item.start)*ease));
+        setNumber(item.total,Math.round(item.start+(t.total10-item.start)*ease));
+        item.total.style.setProperty("--tally-progress",String(p));
       }
-      if(p<1)requestAnimationFrame(tick);else resolve();
+      if(p<1)requestAnimationFrame(tick);
+      else{
+        for(const t of moving)mapNodes.get(t.id).node.classList.remove("counting");
+        resolve();
+      }
     }
     requestAnimationFrame(tick);
   });
@@ -172,27 +183,32 @@ async function animate(before,model,label,enter=false,doneBefore=null){
   $("match-label").textContent=label;setPhase(label==="公式成績更新"?"更新前ポイント":"試合前ポイント");updateStatus(model);
   updateProgress(model,doneBefore);
   if(enter)await intro();
-  await sleep(reduced?100:2800);
+  await sleep(reduced?100:2200);
   setPhase("獲得ポイント");playCue("click");
   for(const t of model.after){
     const item=mapNodes.get(t.id),d=deltas.get(t.id);
     setNumber(item.delta,d);
     item.node.classList.toggle("changed",Number.isFinite(d)&&d!==0);
+    item.node.classList.toggle("gain",Number.isFinite(d)&&d>0);
+    item.node.classList.toggle("loss",Number.isFinite(d)&&d<0);
   }
-  await sleep(reduced?100:1500);
+  await sleep(reduced?100:1300);
   setPhase("総ポイント加算");
-  await countPoints(before,model.after,reduced?0:1300);
+  await countPoints(before,model.after,reduced?0:1800);
   for(const item of mapNodes.values())item.node.classList.remove("no-move");
   await sleep(reduced?0:70);
-  playCue("sweep");updateProgress(model);
+  playCue("lock");updateProgress(model);
   for(const [i,t] of model.after.entries()){
-    const item=mapNodes.get(t.id);position(item,i,h);item.rank.textContent=t.rank??"—";setRankChange(item,changes.get(t.id));
+    const item=mapNodes.get(t.id),change=changes.get(t.id);
+    if(change){item.node.classList.add("rank-moving",change>0?"up-lock":"down-lock");}
+    position(item,i,h);item.rank.textContent=t.rank??"—";setRankChange(item,change);
   }
   setPhase("順位確定");
   await sleep(reduced?0:1000);
-  for(const t of model.after) $("ranking").append(mapNodes.get(t.id).node);
+  for(const t of model.after){const item=mapNodes.get(t.id);item.node.classList.remove("rank-moving","up-lock","down-lock");$("ranking").append(item.node);}
   setPhase("終了時点");animating=false;$("sound-button").textContent="音ありで再生";displayed=model;
-  if(queued){queued=false;present();}
+  if(replayQueued){replayQueued=false;queued=false;present(true);}
+  else if(queued){queued=false;present();}
 }
 function changeLabel(previous,model){
   const prior=new Map(previous.games.map(m=>[m.matchId,matchSignature(m)]));
@@ -245,7 +261,7 @@ addEventListener("keydown",e=>{if(e.key.toLowerCase()==="r"&&!animating)present(
 $("sound-button").onclick=()=>{
   // Browser autoplay permission is acquired from this direct user interaction.
   if(!animating)present(true);
-  else playCue("sweep");
+  else{if(audioBlocked)playCue("click");replayQueued=true;$("sound-button").textContent="音あり再生待ち";}
 };
 if(demo){
   Object.assign(data,sampleInputs());latest=buildRanking(data);present();
