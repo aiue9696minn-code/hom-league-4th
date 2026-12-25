@@ -17,10 +17,17 @@ const teamTrend=createTeamTrendView();
 let recordTeams=[];
 const recordsView=createRecordsView($("stage-records"),STAGE_METRICS,{theme:(node,p)=>applyTeamTheme(node,playerBrand(p,recordTeams))});
 const params = new URLSearchParams(location.search);
-const qSeason = Number(params.get("season"));
+const validSeason=n=>Number.isInteger(n)&&n>=1&&n<=99;
+const selectionKey="homleague-stage-selection-v1";
+let remembered={};
+try{remembered=JSON.parse(sessionStorage.getItem(selectionKey)||"{}")||{};}catch{}
+const qSeason=Number(params.get("season"));
+const explicitSeason=validSeason(qSeason);
+const selectedSeason=explicitSeason?qSeason:validSeason(remembered.season)?remembered.season:3;
+const rememberedStage=remembered.season===selectedSeason?remembered.stage:null;
 const state = {
-  season:Number.isInteger(qSeason)&&qSeason>=1&&qSeason<=99?qSeason:3,
-  stage:OFFICIAL_STAGES.includes(params.get("stage"))?params.get("stage"):null,
+  season:selectedSeason,
+  stage:OFFICIAL_STAGES.includes(params.get("stage"))?params.get("stage"):OFFICIAL_STAGES.includes(rememberedStage)?rememberedStage:null,
   date:null, schedule:null, records:null, settings:{}, regular:null,
   errors:{}, refreshing:false, playerSort:"points10"
 };
@@ -119,7 +126,16 @@ function setQuery(){
   const u=new URL(location.href);
   u.searchParams.set("season",state.season);
   u.searchParams.set("stage",state.stage);
-  history.replaceState(null,"",u);
+  if(u.href!==location.href)history.replaceState(null,"",u);
+  try{sessionStorage.setItem(selectionKey,JSON.stringify({season:state.season,stage:state.stage}));}catch{}
+  // Historical filtering has its own season; keep the return destination independent.
+  document.querySelectorAll('a[href*="historical-stats.html"]').forEach(a=>{
+    const target=new URL(a.href,location.href);
+    if(target.origin!==location.origin)return;
+    target.searchParams.set("returnSeason",state.season);
+    target.searchParams.set("returnStage",state.stage);
+    a.href=target.href;
+  });
 }
 function renderSelectors(){
   const seasons=new Set([3,4,state.season]);
@@ -139,6 +155,7 @@ function renderSelectors(){
   $("stage-select").replaceChildren(...stages.map(s=>new Option(STAGE_LABELS[s],s)));
   $("stage-select").value=state.stage;
   $("season-label").textContent="HOM.LEAGUE "+seasonLabel(state.season).toUpperCase()+" · "+STAGE_LABELS[state.stage];
+  setQuery();
 }
 function renderView(){
   const requested=location.hash.slice(1);
