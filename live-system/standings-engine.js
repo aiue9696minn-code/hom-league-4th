@@ -76,7 +76,11 @@ export function readSeason3Regular(text) {
     }
   }
   const order = [...totals].sort((a,b) => b[1]-a[1]);
-  return {order, people:[...people.values()], matches:matches.size};
+  // Preserve only validated match-by-match point deltas for the public trend chart.
+  const teamMatches=[...matches.entries()].sort(([a],[b])=>a-b).map(([matchNumber,entries])=>({
+    matchNumber,teams:[...entries].map(([teamId,p])=>({teamId,points10:p.points10}))
+  }));
+  return {order, people:[...people.values()], matches:matches.size, teamMatches};
 }
 
 export function finalCarry(regular) {
