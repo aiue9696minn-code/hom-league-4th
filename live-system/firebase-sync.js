@@ -8,7 +8,7 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 import { createLiveData } from "./match-engine.js";
-import { buildOfficialMatchSummary } from "./match-stats.js";
+import { buildOfficialMatchSummary } from "./match-stats.js?v=2";
 import { OFFICIAL_STAGES } from "./competition-config.js";
 
 const OFFICIAL_RESULTS_PATH = "statistics/officialMatches";
