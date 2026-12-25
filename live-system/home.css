@@ -121,7 +121,7 @@ footer{border-top:1px solid var(--line);max-width:1250px;margin:auto;padding:16p
 
 /* Qualification tiers color only the position badge, not the team row. */
 .team-row .rank.rank-tier-final,.team-ranking-table tbody td.rank.rank-tier-final{background:#bd333e;color:#fff}
-.team-row .rank.rank-tier-semi,.team-ranking-table tbody td.rank.rank-tier-semi{background:#b85a12;color:#fff}
+.team-row .rank.rank-tier-semi,.team-ranking-table tbody td.rank.rank-tier-semi{background:#ffb43b;color:#261703}
 .team-row .rank.rank-tier-out,.team-ranking-table tbody td.rank.rank-tier-out{background:#292d36;color:#f3f5f8}
 
 /* Larger qualification numbers; only the team ranking badges change scale. */
