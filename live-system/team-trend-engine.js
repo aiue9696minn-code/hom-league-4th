@@ -18,7 +18,13 @@ export function buildTeamTrend({season,stage,regular,standings}){
   if(!Array.isArray(games))throw new Error("試合ごとのポイントを読み込み中…");
   const sorted=[...games].sort((a,b)=>a.matchNumber-b.matchNumber);
   const seen=new Set(),totals=new Map(teams.map(t=>[t.id,t.carry10]));
-  const snapshot=(number)=>({number,values:teams.map(t=>totals.get(t.id))});
+  // The old REGULAR graph used one point per pair of A/B table results:
+  // 112 numbered matches → 56 points → 28 sections. All other stages
+  // keep each numbered match as a point, with two points per section.
+  const snapshot=(number)=>{
+    const slot=legacy?number/2:number;
+    return {number,slot,section:Math.ceil(slot/2),round:slot?(slot-1)%2+1:0,values:teams.map(t=>totals.get(t.id))};
+  };
   const steps=[snapshot(0)];
   for(const game of sorted){
     if(!Number.isSafeInteger(game.matchNumber)||game.matchNumber<1||seen.has(game.matchNumber)||!Array.isArray(game.teams)||game.teams.length!==4)
@@ -29,12 +35,30 @@ export function buildTeamTrend({season,stage,regular,standings}){
         throw new Error("チームの試合結果に不整合があります");
       totals.set(p.teamId,totals.get(p.teamId)+p.points10);
     }
-    steps.push(snapshot(game.matchNumber));
+    if(!legacy||game.matchNumber%2===0)steps.push(snapshot(game.matchNumber));
   }
   if(teams.some(t=>totals.get(t.id)!==t.total10))throw new Error("ランキングの総ポイントと推移が一致しません");
-  return {teams,steps,hasMatches:sorted.length>0,hasCarry:teams.some(t=>t.carry10!==0)};
+  if(legacy&&(sorted.length!==112||sorted.some((game,i)=>game.matchNumber!==i+1)))
+    throw new Error("3rd REGULARの全112試合の結果を確認してください");
+  return {teams,steps,legacy,hasMatches:sorted.length>0,hasCarry:teams.some(t=>t.carry10!==0)};
 }
 
+// Always reserve both halves of the last section, even if only match 1
+// is official. Missing match numbers keep their horizontal positions.
+export function trendEndSlot(steps){
+  return Math.max(2,2*Math.ceil((steps.at(-1)?.slot||0)/2));
+}
+export function nearestTrendStep(steps,slot){
+  let best=0;
+  for(let i=1;i<steps.length;i++){
+    if(Math.abs(steps[i].slot-slot)<Math.abs(steps[best].slot-slot))best=i;
+  }
+  return best;
+}
+export function trendStepLabel(step,{legacy,hasCarry}){
+  if(!step?.number)return hasCarry?"開始時点（持ち越し）":"開始時点";
+  return "第"+step.section+"節 "+(legacy?(step.round===1?"前半終了時点":"終了時点"):("第"+step.round+"試合終了時点"));
+}
 export function trendScale(steps,visible){
   let min=0,max=0;
   for(const s of steps)for(const i of visible){const v=s.values[i];if(Number.isFinite(v)){min=Math.min(min,v);max=Math.max(max,v);}}
