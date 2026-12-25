@@ -1,5 +1,6 @@
 // HOM.LEAGUE OBS team / player ranking. Integer tenths, same aggregation as the website.
 import {aggregateStage,finalCarry,regularStageRows,SEASON3_TEAMS} from "./standings-engine.js";
+import {OFFICIAL_STAGES,getCompetitionSettings} from "./competition-config.js";
 
 function byCompletion(a,b){
   const stamp=m=>Number(m.savedAt)||Number(m.finishedAt)||Date.parse(m.finishedAt)||0;
@@ -100,4 +101,25 @@ export function samplePlayerInputs(){
     match(3,[9,10,11,12],[-110,-350,560,-100]),
     match(4,[5,2,7,12],[580,-110,-310,-160])
   ]};
+}
+
+// Explicit URL values retain historical views. Otherwise follow the newest published competition.
+export function seasonLabel(n){
+  const last=n%100, suffix=last>=11&&last<=13?"TH":({1:"ST",2:"ND",3:"RD"}[n%10]||"TH");
+  return n+suffix+" SEASON";
+}
+export function rankingContext({season=null,stage=null,records=[],schedule=[],settings={},today=""}={}){
+  const valid=n=>Number.isInteger(n)&&n>=1&&n<=99;
+  const official=[...(records||[]),...(schedule||[])].filter(x=>x?.official===true&&valid(x.season)&&OFFICIAL_STAGES.includes(x.stage));
+  const configured=Object.keys(settings||{}).map(Number).filter(n=>{
+    if(!valid(n)||n<=3||!settings[n])return false;
+    try{getCompetitionSettings(n,settings[n]);return true;}catch{return false;}
+  });
+  const current=valid(season)?season:Math.max(3,...configured,...official.map(x=>x.season));
+  if(OFFICIAL_STAGES.includes(stage))return {season:current,stage};
+  const completed=(records||[]).filter(x=>x?.official===true&&x.season===current&&OFFICIAL_STAGES.includes(x.stage));
+  const due=(schedule||[]).filter(x=>x?.official===true&&x.season===current&&OFFICIAL_STAGES.includes(x.stage)&&/^\d{4}-\d{2}-\d{2}$/.test(x.date||"")&&x.date<=today);
+  const started=[...completed,...due].map(x=>x.stage);
+  const inferred=[...OFFICIAL_STAGES].reverse().find(x=>started.includes(x));
+  return {season:current,stage:inferred||(current===3?"final":"regular")};
 }
