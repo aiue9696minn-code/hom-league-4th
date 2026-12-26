@@ -192,3 +192,8 @@ footer{border-top:1px solid var(--line);max-width:1250px;margin:auto;padding:16p
 #team-full{max-height:min(70vh,740px);overflow:auto}
 #team-full thead th{position:sticky;top:0;z-index:3;background:#1d304c}
 @media(max-width:650px){.team-ranking-table :is(th,td){padding-left:10px;padding-right:10px}}
+
+.recognition-contribute{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:22px 0 0;padding:16px 20px;background:linear-gradient(110deg,#192a46,#101b2c);border:1px solid var(--line,#435673);border-left:4px solid var(--gold,#e6c477);border-radius:8px}
+.recognition-contribute h2{margin:0 0 5px;font-size:clamp(1.05rem,2.3vw,1.4rem);color:#fff}.recognition-contribute p{margin:0;color:var(--muted,#c4d0df);font-size:.84rem;line-height:1.65}
+.recognition-cta{display:inline-flex;align-items:center;justify-content:center;gap:12px;flex:none;padding:10px 17px;font-weight:800;color:#132035;background:#e6c477;border-radius:6px;text-decoration:none;white-space:nowrap}.recognition-cta:hover{background:#ffe3a0}.recognition-cta:focus-visible{outline:2px solid #fff;outline-offset:3px}
+@media(max-width:580px){.recognition-contribute{flex-direction:column;align-items:stretch;padding:14px}.recognition-cta{width:100%}}

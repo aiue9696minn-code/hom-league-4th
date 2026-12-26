@@ -11,7 +11,9 @@ let source=null,stream=null,timer=null,objectURL=null,selected=0,features=[],sam
 const preview=$("preview"),ctx=preview.getContext("2d"),video=$("video");
 const featureCanvas=document.createElement("canvas");featureCanvas.width=24;featureCanvas.height=32;
 const fc=featureCanvas.getContext("2d",{willReadFrequently:true});
-try{const data=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(data))samples=data.filter(x=>names.has(x.id)&&Array.isArray(x.f)&&["dora","wait","meld"].includes(x.family)&&x.f.length===FEATURE_SIZE&&x.f.every(v=>Number.isFinite(v)&&Math.abs(v)<2000)).slice(0,MAX_SAMPLES);}catch{}
+function validSample(x){return !!x&&names.has(x.id)&&["dora","wait","meld"].includes(x.family)&&Array.isArray(x.f)&&x.f.length===FEATURE_SIZE&&x.f.every(v=>Number.isFinite(v)&&Math.abs(v)<2000)}
+function cleanSample(x){return {id:x.id,family:x.family,f:[...x.f]}}
+try{const data=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(data))samples=data.filter(validSample).slice(0,MAX_SAMPLES).map(cleanSample);}catch{}
 for(const [id,label] of names){const o=document.createElement("option");o.value=id;o.textContent=label;$("label").append(o)}
 $("label").value="7z";
 function makeSlots(count){$("slots").replaceChildren();slots=Array.from({length:count},(_,i)=>{const b=document.createElement("button");b.className="slot";b.type="button";const title=document.createElement("strong");title.textContent="牌 "+(i+1);const canvas=document.createElement("canvas");canvas.width=60;canvas.height=80;const status=document.createElement("small");status.textContent="未確認";b.append(title,canvas,status);b.onclick=()=>{selected=i;slots.forEach((s,j)=>s.b.classList.toggle("active",i===j));$("learn").disabled=!features[i]};$("slots").append(b);return {b,canvas,title,status}});
@@ -124,5 +126,32 @@ preview.onpointerup=e=>{if(!drag)return;const p=point(e),x=Math.min(drag.x,p.x),
 preview.onpointercancel=()=>{drag=null;render()};
 $("learn").onclick=()=>{const f=features[selected],id=$("label").value;if(!f||!names.has(id))return;if(samples.length>=MAX_SAMPLES){$("samples").textContent="見本の上限は"+MAX_SAMPLES+"件です。特徴データを保存してから整理してください。";return}if(samples.some(s=>s.id===id&&s.family===family()&&distance(s.f,f)<.002)){$("samples").textContent="同じ見本は登録済みです。別の画像を使用してください。";return}samples.push({id,family:family(),f:[...f]});save();counts();stable=[];render()};
 $("export").onclick=()=>{const blob=new Blob([JSON.stringify({version:2,zone:$("zone").value,rect:rect(),samples})],{type:"application/json"});const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="HOM-tile-samples.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+// Combine contributors' version-2 exports without exposing public writes to
+// the official database. Exact descriptors cannot be counted twice.
+function mergeSamples(doc){
+ if(!doc||doc.version!==2||!Array.isArray(doc.samples)||doc.samples.length>MAX_SAMPLES)throw Error("対応している特徴データ（v2、最大"+MAX_SAMPLES+"件）を選んでください。");
+ const key=s=>s.family+"|"+s.f.join(",");
+ const seen=new Map();
+ for(const s of [...INITIAL_SAMPLES,...samples]){const k=key(s);if(!seen.has(k))seen.set(k,new Set());seen.get(k).add(s.id)}
+ const added=[];let duplicate=0,invalid=0,conflict=0,full=0;
+ for(const s of doc.samples){
+   if(!validSample(s)){invalid++;continue}
+   const k=key(s),known=seen.get(k);
+   if(known){if(known.has(s.id))duplicate++;else conflict++;continue}
+   if(samples.length+added.length>=MAX_SAMPLES){full++;continue}
+   added.push(cleanSample(s));seen.set(k,new Set([s.id]));
+ }
+ return {added,duplicate,invalid,conflict,full};
+}
+$("import-samples").onchange=async()=>{
+ const input=$("import-samples"),file=input.files?.[0];input.value="";if(!file)return;
+ const status=$("import-status");
+ try{
+   if(file.size>6000000)throw Error("ファイルが大きすぎます。特徴データは6MB以下にしてください。");
+   const result=mergeSamples(JSON.parse(await file.text()));
+   samples.push(...result.added);save();counts();stable=[];render();
+   status.textContent=result.added.length+"件を追加 ／ 重複 "+result.duplicate+"件 ／ 不正 "+result.invalid+"件 ／ ラベル競合 "+result.conflict+"件"+(result.full?" ／ 上限で未追加 "+result.full+"件":"")+"。既存の見本は保持しています。";
+ }catch(e){status.textContent="取り込めませんでした："+e.message}
+};
 $("reset").onclick=()=>{if(confirm("このブラウザ内で追加した見本を削除しますか？（初期見本は残ります）")){samples=[];save();counts();stable=[];render()}};
 window.addEventListener("pagehide",release);setRect(presets.obs);counts();
