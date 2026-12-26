@@ -5,6 +5,13 @@ const names=new Map([...TILES.map(t=>[t.id,t.name]),["back","裏面"]]);
 const storageKey="hom-tile-calibration-v2";
 const FEATURE_SIZE=192;
 const MAX_SAMPLES=2000;
+const SHARED_PATH="tileRecognitionSamples/v1";
+const PARTICIPATION_KEY="hom-tile-share-consent-v1";
+let sharedSamples=[],sharedKeys=new Set(),ownSlots=new Set(),shareClient=null,connected=false,received=false,syncing=false,again=false,sharedError="",joinPending=false;
+const exactKey=s=>s.family+"|"+s.f.join(",");
+const shareable=s=>s.f.every(Number.isInteger)&&!(s.family==="wait"&&s.id==="back");
+function uniqueSamples(list){const seen=new Set();return list.filter(s=>{const key=exactKey(s);if(seen.has(key))return false;seen.add(key);return true})}
+const coverageSamples=()=>uniqueSamples([...INITIAL_SAMPLES,...sharedSamples,...samples]);
 const family=()=> $("zone").value.startsWith("wait")?"wait":$("zone").value.startsWith("meld")?"meld":"dora";
 const axis=()=> $("axis")&&$("axis").value!=="auto"?$("axis").value:(Math.abs(Number($("orientation").value))===90||["meld-left","meld-right"].includes($("zone").value)?"vertical":"horizontal");
 const presets={obs:[18.44,2.87,10.05,5.09],raw:[3.15,4.16,11.94,7.37],"wait-top":[68.70,6.75,2.25,2.75],"wait-bottom":[43.22,45.48,1.12,3.05],"wait-right":[91.89,30.10,1.12,2.90],"wait-custom":[43.22,45.48,1.12,3.05],"wait-left":[24.0,29.0,1.12,3.05],meld:[79.95,61.0,3.45,5.25],"meld-bottom":[79.95,61.0,3.45,5.25],"meld-left":[31.0,7.0,2.2,4.0],"meld-top":[37.5,2.0,2.2,3.0],"meld-right":[79.0,45.0,2.2,4.0],"meld-ankan":[79.95,61.0,3.45,5.25]};
@@ -26,12 +33,12 @@ const GROUPS=[["萬子","m"],["筒子","p"],["索子","s"],["字牌","z"],["裏�
 const applicable=(id,f)=>id!=="back"||f!=="wait";
 function countMap(){
  const map=new Map();
- for(const s of [...INITIAL_SAMPLES,...samples]){const key=s.family+"|"+s.id;map.set(key,(map.get(key)||0)+1)}
+ for(const s of coverageSamples()){const key=s.family+"|"+s.id;map.set(key,(map.get(key)||0)+1)}
  return map;
 }
 const e=(tag,cls,content)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(content!=null)node.textContent=content;return node};
 function counts(){
- $("samples").textContent="見本 "+(INITIAL_SAMPLES.length+samples.length)+" 件（初期 "+INITIAL_SAMPLES.length+" 件、追加 "+samples.length+" 件）";
+ $("samples").textContent="見本 "+coverageSamples().length+" 件（初期 "+INITIAL_SAMPLES.length+" 件、端末 "+samples.length+" 件、共有 "+sharedSamples.length+" 件）";
  renderCoverage();
 }
 function renderCoverage(){
@@ -139,7 +146,7 @@ preview.onpointerdown=e=>{if(!source)return;const p=point(e);drag={...p,endX:p.x
 preview.onpointermove=e=>{if(!drag)return;const p=point(e);drag.endX=p.x;drag.endY=p.y;render()};
 preview.onpointerup=e=>{if(!drag)return;const p=point(e),x=Math.min(drag.x,p.x),y=Math.min(drag.y,p.y),w=Math.abs(drag.x-p.x),h=Math.abs(drag.y-p.y);drag=null;if(w>.008&&h>.008)setRect([x*100,y*100,w*100,h*100]);render()};
 preview.onpointercancel=()=>{drag=null;render()};
-$("learn").onclick=()=>{const f=features[selected],id=$("label").value;if(!f||!names.has(id))return;if(samples.length>=MAX_SAMPLES){$("samples").textContent="見本の上限は"+MAX_SAMPLES+"件です。特徴データを保存してから整理してください。";return}if(samples.some(s=>s.id===id&&s.family===family()&&distance(s.f,f)<.002)){$("samples").textContent="同じ見本は登録済みです。別の画像を使用してください。";return}samples.push({id,family:family(),f:[...f]});save();counts();stable=[];render()};
+$("learn").onclick=()=>{const f=features[selected],id=$("label").value;if(!f||!names.has(id))return;if(samples.length>=MAX_SAMPLES){$("samples").textContent="見本の上限は"+MAX_SAMPLES+"件です。特徴データを保存してから整理してください。";return}if(samples.some(s=>s.id===id&&s.family===family()&&distance(s.f,f)<.002)){$("samples").textContent="同じ見本は登録済みです。別の画像を使用してください。";return}samples.push({id,family:family(),f:[...f]});save();counts();requestSync();stable=[];render()};
 $("export").onclick=()=>{const blob=new Blob([JSON.stringify({version:2,zone:$("zone").value,rect:rect(),samples})],{type:"application/json"});const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="HOM-tile-samples.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 // Combine contributors' version-2 exports without exposing public writes to
 // the official database. Exact descriptors cannot be counted twice.
@@ -164,9 +171,98 @@ $("import-samples").onchange=async()=>{
  try{
    if(file.size>6000000)throw Error("ファイルが大きすぎます。特徴データは6MB以下にしてください。");
    const result=mergeSamples(JSON.parse(await file.text()));
-   samples.push(...result.added);save();counts();stable=[];render();
+   samples.push(...result.added);save();counts();requestSync();stable=[];render();
    status.textContent=result.added.length+"件を追加 ／ 重複 "+result.duplicate+"件 ／ 不正 "+result.invalid+"件 ／ ラベル競合 "+result.conflict+"件"+(result.full?" ／ 上限で未追加 "+result.full+"件":"")+"。既存の見本は保持しています。";
  }catch(e){status.textContent="取り込めませんでした："+e.message}
 };
-$("reset").onclick=()=>{if(confirm("このブラウザ内で追加した見本を削除しますか？（初期見本は残ります）")){samples=[];save();counts();stable=[];render()}};
+$("reset").onclick=()=>{if(confirm("このブラウザ内で追加した見本を削除しますか？（初期見本・共有済み見本は残ります）")){samples=[];save();counts();stable=[];render()}};
+
+// Shared samples are deliberately isolated from scoring data. Use a named
+// Firebase app so joining as a contributor never changes the operator login.
+function setShareStatus(){
+ const status=$("shared-status"),join=$("share-samples"),retry=$("retry-samples");if(!status)return;
+ if(join)join.disabled=joinPending||!!shareClient;
+ if(retry)retry.hidden=!shareClient||!connected||!received||syncing;
+ const pending=samples.filter(s=>shareable(s)&&!sharedKeys.has(exactKey(s))&&!INITIAL_SAMPLES.some(base=>exactKey(base)===exactKey(s))).length;
+ const incompatible=samples.filter(s=>!shareable(s)).length;
+ status.textContent=sharedError?sharedError:
+ joinPending?"共有に接続中…":
+ !shareClient?"未接続：この端末の登録状況を表示中":
+ !connected?"オフライン：端末に保存済み。接続復旧後に再同期します":
+ !received?"全員の見本を取得中…":
+ syncing?"同期中：共有 "+sharedSamples.length+" 件":
+ "リアルタイム共有中：共有 "+sharedSamples.length+" 件"+(pending?" ／ 未同期 "+pending+" 件":" ／ この端末の同期完了")+(incompatible?" ／ 非対応の特徴 "+incompatible+" 件（端末保持）":"");
+}
+function readShared(snapshot,uid){
+ const list=[],entries=snapshot.val()||{},mine=new Set();
+ for(const [owner,records] of Object.entries(entries)){
+   if(!records||typeof records!=="object")continue;
+   for(const [slot,record] of Object.entries(records)){
+     if(owner===uid)mine.add(slot);
+     if(!record||typeof record.f!=="string"||record.f.length>1100)continue;
+     const s={family:record.family,id:record.id,f:record.f.split(",").map(Number)};
+     if(validSample(s)&&s.f.every(Number.isInteger))list.push(s);
+   }
+ }
+ ownSlots=mine;sharedSamples=uniqueSamples(list);sharedKeys=new Set(sharedSamples.map(exactKey));
+}
+function requestSync(){
+ if(!shareClient||!connected||!received){setShareStatus();return}
+ if(syncing){again=true;return}
+ void syncSamples();
+}
+async function syncSamples(){
+ syncing=true;again=false;sharedError="";setShareStatus();
+ try{
+   const {database,ref,runTransaction,uid}=shareClient;
+   for(const s of [...samples]){
+     if(!connected)break;
+     const key=exactKey(s);
+     if(!shareable(s)||sharedKeys.has(key)||INITIAL_SAMPLES.some(base=>exactKey(base)===key))continue;
+     let written=false;
+     for(let i=0;i<MAX_SAMPLES;i++){
+       const slot=String(i);if(ownSlots.has(slot))continue;
+       const result=await runTransaction(ref(database,SHARED_PATH+"/"+uid+"/"+slot),current=>current===null?{id:s.id,family:s.family,f:s.f.join(",")}:undefined,{applyLocally:false});
+       ownSlots.add(slot);
+       if(result.committed){sharedKeys.add(key);written=true;break}
+       if(sharedKeys.has(key)){written=true;break}
+       if(!connected)break;
+     }
+     if(!written&&connected){sharedError="共有できる見本の上限に達しました。端末の見本は保持しています。";break}
+   }
+ }catch(e){sharedError="共有に失敗しました（"+(e.code||"通信エラー")+"）。端末の見本は保持しています。再同期してください。"}
+ finally{syncing=false;counts();setShareStatus();if(again&&!sharedError&&connected)requestSync()}
+}
+async function joinShared(){
+ if(shareClient||joinPending)return;
+ joinPending=true;sharedError="";setShareStatus();
+ try{
+  const [{db:mainDb},appSdk,authSdk,dbSdk]=await Promise.all([
+    import("./firebase-config.js"),
+    import("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js"),
+    import("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js"),
+    import("https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js")
+  ]);
+  const appName="hom-tile-samples";
+  const app=appSdk.getApps().find(a=>a.name===appName)||appSdk.initializeApp(mainDb.app.options,appName);
+  const auth=authSdk.getAuth(app);await auth.authStateReady();
+  const user=auth.currentUser|| (await authSdk.signInAnonymously(auth)).user;
+  const database=dbSdk.getDatabase(app);
+  shareClient={database,ref:dbSdk.ref,runTransaction:dbSdk.runTransaction,uid:user.uid};
+  dbSdk.onValue(dbSdk.ref(database,".info/connected"),snapshot=>{
+    connected=snapshot.val()===true;setShareStatus();if(connected)requestSync();
+  });
+  dbSdk.onValue(dbSdk.ref(database,SHARED_PATH),snapshot=>{
+    readShared(snapshot,user.uid);received=true;counts();setShareStatus();requestSync();
+  },error=>{received=false;sharedError="共有見本を取得できません（"+(error.code||"権限エラー")+"）。この端末の見本は保持しています。";setShareStatus()});
+ }catch(e){shareClient=null;sharedError="共有の接続に失敗しました（"+(e.code||"通信エラー")+"）。端末保存は利用できます。"}
+ finally{joinPending=false;setShareStatus()}
+}
+if($("share-samples"))$("share-samples").onclick=()=>{
+ try{localStorage.setItem(PARTICIPATION_KEY,"yes")}catch{}
+ void joinShared();
+};
+if($("retry-samples"))$("retry-samples").onclick=requestSync;
 window.addEventListener("pagehide",release);setRect(presets.obs);counts();
+if($("share-samples"))try{if(localStorage.getItem(PARTICIPATION_KEY)==="yes")void joinShared()}catch{}
+
