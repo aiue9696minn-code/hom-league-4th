@@ -1,4 +1,4 @@
-import {withOperationLock} from "./operation-lock.js?v=1";
+import {withOperationLock} from "./operation-lock.js?v=4";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 // HOM.LEAGUE - Published match schedule v1.0
 // Match cards are independent from official finished results.

@@ -14,7 +14,7 @@ import {
   clearActiveMatch,
   cancelActiveMatch,
   subscribeConnection,subscribeMatch,forceStopRehearsalMatch,resetRehearsalData,openArchivedCorrection,exportMatchBackup
-} from "./firebase-sync.js?v=12";
+} from "./firebase-sync.js?v=13";
 
 import { auth } from "./firebase-config.js";
 import { renderDoraPanel } from "./control-dora.js";
@@ -25,9 +25,8 @@ import {
 } from "./competition-setup.js?v=4";
 
 import {
-  createRosterFields,
-  readRosterPlayers
-} from "./control-roster.js?v=2";
+  createRosterFields
+} from "./control-roster.js?v=3";
 
 import {
   buildScheduledMatch,
@@ -35,7 +34,7 @@ import {
   loadScheduledMatch,
   saveScheduledMatch,
   removeScheduledMatch
-} from "./schedule-sync.js?v=4";
+} from "./schedule-sync.js?v=5";
 
 import {
   signInWithEmailAndPassword,
@@ -342,17 +341,24 @@ $("table-b").onclick = () => switchTable("B");
 // ====================
 
 let rosterFields = null;
+const todayJST=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+function refreshRosterKey(){if(rosterFields?.keyChanged()){$("schedule-date").value=todayJST();$("schedule-time").value="";$("schedule-status").textContent="試合設定を変更しました。出場選手を選び直すか、登録済みカードを読み込んでください";$("schedule-panel").open=true;}}
+let rosterListeners=false;
 
 function createSetupFields() {
 
   resetCompetitionSetup(currentTable);
 
   rosterFields = createRosterFields(
-    $("setup-players"),
-    WINDS
+    $("setup-players"), WINDS, $("setup-seats"), {
+      getMatchId:()=>$("match-id").value,
+      onUpdate:state=>{$("schedule-save").disabled=state.selected!==4||state.fetching;$("schedule-load").disabled=state.fetching;$("start-btn").hidden=!state.canStart;const link=$("schedule-preview");link.hidden=!state.published;if(state.published){const url=new URL("./obs-match-card.html",location.href);url.searchParams.set("table",currentTable);url.searchParams.set("match",$("match-id").value);if(REHEARSAL)url.searchParams.set("rehearsal","1");link.href=url.href;}}
+    }
   );
+  if(!rosterListeners){rosterListeners=true;for(const id of ["competition-season","competition-stage","competition-section","competition-game","schedule-section","schedule-game"]){for(const event of ["input","change"])$(id).addEventListener(event,refreshRosterKey);}}
 
-  $("schedule-date").value = REHEARSAL ? new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()) : "";
+  $("schedule-date").value = todayJST();
+  $("schedule-panel").open=true;
   $("schedule-time").value = "";
   $("schedule-status").textContent = "";
 
@@ -414,11 +420,11 @@ async function runScheduleOperation(operation) {
 }
 
 $("schedule-save").onclick = () => runScheduleOperation(async ({
-  competition, table, generation
+  competition, table, generation, roster
 }) => {
   const date = $("schedule-date").value;
   const time = $("schedule-time").value;
-  const players = await readRosterPlayers(WINDS);
+  const players = await roster.readPlayers({matchId:competition.matchId});
   const record = buildScheduledMatch(competition, table, date, time, players);
 
   await assertScheduleEditable(competition.matchId);
@@ -430,7 +436,9 @@ $("schedule-save").onclick = () => runScheduleOperation(async ({
 
   verifyScheduleConnection(generation);
   await saveScheduledMatch(record,old);
-  return `${competition.matchId} の日程・対戦カードを公開登録しました`;
+  verifyScheduleConnection(generation);
+  roster.confirmPublished(record);
+  return `${competition.matchId} の出場選手を公開確定しました。実際の席順が決まり次第、下のボタンで設定してください`;
 });
 
 $("schedule-load").onclick = () => runScheduleOperation(async ({
@@ -443,16 +451,16 @@ $("schedule-load").onclick = () => runScheduleOperation(async ({
   }
 
   verifyScheduleConnection(generation);
-  await roster.applySelections(card.players);
+  await roster.applySelections(card);
 
   verifyScheduleConnection(generation);
   $("schedule-date").value = card.date;
   $("schedule-time").value = card.time || "";
-  return "4選手を読み込みました。試合開始前に実際の席順を設定してください";
+  return "公開済みの4選手を読み込みました。実際の席順をボタンで設定してください";
 });
 
 $("schedule-remove").onclick = () => runScheduleOperation(async ({
-  competition, generation
+  competition, generation, roster
 }) => {
   await assertScheduleEditable(competition.matchId);
   const old = await loadScheduledMatch(competition.matchId);
@@ -465,6 +473,7 @@ $("schedule-remove").onclick = () => runScheduleOperation(async ({
 
   verifyScheduleConnection(generation);
   await removeScheduledMatch(competition.matchId,old);
+  roster.resetPublication();
   return "対戦カードの登録を取り消しました";
 });
 
@@ -508,12 +517,12 @@ $("start-btn").onclick = async () => {
 
     locked = true;
 
-    const players = await readRosterPlayers(WINDS);
+    const players = await rosterFields.readPlayers({seatOrder:true,matchId});
 
     if (competition.official) {
       const scheduled = await loadScheduledMatch(matchId);
 
-      if (scheduled && !matchesScheduledRoster(scheduled, table, players)) {
+      if (!scheduled || !matchesScheduledRoster(scheduled, table, players)) {
         throw new Error(
           "登録済みの対戦カードと卓・出場選手が一致しません。カードを読み込むか事前登録を修正してください"
         );

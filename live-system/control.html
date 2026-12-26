@@ -7,7 +7,7 @@
 
   <title>運営画面 | HOM.LEAGUE</title>
 
-  <link rel="stylesheet" href="./control.css">
+  <link rel="stylesheet" href="./control.css?v=2">
 
   <style>
     :root {
@@ -360,10 +360,10 @@
 
       </details>
 
-      <div id="setup-players"></div>
+      <section class="setup-step" aria-labelledby="roster-heading"><h2 id="roster-heading">① 出場選手を選択</h2><p class="help-text">選手ボタンを4人選び、対戦カードを公開確定してください。席順はこの段階では不要です。</p><div id="setup-players"></div></section>
 
-      <details class="panel" id="schedule-panel">
-        <summary>対戦カード・日程の事前登録</summary>
+      <details class="panel" id="schedule-panel" open>
+        <summary>対戦カードを公開確定</summary>
         <p id="schedule-match-label" style="font-size:1.15rem;font-weight:bold">第1節 第1試合</p>
         <div class="competition-fields"><div><label for="schedule-section">節</label><input id="schedule-section" type="number" min="1" max="500" value="1"></div><div><label for="schedule-game">試合</label><select id="schedule-game"><option value="1">第1試合</option><option value="2">第2試合</option></select></div></div>
         <p class="help-text">試合設定と同じ節・試合に連動します。開催日は表示対象の判定に使用します。</p>
@@ -379,19 +379,17 @@
           </div>
         </div>
 
-        <p>出場選手4人を登録します。公開カードに席順は表示されません。登録時の選択順は任意です。試合開始前に実際の東南西北の席順を設定してください。</p>
+        <p>公開確定するとサイト・OBSの対戦カードに反映されます。登録済みのカードは下のボタンから読み込めます。</p>
         <div class="operation-buttons">
-          <button id="schedule-save" type="button">対戦カードを公開登録</button>
+          <button id="schedule-save" type="button">出場選手を公開確定</button>
           <button id="schedule-load" type="button">登録済みカードを読み込む</button>
           <button id="schedule-remove" type="button">登録取り消し</button>
         </div>
-        <p id="schedule-status" role="status"></p>
+        <p id="schedule-status" role="status"></p><a id="schedule-preview" target="_blank" rel="noopener" hidden>公開した出場選手紹介を確認</a>
       </details>
 
       <details class="panel"><summary>確定済み試合の訂正</summary><p>上のシーズン・ステージ・節・試合・卓を指定して、終局直前の局を再入力できます。新しい方式で確定した試合が対象です。</p><button type="button" id="archive-correction-btn">確定済み試合を訂正する</button></details>
-      <button id="start-btn">
-        試合開始
-      </button>
+      <section id="setup-seats" class="setup-step" hidden aria-labelledby="seat-heading"><h2 id="seat-heading">② 席順を確定</h2><p class="help-text">東家から順に選手ボタンを押してください。割り当て済みの席を押すと解除できます。</p><div class="seat-content"></div><button id="start-btn" type="button" hidden>③ この席順で試合開始・点数入力へ</button></section>
 
     </section>
 
@@ -758,7 +756,7 @@
   <div id="status" role="status"></div>
 
   <script type="module"
-          src="./control.js?v=15"></script>
+          src="./control.js?v=16"></script>
 
 </body>
 </html>

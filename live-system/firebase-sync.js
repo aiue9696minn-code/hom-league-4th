@@ -1,5 +1,5 @@
 import {withOperationLock,recoverOperationLock} from "./operation-lock.js?v=4";
-import {loadScheduledMatch,matchesScheduledRoster,checkCompetitionRecord} from "./schedule-sync.js?v=4";
+import {loadScheduledMatch,matchesScheduledRoster,checkCompetitionRecord} from "./schedule-sync.js?v=5";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 // HOM.LEAGUE — Firebase Sync v1.4
 import { db, auth } from "./firebase-config.js";
@@ -104,7 +104,7 @@ async function saveMatchLocked(table, match, expectedMatch=undefined) {
   if(expectedMatch===null){
     const all=await loadAllMatches();
     if(all[table]||Object.values(all).some(m=>m?.matchId===match.matchId)||await loadFinishedMatch(match.matchId))throw Error("試合ID重複または卓が設定済みです");
-    if(match.official){await checkCompetitionRecord(match);const card=await loadScheduledMatch(match.matchId);if(card&&!matchesScheduledRoster(card,table,match.players))throw Error("対戦カードが更新されています。最新カードを読み込んでください");}
+    if(match.official){await checkCompetitionRecord(match);const card=await loadScheduledMatch(match.matchId);if(!card||!matchesScheduledRoster(card,table,match.players))throw Error("対戦カードが更新されています。最新カードを読み込んでください");}
   }
   if(expectedMatch?.correctionMode===true){
     match.correctionMode=true;

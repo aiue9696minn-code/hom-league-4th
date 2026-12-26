@@ -672,3 +672,26 @@ dialog h2 {
   }
 
 }
+
+/* Public roster selection and private, sequential seat assignment. */
+#setup-players{display:block;margin:14px 0}
+[hidden]{display:none!important}
+.setup-step{margin:18px 0;padding:18px;border:1px solid #415575;border-radius:10px;background:#101d30}
+.roster-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.roster-toolbar button{width:auto;margin:0}
+.roster-message{color:#c3d0e4;font-size:14px;margin:8px 0}
+.roster-count{font-size:20px;font-weight:900;color:#e6c477;margin:16px 0 8px}
+.roster-summary{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.roster-chip{display:inline-flex;padding:8px 12px;background:#1c2b42;border-left:4px solid var(--roster-color,#7389a7);border-radius:5px;font-weight:800}
+.roster-teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.roster-team{background:#17263b;border:1px solid #43536f;border-top:4px solid var(--roster-color,#7389a7);border-radius:7px;padding:12px;min-width:0}
+.roster-team h3{font-size:17px;margin:0 0 8px}
+.roster-team-players,.seat-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.roster-pick,.seat-slot{width:100%;margin:0;min-height:45px;line-height:1.3;overflow-wrap:anywhere;border:1px solid #5d7293;background:#233650;color:#fff;text-align:center}
+.roster-pick.selected,.seat-slot.selected{background:#224962;border-color:#78e1f1;box-shadow:inset 0 0 0 2px #78e1f166;color:#fff}
+.roster-pick:disabled,.seat-slot:disabled{opacity:.45}.roster-pick.selected:disabled{opacity:1}
+.seat-slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 18px}
+.seat-slot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:90px;padding:10px 5px}
+.seat-slot strong{font-size:20px;color:#e6c477}.seat-slot.next-seat{opacity:1;border-color:#e6c477;background:#263751}
+.seat-reset{margin:12px 0;width:auto}.seat-options .roster-pick{border-left:5px solid var(--roster-color,#7389a7)}
+#start-btn{background:#e6c477;color:#142036;font-weight:900;margin-top:15px;min-height:50px}
+@media(max-width:650px){.roster-teams{grid-template-columns:1fr}.seat-slots{grid-template-columns:repeat(2,minmax(0,1fr))}.setup-step{padding:12px}}
