@@ -1,15 +1,15 @@
 import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {formatObsRound,renderObsRound} from "./obs-round-format.js?v=2";
-import {createTile} from "./mahjong-tiles.js";
+import {createTile} from "./mahjong-tiles.js?v=5";
 import {HAND_TIMING,handFrame,createHandGate,dealerChanged} from "./obs-hand-presentation.js?v=1";
-import {normalizeObserved,layoutMeld,SOURCE_NAMES} from "./observed-tiles.js?v=2";
+import {normalizeObserved,layoutMeld,SOURCE_NAMES,MELD_LABELS} from "./observed-tiles.js?v=3";
 // HOM.LEAGUE
 // OBS Bottom Engine v1.1
 
 import {
   subscribeLive,
   subscribeConnection,subscribeServerClock
-} from "./firebase-sync.js?v=16";
+} from "./firebase-sync.js?v=17";
 import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
 
 import {
@@ -267,8 +267,8 @@ function renderScore(score,player,result,matchId,instant=false){
 function flushScores(){for(const score of scoreStates.keys())flushScore(score)}
 function renderObserved(card,p,playing){
   const strip=card.querySelector(".tile-strip");
-  let info={waits:[],melds:[],furiten:"unknown"};
-  if(SHOW_TILES&&playing)try{info=normalizeObserved({waits:p.waits,melds:p.melds,furiten:p.furiten})}catch{}
+  let info={waits:[],melds:[],furiten:"unknown",yakuStatus:"unknown"};
+  if(SHOW_TILES&&playing)try{info=normalizeObserved({waits:p.waits,melds:p.melds,furiten:p.furiten,yakuStatus:p.yakuStatus})}catch{}
   const signature=JSON.stringify(info);
   if(strip.dataset.signature===signature)return info.melds.length;
   strip.dataset.signature=signature;strip.replaceChildren();
@@ -277,7 +277,7 @@ function renderObserved(card,p,playing){
     const name=document.createElement("span");name.textContent=label;name.className="observed-label";row.append(name);strip.append(row);return row;
   }
   if(info.waits.length){
-    const row=line(info.furiten==="yes"?"フリテン":"待ち","wait-line"+(info.furiten==="yes"?" furiten":""));
+    const row=line(info.yakuStatus==="no"?(info.furiten==="yes"?"役なし・フリテン":"役なし"):(info.furiten==="yes"?"フリテン":"待ち"),"wait-line"+(info.furiten==="yes"?" furiten":"")+(info.yakuStatus==="no"?" no-yaku":""));
     const tiles=document.createElement("span");tiles.className="observed-tiles wait-tiles";
     for(const id of info.waits)tiles.append(createTile(id,44));
     row.append(tiles);
@@ -289,12 +289,12 @@ function renderObserved(card,p,playing){
     pack.style.setProperty("--meld-units",String(units));
     pack.style.setProperty("--meld-spaces",String(Math.max(0,layouts.flat().length-info.melds.length)+4*(info.melds.length-1))+"px");
     info.melds.forEach((g,i)=>{
-      const tiles=document.createElement("span");tiles.className="observed-meld";tiles.title=SOURCE_NAMES[g.from]||"不明";
-      for(const {id,called} of layouts[i]){
-        const wrap=document.createElement("span");wrap.className="meld-tile"+(called?" called":"");
+      const tiles=document.createElement("span");tiles.className="observed-meld";tiles.title=(MELD_LABELS[g.type]||g.type)+" "+(SOURCE_NAMES[g.from]||"不明");
+      for(const {id,called,concealed} of layouts[i]){
+        const wrap=document.createElement("span");wrap.className="meld-tile"+(called?" called":"")+(concealed?" concealed":"");
         const img=createTile(id,26);
         if(called){img.title=img.alt+"（"+SOURCE_NAMES[g.from]+"から）";img.alt=img.title;}
-        wrap.append(img);tiles.append(wrap);
+        if(concealed)wrap.title="暗槓 "+img.alt;wrap.append(img);tiles.append(wrap);
       }
       pack.append(tiles);
     });
@@ -770,4 +770,5 @@ watchObsCue({target:"bottom",table,context:()=>{
  const hand=data.lastHand;if(hand?.result?.type!=="win")return;
  switchView("win",()=>{if(currentData?.matchId===data.matchId){renderWin(hand,data);renderPlayers(currentData,false);}},true);
 },onError:e=>console.warn("OBS cue:",e.message)});
+
 

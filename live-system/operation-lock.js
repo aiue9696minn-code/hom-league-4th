@@ -40,7 +40,7 @@ async function releaseConfirmed(key,scope,token){
  const target=isTable(scope)?child(key,"tables/"+scope):key;
  const unpin=await pin(target);
  try{
-  for(let attempt=0;attempt<3;attempt++){
+  for(let attempt=0;attempt<5;attempt++){
    if(!connected)throw Error("接続状態が変更されました");
    await get(target);
    await runTransaction(target,v=>v?.token===token?null:v??null,{applyLocally:false});
@@ -57,7 +57,7 @@ export async function withOperationLock(operation,scope="match"){
  const key=lockRef(scope),token=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
  const unpin=await pin(key);
  try{
- const deadline=Date.now()+3500;
+ const deadline=Date.now()+15000;
  let result;
  do{
   if(auth.currentUser?.uid!==uid||!connected)throw Error("接続状態が変更されました");
@@ -65,7 +65,7 @@ export async function withOperationLock(operation,scope="match"){
   result=await runTransaction(key,current=>acquire(current,scope,{token,createdAt:serverTimestamp()}),{applyLocally:false});
   if(result.committed&&owns(result.snapshot.val(),scope,token))break;
   if(Date.now()>=deadline)throw Error((isTable(scope)?scope+"卓または全体":"別の運営画面")+"が操作中です。処理完了後に再取得してください");
-  await pause(250);
+  await pause(160+Math.floor(Math.random()*240));
  }while(true);
  let completed=false;
  try{
@@ -96,3 +96,4 @@ export async function recoverOperationLock(scope="match"){
  return true;
  }finally{unpin?.()}
 }
+

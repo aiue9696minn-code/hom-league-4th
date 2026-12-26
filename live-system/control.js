@@ -1,5 +1,6 @@
+import {winBlockReason} from "./observed-tiles.js?v=3";
 import {getDisplayYakuNames} from "./yaku-display.js?v=2";
-import {recoverOperationLock} from "./operation-lock.js?v=4";
+import {recoverOperationLock} from "./operation-lock.js?v=5";
 import {sendObsCue} from "./obs-cue-sync.js?v=1";
 import {OBS_CUE_TARGETS} from "./obs-cue-scope.js?v=1";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
@@ -14,11 +15,11 @@ import {
   clearActiveMatch,
   cancelActiveMatch,
   subscribeConnection,subscribeMatch,forceStopRehearsalMatch,resetRehearsalData,openArchivedCorrection,exportMatchBackup
-} from "./firebase-sync.js?v=16";
+} from "./firebase-sync.js?v=17";
 
 import { auth } from "./firebase-config.js";
 import { renderDoraPanel } from "./control-dora.js?v=3";
-import {openObservedTiles} from "./control-observed-tiles.js?v=2";
+import {openObservedTiles} from "./control-observed-tiles.js?v=3";
 
 import {
   resetCompetitionSetup,
@@ -56,7 +57,7 @@ import {
   applyDraw,
   correctMatch,
   undo
-} from "./match-engine.js?v=4";
+} from "./match-engine.js?v=5";
 
 import {
   calculateWin,
@@ -74,7 +75,7 @@ import {
 
 const $ = id => document.getElementById(id);
 
-let currentTable = "A";
+let currentTable = new URLSearchParams(location.search).get("table")==="B"?"B":"A";
 let busy = false;
 let ready = false;
 let connected = false;
@@ -306,10 +307,13 @@ onAuthStateChanged(auth, async user => {
 // ====================
 
 function switchTable(table) {
+  if(busy)return;
+  document.querySelectorAll("dialog[open]").forEach(d=>d.close());
 
   const changed = currentTable !== table;
 
   currentTable = table;
+  const u=new URL(location.href);u.searchParams.set("table",table);history.replaceState(null,"",u);
 
   $("table-a").classList.toggle(
     "active",
@@ -333,6 +337,8 @@ function switchTable(table) {
 
 }
 
+for(const t of ["A","B"]){const link=$("table-tab-"+t.toLowerCase());if(link){const u=new URL(location.href);u.searchParams.set("table",t);link.href=u.href;}}
+$("table-a").classList.toggle("active",currentTable==="A");$("table-b").classList.toggle("active",currentTable==="B");
 $("table-a").onclick = () => switchTable("A");
 
 $("table-b").onclick = () => switchTable("B");
@@ -767,7 +773,7 @@ function renderPlayers(match) {
     const ob=card.querySelector(".observed-btn"),summary=card.querySelector(".observed-card-status");
     ob.disabled=match.status!=="playing";ob.onclick=()=>openObservedTiles(match,i,execute);
     const waits=Object.values(player.waits||{}),melds=Object.values(player.melds||{});
-    summary.hidden=!waits.length&&!melds.length;summary.textContent=[waits.length?"待ち "+waits.length+"種"+(player.furiten==="yes"?"（フリテン）":""):"",melds.length?"副露 "+melds.length+"組":""].filter(Boolean).join(" ／ ");
+    summary.hidden=!waits.length&&!melds.length;summary.textContent=[waits.length?"待ち "+waits.length+"種"+(player.furiten==="yes"?"（フリテン）":"")+(player.yakuStatus==="no"?"（役なし）":""):"",melds.length?"副露 "+melds.length+"組":""].filter(Boolean).join(" ／ ");
     $("player-cards").appendChild(card);
 
   });
@@ -802,7 +808,8 @@ function createPlayerSelectButton(player, index, type) {
     ? selectedWinner === index
     : selectedLoser === index;
 
-  const disabled = !isWinner && (
+  const blocked=isWinner?winBlockReason(player,winMethod):"";
+  const disabled = !!blocked || !isWinner && (
     selectedWinner < 0 ||
     selectedWinner === index
   );
@@ -814,7 +821,7 @@ function createPlayerSelectButton(player, index, type) {
 
   button.type = "button";
 
-  button.disabled = disabled;
+  button.disabled = disabled;if(blocked)button.title=blocked;
 
   button.classList.toggle("active", active);
 
@@ -852,22 +859,22 @@ function createPlayerSelectButton(player, index, type) {
     );
 
   } else if (
-    disabled &&
-    selectedWinner === index
+    blocked || (disabled &&
+    selectedWinner === index)
   ) {
 
     button.appendChild(
       element(
         "span",
         "select-label",
-        "選択不可"
+        blocked||"選択不可"
       )
     );
 
   }
 
   button.onclick = () => {
-
+    if(disabled)return;
     if (isWinner) {
 
       if (selectedWinner === index) {
@@ -1311,6 +1318,8 @@ function readNumber(id) {
 }
 
 function getWinInput() {
+  const blocked=winBlockReason(getMatch()?.players?.[selectedWinner],winMethod);if(blocked)throw Error(blocked);
+
 
   const context = getWinContext();
 
@@ -2426,3 +2435,4 @@ $("obs-cue-replay").onclick=()=>requestObsCue($("obs-cue-target").value,"replay"
 $("obs-cue-score").onclick=()=>requestObsCue("bottom","score");
 for(const id of ["competition-season","competition-stage","competition-section","competition-game"])for(const event of ["input","change"])$(id).addEventListener(event,updateObsCueContext);
 updateObsCueContext();
+

@@ -695,3 +695,17 @@ html,body{font-family:var(--league-text,system-ui,sans-serif)}
 #players.reserve-tiles .hand-transfer .score-delta{justify-self:stretch;align-self:end;margin:0 5px 2px}
 #players.reserve-tiles .hand-transfer .player-score{padding-bottom:clamp(16px,10vh,30px)}
 #players.reserve-tiles .hand-transfer .player-score{font-size:clamp(19px,min(3.4vw,17vh),65px)}
+
+
+/* Pack all melds into the fixed tile strip without exceeding either axis. */
+#players.reserve-tiles .meld-pack{container-type:size;flex:1 1 0;min-width:0;min-height:0;height:100%;gap:4px;align-items:center}
+#players.reserve-tiles .observed-meld{
+ --tile-w:max(0px,min(28px,calc((100cqw - var(--meld-spaces))/var(--meld-units)),calc(100cqh / 1.333)));
+ height:100%;align-items:center;flex:0 0 auto;gap:1px;
+}
+#players.reserve-tiles .observed-meld .meld-tile{align-self:center;max-height:100%}
+#players.reserve-tiles .observed-meld .meld-tile.concealed{background:#324c70;border:1px solid #93a5c5;border-radius:2px}
+#players.reserve-tiles .observed-meld .meld-tile.concealed img{opacity:0}
+.wait-line.no-yaku,.wait-line.no-yaku.furiten{background:#414956;border-color:#98a3b2}
+.wait-line.no-yaku .observed-label{color:#f5f6fa}
+.wait-line.no-yaku .wait-tiles img{filter:grayscale(1);opacity:.85}

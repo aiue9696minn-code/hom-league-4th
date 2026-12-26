@@ -60,13 +60,14 @@ export const TILES = [
 
 export function getTile(id) {
 
-  const tile = TILES.find(t => t.id === id);
+  const red=typeof id==="string"&&/^0[mps]$/.test(id);
+  const tile = TILES.find(t => t.id === (red?"5"+id[1]:id));
 
   if (!tile) {
     throw new Error("不正な牌です：" + id);
   }
 
-  return tile;
+  return red?{...tile,id,name:"赤"+tile.name}:tile;
 }
 
 // ドラ表示牌からドラへ変換
@@ -96,7 +97,7 @@ export function tileImageURL(id) {
 
     ? HONOR_FILES[number - 1]
 
-    : SUIT_PREFIX[suit] + number + ".png";
+    : SUIT_PREFIX[suit] + number + (/^0[mps]$/.test(id)?"-Dora":"") + ".png";
 
   return new URL(
     "./tiles-v2/" + filename,
@@ -137,3 +138,4 @@ export function createTiles(ids, width = 48) {
   );
 
 }
+

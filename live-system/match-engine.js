@@ -7,7 +7,7 @@ import {
   calculateDraw
 } from "./mahjong-engine.js";
 
-import {normalizeObserved} from "./observed-tiles.js?v=2";
+import {normalizeObserved,isOpenMeld,winBlockReason} from "./observed-tiles.js?v=3";
 
 export const WINDS = ["東", "南", "西", "北"];
 export const RANK_POINTS = [50, 10, -10, -30];
@@ -56,6 +56,7 @@ export function createMatch(players) {
       open: false,
       waits: [],
       furiten: "unknown",
+      yakuStatus:"unknown",
       melds: []
     })),
 
@@ -131,7 +132,7 @@ export function resetHandStates(match) {
   match.players.forEach(player => {
     player.riichi = false;
     player.open = false;
-    player.waits = []; player.furiten = "unknown";
+    player.waits = []; player.furiten = "unknown"; player.yakuStatus="unknown";
     player.melds = [];
   });
 
@@ -194,11 +195,12 @@ export function toggleRiichi(match, index) {
 
   if (player.riichi) {
     player.riichi = false;
-    player.waits = []; player.furiten = "unknown";
+    player.waits = []; player.furiten = "unknown"; player.yakuStatus="unknown";
     player.score += RULES.riichiDeposit;
     match.kyotaku--;
   } else {
     player.riichi = true;
+    if(Object.values(player.waits||{}).length)player.yakuStatus="yes";
     player.score -= RULES.riichiDeposit;
     match.kyotaku++;
   }
@@ -221,8 +223,8 @@ export function toggleOpen(match, index) {
   saveHistory(match);
 
   player.open = !player.open;
-  player.waits = []; player.furiten = "unknown";
-  if(!player.open)player.melds=[];
+  player.waits = []; player.furiten = "unknown"; player.yakuStatus="unknown";
+  if(!player.open)player.melds=Object.values(player.melds||{}).filter(g=>!isOpenMeld(g));
 
   return match;
 }
@@ -231,9 +233,10 @@ export function toggleOpen(match, index) {
 export function setObservedTiles(match,index,info){
   assertPlaying(match);assertPlayer(index);
   const p=match.players[index],data=normalizeObserved(info);
-  if(p.riichi&&data.melds.length)throw Error("立直中は明示的な副露牌を登録できません");
-  if(JSON.stringify(normalizeObserved({waits:p.waits,melds:p.melds,furiten:p.furiten}))===JSON.stringify(data))return match;
-  saveHistory(match);p.waits=data.waits;p.furiten=data.furiten;p.melds=data.melds;if(data.melds.length)p.open=true;
+  if(p.riichi&&data.waits.length)data.yakuStatus="yes";
+  if(p.riichi&&data.melds.some(isOpenMeld))throw Error("立直中は暗槓以外の副露牌を登録できません");
+  if(JSON.stringify(normalizeObserved({waits:p.waits,melds:p.melds,furiten:p.furiten,yakuStatus:p.yakuStatus}))===JSON.stringify(data))return match;
+  saveHistory(match);p.waits=data.waits;p.furiten=data.furiten;p.melds=data.melds;p.yakuStatus=data.yakuStatus;if(data.melds.some(isOpenMeld))p.open=true;
   return match;
 }
 
@@ -298,6 +301,7 @@ export function applyWin(match, input) {
 
   const dealer = getDealer(match);
   const player = match.players[winner];
+  const blocked=winBlockReason(player,method);if(blocked)throw Error(blocked);
 
   const points = calculateWin({
     han: input.han,
@@ -638,7 +642,7 @@ export function correctMatch(match, correction) {
     next.honba !== match.honba
   ) {
     next.doraIndicators = [];
-    next.players.forEach(p=>{p.waits=[];p.melds=[];p.furiten="unknown";});
+    next.players.forEach(p=>{p.waits=[];p.melds=[];p.furiten="unknown";p.yakuStatus="unknown";});
   }
 
   saveHistory(match);
@@ -674,6 +678,7 @@ export function createLiveData(match) {
       open: p.open,
       waits: match.status==="playing" ? Object.values(p.waits||{}) : [],
       furiten: match.status==="playing" && Object.values(p.waits||{}).length ? (p.furiten||"unknown") : "unknown",
+      yakuStatus:match.status==="playing" && Object.values(p.waits||{}).length ? (p.yakuStatus||"unknown") : "unknown",
       melds: match.status==="playing" ? Object.values(p.melds||{}) : []
     })),
 
@@ -685,3 +690,4 @@ export function createLiveData(match) {
     updatedAt: Date.now()
   };
 }
+

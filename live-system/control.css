@@ -718,3 +718,9 @@ dialog h2 {
 .meld-preview .meld-tile.called{width:calc(var(--tile-w)*1.333)}
 .meld-preview .meld-tile img{position:absolute;bottom:0;left:0}
 .meld-preview .meld-tile.called img{left:50%;top:calc(100% - var(--tile-w)/2);bottom:auto;transform:translate(-50%,-50%) rotate(-90deg)}
+
+
+.observed-row.no-yaku-waits{background:#343b46;border:1px solid #a5adb8;border-radius:5px;padding:4px}
+.yaku-options button[data-value="no"].active{background:#55606d;outline-color:#bbc2cc;color:white}
+.table-tab-link{font-size:.85rem;color:#dce8ff;padding:6px 8px;border:1px solid #566984;border-radius:5px}
+.table-tab-link:hover{background:#293d58}

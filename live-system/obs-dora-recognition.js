@@ -1,5 +1,5 @@
 import {TILES,indicatorToDora,createTile} from "./mahjong-tiles.js";
-import {calculateObservedWaits,parseObservedNotation,inferMeld} from "./observed-tiles.js?v=2";
+import {calculateObservedWaits,parseObservedNotation,inferMeld} from "./observed-tiles.js?v=3";
 const $=id=>document.getElementById(id);
 const handMode=()=> $("zone").value==="hand-custom";
 let handRegionConfirmed=false;
@@ -9,7 +9,28 @@ const OBS_BOTTOM_HAND=[31.26,58.67,44.58,10.15];
 // Hand examples use the actual concealed-tile appearance and stay on this
 // browser. They must not be mixed into the existing shared meld bank.
 const HAND_KEY="hom-hand-calibration-v1";
-let handBatches=[],handFrozen=null,handExamples=[];
+const MAX_HAND_BATCHES=2000;
+// IndexedDB stores the bank without LocalStorage's small capacity limit.
+// Retain the old keys as migration fallback; never erase existing examples.
+let bankDb=null;
+function openBank(){
+ return new Promise((resolve,reject)=>{const r=indexedDB.open("hom-tile-bank-v3",1);r.onupgradeneeded=()=>r.result.createObjectStore("banks");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error("database blocked"));});
+}
+function bankGet(key){
+ return new Promise((resolve,reject)=>{const r=bankDb.transaction("banks","readonly").objectStore("banks").get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+}
+function bankPut(key,value){
+ if(!bankDb){localStorage.setItem(key,JSON.stringify(value));return Promise.resolve();}
+ return new Promise((resolve,reject)=>{const tx=bankDb.transaction("banks","readwrite");tx.objectStore("banks").put(value,key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
+}
+async function readBank(key){
+ if(bankDb){const value=await bankGet(key);if(value!==undefined)return value;}
+ const old=JSON.parse(localStorage.getItem(key)||"[]");
+ if(bankDb&&Array.isArray(old)&&old.length)try{await bankPut(key,old)}catch{}
+ return old;
+}
+
+let handBatches=[],handFrozen=null,handExamples=[],handClassifier=[];
 function parseHandLabels(text){
  const value=String(text).trim().toLowerCase().replace(/[\s,、]/g,"");
  if(!/^(?:[0-9]+[mpsz])+$/.test(value))throw Error("例：456789p23789s22z の形式で入力してください。");
@@ -18,17 +39,17 @@ function parseHandLabels(text){
  return ids;
 }
 function rebuildHandBank(){
- handExamples=handBatches.flat();
+ handExamples=handBatches.flat();handClassifier=boundedExamples(handExamples);
  const n=new Set(handExamples.map(x=>x.id)).size;
- $("hand-bank").textContent="手牌専用の見本： "+n+" / 37種類・"+handExamples.length+"枚（この端末のみ）";
+ $("hand-bank").textContent="手牌専用の見本： "+n+" / 37種類・"+handExamples.length+"枚（この端末のみ・最大"+MAX_HAND_BATCHES+"回）";
  $("hand-undo").disabled=!handBatches.length;
 }
 function resetHandFreeze(){
  handFrozen=null;$("hand-register").disabled=true;$("hand-resume").disabled=true;
  $("hand-freeze").disabled=false;
 }
-function saveHandBatches(next){
- try{localStorage.setItem(HAND_KEY,JSON.stringify(next));handBatches=next;rebuildHandBank();return true}
+async function saveHandBatches(next){
+ try{await bankPut(HAND_KEY,next);handBatches=next;rebuildHandBank();return true}
  catch{$("hand-training-status").textContent="端末保存に失敗しました。空き容量・ブラウザ設定を確認してください。";return false}
 }
 function checkStatus(message){const node=$("check-status");if(node.textContent!==message)node.textContent=message;}
@@ -63,7 +84,7 @@ function recognitionTile(id){
 }
 const storageKey="hom-tile-calibration-v2";
 const FEATURE_SIZE=192;
-const MAX_SAMPLES=2000;
+const MAX_SAMPLES=20000;
 const SHARED_PATH="tileRecognitionSamples/v1";
 const PARTICIPATION_KEY="hom-tile-share-consent-v1";
 let sharedSamples=[],sharedKeys=new Set(),ownSlots=new Set(),shareClient=null,connected=false,received=false,syncing=false,again=false,sharedError="",joinPending=false;
@@ -85,19 +106,24 @@ const featureCanvas=document.createElement("canvas");featureCanvas.width=24;feat
 const fc=featureCanvas.getContext("2d",{willReadFrequently:true});
 function validSample(x){return !!x&&names.has(x.id)&&["dora","wait","meld"].includes(x.family)&&Array.isArray(x.f)&&x.f.length===FEATURE_SIZE&&x.f.every(v=>Number.isFinite(v)&&Math.abs(v)<2000)}
 function cleanSample(x){return {id:x.id,family:x.family,f:[...x.f]}}
+try{bankDb=await openBank()}catch{}
 try{
- const batches=JSON.parse(localStorage.getItem(HAND_KEY)||"[]");
- if(Array.isArray(batches))handBatches=batches.slice(-100).filter(b=>Array.isArray(b)&&b.length<=13&&b.length>0&&b.every(x=>names.has(x?.id)&&x.id!=="back"&&Array.isArray(x.f)&&x.f.length===FEATURE_SIZE&&x.f.every(v=>Number.isFinite(v)&&Math.abs(v)<2000)));
+ const batches=await readBank(HAND_KEY);
+ if(Array.isArray(batches))handBatches=batches.slice(0,MAX_HAND_BATCHES).filter(b=>Array.isArray(b)&&b.length<=13&&b.length>0&&b.every(x=>names.has(x?.id)&&x.id!=="back"&&Array.isArray(x.f)&&x.f.length===FEATURE_SIZE&&x.f.every(v=>Number.isFinite(v)&&Math.abs(v)<2000)));
 }catch{}
 rebuildHandBank();
-try{const data=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(data))samples=data.filter(validSample).slice(0,MAX_SAMPLES).map(s=>({...cleanSample(s),...(s.localOnly===true?{localOnly:true}:{}),...(Number.isFinite(s.shareAfter)?{shareAfter:Math.min(s.shareAfter,Date.now()+UNDO_DELAY)}:{})}));}catch{}
+try{const data=await readBank(storageKey);if(Array.isArray(data))samples=data.filter(validSample).slice(0,MAX_SAMPLES).map(s=>({...cleanSample(s),...(s.localOnly===true?{localOnly:true}:{}),...(Number.isFinite(s.shareAfter)?{shareAfter:Math.min(s.shareAfter,Date.now()+UNDO_DELAY)}:{})}));}catch{}
 for(const [id,label] of names){const o=document.createElement("option");o.value=id;o.textContent=label;$("label").append(o)}
 $("label").value="7z";
 if($("edit-label"))for(const [id,name] of names){const o=document.createElement("option");o.value=id;o.textContent=name;$("edit-label").append(o)}
 function makeSlots(count){resetHandFreeze();$("slots").replaceChildren();slots=Array.from({length:count},(_,i)=>{const b=document.createElement("button");b.className="slot";b.type="button";const title=document.createElement("strong");title.textContent="牌 "+(i+1);const canvas=document.createElement("canvas");canvas.width=60;canvas.height=80;const status=document.createElement("small");status.textContent="未確認";b.append(title,canvas,status);b.onclick=()=>{selected=i;slots.forEach((s,j)=>s.b.classList.toggle("active",i===j));$("learn").disabled=handMode()||!features[i]};$("slots").append(b);return {b,canvas,title,status}});
 selected=0;slots[0].b.classList.add("active");features=[];stable=[];}
 makeSlots(5);$("zone").value="dora";$("hand-preview").hidden=true;
-function save(){try{localStorage.setItem(storageKey,JSON.stringify(samples));$("storage-status").textContent=""}catch{$("storage-status").textContent="端末への保存に失敗しました。再読み込み前に特徴データを保存してください。"}}
+let writeQueue=Promise.resolve();
+function save(){
+ const snapshot=structuredClone(samples);
+ writeQueue=writeQueue.catch(()=>{}).then(()=>bankPut(storageKey,snapshot)).then(()=>{$("storage-status").textContent=""}).catch(()=>{$("storage-status").textContent="端末への保存に失敗しました。再読み込み前に特徴データを保存してください。"});
+}
 const COVERAGE_FAMILIES=[["dora","ドラ"],["wait","待ち牌"],["meld","副露牌"]];
 const GROUPS=[["萬子","m"],["筒子","p"],["索子","s"],["字牌","z"],["裏面","back"]];
 function filterTileChoices(select,f){if(!select)return;const old=select.value;for(const option of select.options){const valid=applicable(option.value,f);option.disabled=!valid;option.hidden=!valid}if(!applicable(old,f))select.value=RED_TILES.has(old)?"5"+old[1]:"7z";}
@@ -108,8 +134,13 @@ function countMap(){
 }
 const e=(tag,cls,content)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(content!=null)node.textContent=content;return node};
 let classifierSamples=[];
+function boundedExamples(list,limit=80){
+ const groups=new Map();
+ for(const s of list){const k=(s.family||"hand")+"|"+s.id;const group=groups.get(k)||[];if(!groups.has(k))groups.set(k,group);group.push(s);}
+ return [...groups.values()].flatMap(g=>g.length<=limit?g:Array.from({length:limit},(_,i)=>g[Math.floor(i*(g.length-1)/(limit-1))]));
+}
 function counts(){
- classifierSamples=coverageSamples();
+ classifierSamples=boundedExamples(coverageSamples());
  $("samples").textContent="見本 "+coverageSamples().length+" 件（初期 "+INITIAL_SAMPLES.length+" 件、端末 "+samples.length+" 件、共有 "+sharedSamples.length+" 件）";
  renderCoverage();renderManage();
 }
@@ -176,7 +207,7 @@ function distance(a,b){let sum=0;for(let i=0;i<a.length;i++){const d=a[i]-b[i];s
 function classify(f){
  if(handMode()&&handExamples.length){
    const handBy=new Map();
-   for(const s of handExamples){const d=distance(f,s.f);handBy.set(s.id,Math.min(d,handBy.get(s.id)??Infinity));}
+   for(const s of handClassifier){const d=distance(f,s.f);handBy.set(s.id,Math.min(d,handBy.get(s.id)??Infinity));}
    const ranked=[...handBy].sort((a,b)=>a[1]-b[1]),best=ranked[0],next=ranked[1];
    if(best&&best[1]<=.11&&(!next||next[1]-best[1]>=.025))return {id:best[0],text:"候補 "+names.get(best[0]),distance:best[1]};
  }
@@ -233,7 +264,7 @@ $("hand-freeze").onclick=()=>{
  checkStatus("手牌の画像を固定中（見本登録）");
 };
 $("hand-resume").onclick=()=>{resetHandFreeze();stable=[];$("hand-training-status").textContent="画像認識を再開しました。";render();};
-$("hand-register").onclick=()=>{
+$("hand-register").onclick=async()=>{
  const status=$("hand-training-status");
  try{
   if(!handFrozen)throw Error("先に手牌画像を固定してください。");
@@ -241,14 +272,16 @@ $("hand-register").onclick=()=>{
   if(ids.length!==handFrozen.length)throw Error("固定画像は"+handFrozen.length+"枚です。入力は"+ids.length+"枚です。");
   const next=ids.map((id,i)=>({id,f:handFrozen[i]}));
   if(!confirm("表示された牌の順番と入力を確認しましたか？ この端末に"+ids.length+"枚を登録します。"))return;
-  if(!saveHandBatches([...handBatches,next].slice(-100)))return;
+  if(handBatches.length>=MAX_HAND_BATCHES)throw Error("手牌見本の上限（"+MAX_HAND_BATCHES+"回）です。");
+  $("hand-register").disabled=true; $("hand-undo").disabled=true;
+  if(!await saveHandBatches([...handBatches,next])){$("hand-register").disabled=false;$("hand-undo").disabled=!handBatches.length;return;}
   status.textContent=ids.length+"枚を手牌専用の見本に登録しました。認識を再開します。";
   resetHandFreeze();stable=[];render();
  }catch(e){status.textContent=e.message;}
 };
-$("hand-undo").onclick=()=>{
+$("hand-undo").onclick=async()=>{
  if(!handBatches.length||!confirm("最後にまとめて登録した手牌の見本を取り消しますか？"))return;
- if(saveHandBatches(handBatches.slice(0,-1))){$("hand-training-status").textContent="直前の手牌登録を取り消しました。";stable=[];render();}
+ if(await saveHandBatches(handBatches.slice(0,-1))){$("hand-training-status").textContent="直前の手牌登録を取り消しました。";stable=[];render();}
 };
 for(const id of ["x","y","w","h"])$(id).onchange=()=>{resetHandFreeze();handRegionConfirmed=false;stable=[];render()};
 function point(e){let b=preview.getBoundingClientRect();return {x:Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),y:Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))}}
@@ -395,13 +428,14 @@ async function syncSamples(){
  syncing=true;again=false;sharedError="";setShareStatus();
  try{
    const {database,ref,runTransaction,uid}=shareClient;
+   let nextSlot=0;
    for(const s of [...samples]){
      if(!connected)break;
      const key=exactKey(s);
      if(!samples.includes(s)||!canAutoShare(s)||pendingDelay(s)||sharedKeys.has(key)||INITIAL_SAMPLES.some(base=>exactKey(base)===key))continue;
      let written=false;
-     for(let i=0;i<MAX_SAMPLES;i++){
-       const slot=String(i);if(ownSlots.has(slot))continue;
+     for(;nextSlot<MAX_SAMPLES;nextSlot++){
+       const slot=String(nextSlot);if(ownSlots.has(slot))continue;
        if(!samples.includes(s)||!canAutoShare(s))break;
        sendingSample=s;const result=await runTransaction(ref(database,SHARED_PATH+"/"+uid+"/"+slot),current=>current===null?{id:s.id,family:s.family,f:s.f.join(",")}:undefined,{applyLocally:false});sendingSample=null;
        ownSlots.add(slot);
@@ -446,5 +480,6 @@ if($("share-samples"))$("share-samples").onclick=()=>{
 if($("retry-samples"))$("retry-samples").onclick=requestSync;
 window.addEventListener("pagehide",release);setRect(presets.obs);filterTileChoices($("label"),family());counts();scheduleHeld();
 if($("share-samples"))try{if(localStorage.getItem(PARTICIPATION_KEY)==="yes")void joinShared()}catch{}
+
 
 
