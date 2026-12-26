@@ -5,8 +5,9 @@ const names=new Map([...TILES.map(t=>[t.id,t.name]),["back","裏面"]]);
 const storageKey="hom-tile-calibration-v2";
 const FEATURE_SIZE=192;
 const MAX_SAMPLES=2000;
-const family=()=> $("zone").value.startsWith("wait")?"wait":$("zone").value;
-const presets={obs:[18.44,2.87,10.05,5.09],raw:[3.15,4.16,11.94,7.37],"wait-top":[68.70,6.75,2.25,2.75],"wait-bottom":[43.22,45.48,1.12,3.05],"wait-right":[91.89,30.10,1.12,2.90],"wait-custom":[43.22,45.48,1.12,3.05],meld:[79.95,61.0,3.45,5.25]};
+const family=()=> $("zone").value.startsWith("wait")?"wait":$("zone").value.startsWith("meld")?"meld":"dora";
+const axis=()=> $("axis")&&$("axis").value!=="auto"?$("axis").value:(Math.abs(Number($("orientation").value))===90||["meld-left","meld-right"].includes($("zone").value)?"vertical":"horizontal");
+const presets={obs:[18.44,2.87,10.05,5.09],raw:[3.15,4.16,11.94,7.37],"wait-top":[68.70,6.75,2.25,2.75],"wait-bottom":[43.22,45.48,1.12,3.05],"wait-right":[91.89,30.10,1.12,2.90],"wait-custom":[43.22,45.48,1.12,3.05],"wait-left":[24.0,29.0,1.12,3.05],meld:[79.95,61.0,3.45,5.25],"meld-bottom":[79.95,61.0,3.45,5.25],"meld-left":[31.0,7.0,2.2,4.0],"meld-top":[37.5,2.0,2.2,3.0],"meld-right":[79.0,45.0,2.2,4.0],"meld-ankan":[79.95,61.0,3.45,5.25]};
 let source=null,stream=null,timer=null,objectURL=null,selected=0,features=[],samples=[],stable=[],drag=null,slots=[];
 const preview=$("preview"),ctx=preview.getContext("2d"),video=$("video");
 const featureCanvas=document.createElement("canvas");featureCanvas.width=24;featureCanvas.height=32;
@@ -64,7 +65,20 @@ $("label").onchange=renderCoverage;
 function setRect(r){["x","y","w","h"].forEach((id,i)=>$(id).value=Number(r[i]).toFixed(2));stable=[]}
 function rect(){const [x,y,w,h]=["x","y","w","h"].map(id=>Number($(id).value)/100);if([x,y,w,h].some(v=>!Number.isFinite(v))||x<0||y<0||w<=0||h<=0||x+w>1||y+h>1)return null;return {x,y,w,h}}
 function dims(){return source===video?[video.videoWidth,video.videoHeight]:[source?.naturalWidth||0,source?.naturalHeight||0]}
-function crop(i,r,W,H){const pitch=r.w*W/slots.length,sw=pitch*.91,sh=r.h*H*.94;return [(r.x*W+i*pitch)+(pitch-sw)/2,r.y*H+(r.h*H-sh)/2,sw,sh]}
+function slotRect(i,r,count=slots.length,direction=axis()){
+ const vertical=direction==="vertical",w=vertical?r.w:r.w/count,h=vertical?r.h/count:r.h;
+ return {x:r.x+(vertical?0:i*w),y:r.y+(vertical?i*h:0),w,h};
+}
+function crop(i,r,W,H){const s=slotRect(i,r),sw=s.w*W*.91,sh=s.h*H*.94;return [s.x*W+(s.w*W-sw)/2,s.y*H+(s.h*H-sh)/2,sw,sh]}
+function resizeCount(n){
+ const r=rect(),old=slots.length;
+ if(r&&old&&n!==old){
+  if(axis()==="vertical")r.h=Math.min(1-r.y,r.h*n/old);
+  else r.w=Math.min(1-r.x,r.w*n/old);
+  setRect([r.x*100,r.y*100,r.w*100,r.h*100]);
+ }
+ $("slot-count").value=n;makeSlots(n);render();
+}
 // Compact random-projection descriptor; no screenshots or tile art are
 // saved to the repository. Deterministic signs and bins retain distances.
 function project(rgb){
@@ -92,13 +106,13 @@ function render(){
  preview.width=Math.min(960,W);preview.height=Math.round(preview.width*H/W);ctx.drawImage(source,0,0,preview.width,preview.height);
  const r=rect();if(!r){features=[];$("learn").disabled=true;$("result").textContent="範囲が画像の外に出ています。";return}
  ctx.strokeStyle="#fadc7e";ctx.lineWidth=2;
- for(let i=0;i<slots.length;i++)ctx.strokeRect((r.x+r.w*i/slots.length)*preview.width,r.y*preview.height,r.w/slots.length*preview.width,r.h*preview.height);
+ for(let i=0;i<slots.length;i++){const s=slotRect(i,r);ctx.strokeRect(s.x*preview.width,s.y*preview.height,s.w*preview.width,s.h*preview.height)}
  if(drag){ctx.strokeStyle="#64e8ff";ctx.strokeRect(drag.x*preview.width,drag.y*preview.height,(drag.endX-drag.x)*preview.width,(drag.endY-drag.y)*preview.height)}
  features=[];
  const labels=[];
  for(let i=0;i<slots.length;i++){
   const slot=slots[i],c=slot.canvas.getContext("2d");
-  c.clearRect(0,0,60,80);c.drawImage(source,...crop(i,r,W,H),0,0,60,80);
+  c.clearRect(0,0,60,80);const area=crop(i,r,W,H),scale=Math.min(60/area[2],80/area[3]),cw=area[2]*scale,ch=area[3]*scale;c.drawImage(source,...area,(60-cw)/2,(80-ch)/2,cw,ch);
   const f=feature(i,r,W,H);features.push(f);
   const p=classify(f);const last=stable[i];stable[i]={id:p.id,count:p.id&&last?.id===p.id?Math.min(last.count+1,9):1};
   slot.title.textContent=p.id?p.text:"牌 "+(i+1);slot.status.textContent=p.id?(stream&&stable[i].count<3?"確認中":"類似度 "+Math.round((1-p.distance)*100)+"% / 未検証"):p.text;
@@ -111,10 +125,11 @@ function clearPreview(){ctx.clearRect(0,0,preview.width,preview.height);for(cons
 $("file").onchange=()=>{const file=$("file").files[0];if(!file)return;release();clearPreview();const img=new Image();objectURL=URL.createObjectURL(file);const url=objectURL;img.onload=()=>{if(objectURL!==url)return;source=img;$("capture-status").textContent=img.naturalWidth+" × "+img.naturalHeight+" / 静止画";render()};img.onerror=()=>{$("capture-status").textContent="画像を読み込めませんでした。"};img.src=url;$("file").value=""};
 $("share").onclick=async()=>{release();clearPreview();try{if(!navigator.mediaDevices?.getDisplayMedia)throw Error("このブラウザは画面共有に対応していません");stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:5,max:10}},audio:false});const activeStream=stream;video.srcObject=stream;await video.play();source=video;$("share").disabled=true;$("stop").disabled=false;$("capture-status").textContent=video.videoWidth+" × "+video.videoHeight+" / 0.6秒ごとに候補を更新";stream.getVideoTracks()[0].addEventListener("ended",()=>{if(stream===activeStream){release();clearPreview();$("capture-status").textContent="共有終了"}},{once:true});timer=setInterval(render,600);render()}catch(e){release();clearPreview();$("capture-status").textContent="画面共有を開始できません："+e.message}};
 $("stop").onclick=()=>{release();clearPreview();$("capture-status").textContent="共有終了"};
-function selectZone(zone){$("zone").value=zone;const n=zone==="dora"?5:zone==="wait-top"?2:1;$("slot-count").value=n;makeSlots(n);$("orientation").value="0";setRect(presets[zone]||presets.obs);render()}
+function selectZone(zone){$("zone").value=zone;const n=zone==="dora"?5:zone==="wait-top"?2:1;$("slot-count").value=n;makeSlots(n);$("orientation").value="0";if($("axis"))$("axis").value="auto";setRect(presets[zone]||presets.obs);render()}
 $("zone").onchange=()=>selectZone($("zone").value);
-$("slot-count").onchange=()=>{const n=Math.max(1,Math.min(13,Math.round(Number($("slot-count").value)||1)));$("slot-count").value=n;makeSlots(n);render()};
+$("slot-count").onchange=()=>resizeCount(Math.max(1,Math.min(37,Math.round(Number($("slot-count").value)||1))));
 $("orientation").onchange=()=>{stable=[];render()};
+if($("axis"))$("axis").onchange=()=>{stable=[];render()};
 $("obs").onclick=()=>{selectZone("dora");setRect(presets.obs);render()};
 $("raw").onclick=()=>{selectZone("dora");setRect(presets.raw);render()};
 $("check").onclick=()=>{stable=[];render()};
