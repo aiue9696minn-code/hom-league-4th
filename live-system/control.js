@@ -13,8 +13,8 @@ import {
   loadFinishedMatch,
   clearActiveMatch,
   cancelActiveMatch,
-  subscribeConnection,subscribeMatch,resetRehearsalData,openArchivedCorrection,exportMatchBackup
-} from "./firebase-sync.js?v=9";
+  subscribeConnection,subscribeMatch,forceStopRehearsalMatch,resetRehearsalData,openArchivedCorrection,exportMatchBackup
+} from "./firebase-sync.js?v=10";
 
 import { auth } from "./firebase-config.js";
 import { renderDoraPanel } from "./control-dora.js";
@@ -2338,6 +2338,23 @@ $("refresh-matches-btn").onclick=()=>{
 };
 $("export-backup-btn").onclick=async()=>{let locked=false;try{requireReady();setBusy(true);locked=true;const backup=await exportMatchBackup();const u=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=u;a.download="HOM-"+backup.mode+"-"+backup.exportedAt.slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);status("試合データのバックアップを保存しました","success");}catch(e){status(e.message,"error")}finally{if(locked)setBusy(false)}};
 $("recover-lock-btn").onclick=async()=>{let locked=false;try{requireReady();setBusy(true);locked=true;const done=await recoverOperationLock(currentTable);status(done?"操作ロックを解除しました。最新状態を取得します":"操作ロックは変更されていません");reconnectPending=true;}catch(e){status(e.message,"error")}finally{if(locked)setBusy(false)}};
+$("force-stop-rehearsal-btn").hidden=!REHEARSAL;
+$("force-stop-rehearsal-btn").onclick=async()=>{
+ if(!REHEARSAL)return;
+ if(!auth.currentUser||!connected||busy){status("接続・処理完了を待ってください","error");return;}
+ const generation=authGeneration,table=currentTable;
+ setBusy(true);
+ try{
+  const done=await forceStopRehearsalMatch(table);
+  if(generation!==authGeneration)return;
+  if(!done){status("強制中止を取り消しました");return;}
+  matches[table]=null;
+  if(currentTable===table){document.querySelectorAll("dialog[open]").forEach(d=>d.close());createSetupFields();render();}
+  reconnectPending=true;
+  status(table+"卓の模擬対局とLIVE表示をリセットしました","success");
+ }catch(error){if(generation===authGeneration)status("強制中止失敗："+error.message,"error");}
+ finally{if(generation===authGeneration)setBusy(false);}
+};
 $("reset-rehearsal-btn").hidden=!REHEARSAL;
 $("reset-rehearsal-btn").onclick=async()=>{
  if(!REHEARSAL)return;
