@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HOM.LEAGUE | OBS TEAM RANKING</title>
 <style>
-/* Only the explicitly selected load-on-entry pregame source uses this first-paint layer. */
+/* Both team ranking scenes use this first-paint layer when load-on-entry is selected. */
 #ranking-startup{display:none}
 html.ranking-starting{background:#071421}
 html.ranking-starting #ranking-startup{display:block;position:fixed;inset:0;z-index:1000;pointer-events:none;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#102d49 0,#071421 49%,#030911 85%)}
@@ -15,7 +15,7 @@ html.ranking-starting #ranking-startup{display:block;position:fixed;inset:0;z-in
 <script>
 (function(){
   const q=new URLSearchParams(location.search);
-  if(q.get("mode")!=="static"||q.get("trigger")!=="load")return;
+  if(q.get("trigger")!=="load")return;
   document.documentElement.classList.add("ranking-starting");
   let timer;
   window.homReleaseRankingStartup=()=>{document.documentElement.classList.remove("ranking-starting");clearTimeout(timer);};
