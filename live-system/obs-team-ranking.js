@@ -199,15 +199,15 @@ function staticView(model,enter=false){
   if(!viewRows(model.after).length){showEmpty(model.after.length?"このページに該当する選手はいません":"公式成績・対戦カードの公開をお待ちください");updateProgress(model);if(onAir)window.homReleaseRankingStartup?.();return;}
   mountRows(model.after,model.after);
   updateStatus(model);
-  if(enter)void intro();else if(onAir&&staticMode&&kind==="player")window.homReleaseRankingStartup?.();
+  if(enter)return intro();
+  if(onAir)window.homReleaseRankingStartup?.();
 }
-// Team presentations keep the data in memory while off air. Do not mount the
-// finished rows into the OBS browser buffer before the next entrance.
-function showTeamStandby(model){
-  if(!viewRows(model.after).length){staticView(model,false);return;}
+// Keep both ranking types in memory while off air. Never mount finished rows
+// in the inactive OBS browser buffer before the next entrance.
+function showRankingStandby(model){
   showEmpty("ランキング演出待機中");
   setPhase("演出待機中");
-  $("match-label").textContent=pregame&&matchNumber===null?"公式成績":matchLabel(model);
+  $("match-label").textContent=(kind==="player"||pregame)&&matchNumber===null?"公式成績":matchLabel(model);
   $("status").textContent="データ取得済み · シーン切り替え待ち";
   updateProgress(model);
 }
@@ -339,40 +339,49 @@ function changeLabel(previous,model){
   return "公式成績更新";
 }
 function present(force=false){
-  if(!latest)return;
+  if(!latest){
+    if(onAir&&Object.keys(errors).length){showEmpty(Object.values(errors).join(" ／ "));window.homReleaseRankingStartup?.();}
+    return;
+  }
   if(!onAir){
     window.homHoldRankingStartup?.();
     stopPageRotation();
     if(animating)cancelAnimation();
-    if(kind==="team"&&sceneMode){showTeamStandby(latest);}
-    else staticView(latest,false);
+    showRankingStandby(latest);
     displayed=latest;return;
   }
   if(enterPending){force=true;enterPending=false;}
   if(animating){queued=true;return;}
   const model=latest,previous=displayed;
-  if(!force&&previous&&rankingSignature(previous)===rankingSignature(model)){updateStatus(model);if(kind==="player")armPageRotation();return;}
-  // Individual points and appearances are always final values. Only entering the scene plays the HUD.
-  if(kind==="player"){
-    staticView(model,false);displayed=model;
-    if((!previous||force||!viewRows(previous.after).length)&&viewRows(model.after).length&&!staticMode){
+  if(!force&&previous&&rankingSignature(previous)===rankingSignature(model)){updateStatus(model);window.homReleaseRankingStartup?.();if(kind==="player")armPageRotation();return;}
+  // Both current-rank views reveal only on entry, never count points or
+  // restart the entrance on a live-data refresh.
+  if(kind==="player"||staticMode){
+    const enter=(!previous||force||!viewRows(previous.after).length)&&viewRows(model.after).length>0;
+    if(enter){
       stopPageRotation();
+      window.homHoldRankingStartup?.();
       const serial=++animationSerial;
       animating=true;$("sound-button").textContent="音を有効にする";
-      void intro().then(()=>{
+      const entrance=staticView(model,true);displayed=model;
+      // Keep live changes queued until the actual entrance has finished.
+      void Promise.resolve(entrance).then(()=>{
         if(serial!==animationSerial||!onAir)return;
         animating=false;$("sound-button").textContent="音ありで再生";
-        const replay=replayQueued;replayQueued=false;queued=false;present(replay);armPageRotation();
+        const replay=replayQueued,refresh=queued;
+        replayQueued=false;queued=false;
+        if(replay||refresh)present(replay);
+        if(kind==="player")armPageRotation();
       }).catch(fail);
-    }else armPageRotation();
+    }else{staticView(model,false);displayed=model;if(kind==="player")armPageRotation();}
     return;
   }
-  if(staticMode||model.waiting||(!model.target&&!previous)||!viewRows(model.after).length){
+  if(model.waiting||(!model.target&&!previous)||!viewRows(model.after).length){
     staticView(model,!previous||force);displayed=model;return;
   }
   if(!previous||force){
     if(model.target)void animate(model.before,model,matchLabel(model),true,Math.max(0,model.games.length-1)).catch(fail);
-    else{staticView(model,!previous||force);displayed=model;}
+    else{void staticView(model,!previous||force);displayed=model;}
     return;
   }
   const a=new Map(previous.after.map(t=>[t.id,t.total10]));
@@ -383,7 +392,7 @@ function present(force=false){
 }
 function fail(error){
   cancelAnimation();
-  showEmpty(error?.message||"成績表示に失敗しました");window.homReleaseRankingStartup?.();
+  showEmpty(error?.message||"成績表示に失敗しました");if(onAir)window.homReleaseRankingStartup?.();
 }
 function todayJST(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
 function refreshModel(){
@@ -418,7 +427,7 @@ if(sceneMode)lifecycle.subscribe(active=>{
   if(!active){
     window.homHoldRankingStartup?.();
     cancelAnimation();
-    if(latest){if(kind==="team")showTeamStandby(latest);else staticView(latest,false);displayed=latest;}
+    if(latest){showRankingStandby(latest);displayed=latest;}
     return;
   }
   if(autoPage)page=1;
