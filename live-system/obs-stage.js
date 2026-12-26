@@ -14,8 +14,8 @@ if(REHEARSAL)markRehearsal({badge:false});
 const scale=()=>scene.style.setProperty("--scale",Math.min(innerWidth/1920,innerHeight/1080));scale();addEventListener("resize",scale);
 const audio=new Audio(CUES.intro);audio.preload="auto";audio.volume=.72;audio.muted=false;
 const life=window.homObsLifecycle,sceneMode=!!window.obsstudio&&!!life&&q.get("trigger")!=="load";
-let serial=0;function stop(){++serial;if(sceneMode)scene.classList.add("stage-standby");scene.classList.remove("intro");audio.pause();audio.currentTime=0;$("sound").hidden=true}
-function enter(){stop();const n=serial;void scene.offsetWidth;scene.classList.add("intro");scene.classList.remove("stage-standby");audio.muted=false;audio.volume=.72;try{Promise.resolve(audio.play()).then(()=>{if(n===serial)$("sound").hidden=true},()=>{if(n===serial&&!window.obsstudio)$("sound").hidden=false})}catch{if(n===serial&&!window.obsstudio)$("sound").hidden=false}}
+let serial=0;function stop(){++serial;if(sceneMode){scene.classList.add("stage-standby");if(type!=="waiting")document.documentElement.classList.add("stage-pending");}scene.classList.remove("intro");audio.pause();audio.currentTime=0;$("sound").hidden=true}
+function enter(){stop();const n=serial;void scene.offsetWidth;scene.classList.add("intro");scene.classList.remove("stage-standby");document.documentElement.classList.remove("stage-pending");audio.muted=false;audio.volume=.72;try{Promise.resolve(audio.play()).then(()=>{if(n===serial)$("sound").hidden=true},()=>{if(n===serial&&!window.obsstudio)$("sound").hidden=false})}catch{if(n===serial&&!window.obsstudio)$("sound").hidden=false}}
 $("sound").onclick=enter;
 if(sceneMode){stop();life.subscribe(active=>active?enter():stop());if(life.isOnAir())enter()}else enter();
 

@@ -15,10 +15,7 @@
 .stat-row>div{min-width:0;height:92px;display:flex;align-items:center;justify-content:center;gap:14px;background:#16243ce8;border-bottom:1px solid #42536b65;border-top:2px solid color-mix(in srgb,var(--accent,#536279) 45%,transparent)}
 .stat-row .stat-label{background:#1c3049;text-align:left;justify-content:flex-start;padding-left:13px;font-size:25px;font-weight:800;color:#dce7f6}
 .stat-value{font:900 37px/1 var(--number);white-space:nowrap}.stat-rate{font:800 24px/1 var(--number);color:#a9bad2;white-space:nowrap}
-#canvas.intro .stat-card{animation:stats-in .65s calc(1060ms + var(--order)*110ms) both}
-#canvas.intro .stat-row>div{animation:stats-in .52s calc(1460ms + var(--order)*90ms) both}
-#canvas.intro .trend-panel{animation:stats-in .65s 1500ms both}
-@keyframes stats-in{from{opacity:0;transform:translateY(36px);filter:brightness(1.75)}to{opacity:1;transform:none;filter:none}}
+
 .trend-panel{grid-column:1/-1;background:#111e32;border:1px solid #324963;border-radius:5px;padding:12px 18px;height:560px}
 .trend-panel svg{display:block;width:100%;height:100%;overflow:visible}.trend-panel .trend-empty{height:100%;display:grid;place-items:center;color:var(--muted);font-size:30px}
 #sound-button{border:1px solid #e6c477;color:#e6c477;background:#132038;font:800 18px var(--text);border-radius:5px;padding:6px 14px;cursor:pointer}
@@ -31,3 +28,12 @@
 .result-only .card-team{font-size:25px;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.3;min-height:64px}
 .result-only .card-score{font-size:46px;margin-top:30px}.result-only .card-point{font-size:46px;margin-top:28px}
 .result-only .stat-card .ghost{width:440px;height:440px;right:-90px;top:-10px;opacity:.20}
+
+/* No opening HUD or audio. Optional short table-only reveal, controlled by ?motion=. */
+#match-board.stats-slide .stats-grid{animation:stats-slide .45s cubic-bezier(.2,.75,.25,1) both}
+#match-board.stats-fade .stats-grid{animation:stats-fade .35s ease-out both}
+#match-board.stats-stagger .stat-card,#match-board.stats-stagger .stat-row>div{animation:stats-slide .36s calc(45ms * var(--order,0)) ease-out both}
+#match-board.stats-stagger .trend-panel{animation:stats-fade .35s .18s both}
+@keyframes stats-slide{from{opacity:0;transform:translateX(36px)}to{opacity:1;transform:translateX(0)}}
+@keyframes stats-fade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#match-board *{animation:none!important}}

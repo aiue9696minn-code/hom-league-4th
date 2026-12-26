@@ -42,7 +42,7 @@ function intro(){
   if(!browserDemo)visual();
   try{Promise.resolve(cue.play()).then(allowed,blocked)}catch{blocked()}
 }
-if(sceneMode)lifecycle.subscribe(active=>{onAir=active;if(active)intro();else stop()});
+if(sceneMode)lifecycle.subscribe(active=>{onAir=active;if(active){if(current)intro();else if(schedule!==null&&results!==null)window.homReleaseRankingStartup?.();}else{window.homHoldRankingStartup?.();stop()}});
 $("sound-button").hidden=true;
 $("sound-button").onclick=intro;
 if($("audio-start-button"))$("audio-start-button").onclick=intro;
@@ -92,7 +92,7 @@ function update(live){if(schedule===null||results===null)return;
  const m=select(schedule,results),changed=JSON.stringify(m)!==JSON.stringify(current);current=m;
  if(changed||!played)show(m);
  $("status").textContent=demo?"テストデータ":live?"対戦カード ・ リアルタイム同期":"公式対戦カード";
- if(m&&onAir&&(changed||!played))intro();else if(!m){stop();window.homReleaseRankingStartup?.();}
+ if(m&&onAir&&(changed||!played))intro();else if(!m){stop();if(onAir)window.homReleaseRankingStartup?.();}
 }
 if(demo){
  $("demo-label").hidden=false;
@@ -107,7 +107,7 @@ if(demo){
     return;
   }
   if(k==="schedule")schedule=records;else results=records;update(live)
-},onError(k){if(k==="portraits")return; $("status").textContent="対戦カードを再取得中…";if(!current&&$("empty"))$("empty").textContent="接続待ち…";}});
+},onError(k){if(k==="portraits")return; $("status").textContent="対戦カードを再取得中…";if(!current&&$("empty")){$("empty").textContent="接続待ち…";if(onAir)window.homReleaseRankingStartup?.();}}});
 
 if(REHEARSAL){markRehearsal({badge:false});$("demo-label").hidden=false;$("demo-label").textContent="REHEARSAL / 模擬対局";}
 

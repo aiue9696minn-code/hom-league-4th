@@ -4,29 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HOM.LEAGUE | OBS MATCH STATS</title>
+<style>html.stats-pending #match-board{visibility:hidden}</style>
+<script>if(["slide","fade","stagger"].includes(new URLSearchParams(location.search).get("motion")))document.documentElement.classList.add("stats-pending");</script>
 <link rel="stylesheet" href="./site-theme.css?v=5">
-<link rel="stylesheet" href="./obs-team-ranking.css?v=11">
-<link rel="stylesheet" href="./obs-match-stats.css?v=2">
+<link rel="stylesheet" href="./obs-team-ranking.css?v=12">
+<link rel="stylesheet" href="./obs-match-stats.css?v=3">
 <script src="./obs-scene-events.js?v=3"></script>
 </head>
 <body>
 <main id="canvas" data-ranking="match-stats" aria-label="試合スタッツ">
-  <div id="audio-start-overlay" hidden>
-    <div class="audio-start-panel"><strong>MATCH STATS</strong><p>ブラウザの自動再生制限により音声の許可が必要です。</p><button id="audio-start-button" type="button">音ありで演出を再生</button></div>
-  </div>
-  <div id="intro-overlay" aria-hidden="true">
-    <div class="hud-grid"></div>
-    <div class="hud-scan"></div>
-    <div class="hud-reticle"></div>
-    <div class="hud-panel">
-      <div class="hud-logo"><img src="./HOM_LEAGUE_logo_transparent.png" alt=""></div>
-      <p id="intro-season"></p>
-      <div class="hud-title">MATCH STATS</div>
-      <div class="hud-track"><i></i></div>
-    </div>
-    <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
-    <div class="hud-corner bl"></div><div class="hud-corner br"></div>
-  </div>
   <header>
     <div class="heading">
       <img class="league-logo" src="./HOM_LEAGUE_logo_transparent.png" alt="HOM.LEAGUE">
@@ -39,8 +25,8 @@
     </div>
   </header>
   <section id="match-board" aria-label="試合結果"><p id="empty">確定試合を読み込み中…</p></section>
-  <footer><span id="status" role="status">データ取得中</span><span id="page-label" hidden></span><button id="sound-button" type="button" hidden>音ありで再生</button><span>HOM.LEAGUE</span></footer>
+  <footer><span id="status" role="status">データ取得中</span><span id="page-label" hidden></span><span>HOM.LEAGUE</span></footer>
 </main>
-<script type="module" src="./obs-match-stats.js?v=7"></script>
+<script type="module" src="./obs-match-stats.js?v=8"></script>
 </body>
 </html>

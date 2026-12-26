@@ -31,3 +31,5 @@
 
 /* A placeholder is text, not a logo: it needs the light card foreground. */
 .lineup-card.light .lineup-logo-placeholder{color:#142238;opacity:1}
+
+@keyframes lineup-in{from{opacity:0;transform:translateY(46px)}to{opacity:1;transform:none}}

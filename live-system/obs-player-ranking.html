@@ -4,8 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HOM.LEAGUE | OBS PLAYER RANKING</title>
+<style>
+html.ranking-starting{background:#071421}
+html.ranking-starting #canvas>header,html.ranking-starting #canvas>.columns,html.ranking-starting #ranking,html.ranking-starting #match-board,html.ranking-starting #canvas>footer{visibility:hidden}
+</style>
+<script>
+(function(){
+  const root=document.documentElement;
+  window.homHoldRankingStartup=()=>root.classList.add("ranking-starting");
+  window.homReleaseRankingStartup=()=>root.classList.remove("ranking-starting");
+  window.homHoldRankingStartup();
+})();
+</script>
 <link rel="stylesheet" href="./site-theme.css?v=5">
-<link rel="stylesheet" href="./obs-team-ranking.css?v=11">
+<link rel="stylesheet" href="./obs-team-ranking.css?v=12">
 <script src="./obs-scene-events.js?v=3"></script>
 </head>
 <body>
@@ -41,6 +53,6 @@
   <section id="ranking" aria-label="個人順位"><p id="empty">公式成績を読み込み中…</p></section>
   <footer><span id="status" role="status">データ取得中</span><span id="page-label" hidden></span><button id="sound-button" type="button" hidden>音ありで再生</button><span>HOM.LEAGUE</span></footer>
 </main>
-<script type="module" src="./obs-team-ranking.js?v=12"></script>
+<script type="module" src="./obs-team-ranking.js?v=16"></script>
 </body>
 </html>

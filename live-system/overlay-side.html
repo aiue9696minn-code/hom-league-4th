@@ -39,6 +39,8 @@ main {
 }
 
 .info-panel {
+  position:relative;
+  overflow:hidden;
   background: linear-gradient(155deg, #223756, var(--navy) 70%);
   border: 1px solid #bca36a;
   border-radius: 10px;
@@ -105,15 +107,19 @@ main {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 4px;
+  gap: 5px;
+  padding: 5px 7px 7px;
   min-height: 65px;
 }
 
 #dora-tiles img {
   display: block;
   flex: 0 1 auto;
-  max-width: calc((100% - 16px) / 5);
-  filter: drop-shadow(0 2px 2px #0005);
+  max-width: calc((100% - 20px) / 5);
+  padding: 3px;
+  background: #f8f4ed;
+  border-radius: 5px;
+  box-shadow: 0 2px 2px #0005;
 }
 
 #dora-empty {
@@ -154,6 +160,15 @@ main {
 #round,.count-value{font-family:var(--league-number,var(--league-text));font-variant-numeric:tabular-nums}
 .dora-title{font-family:var(--league-heading,var(--league-text));font-weight:400}
 #rehearsal-tag{position:fixed;right:6px;top:5px;background:#ffd16a;color:#172035;padding:3px 8px;border-radius:3px;font:800 12px var(--league-text);z-index:10}
+
+#round-notice{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:linear-gradient(150deg,#263f61,#102039 70%);border:2px solid var(--gold);border-radius:10px;text-align:center;pointer-events:none}
+#round-notice strong{font:400 31px/1.3 var(--league-heading,var(--league-text));color:var(--gold)}
+#round-notice span{font:800 23px/1.3 var(--league-text)}
+#round-notice.notice-in{animation:notice-in .22s ease-out both}
+#round-notice.notice-out{animation:notice-out .28s ease-in both}
+@keyframes notice-in{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+@keyframes notice-out{from{opacity:1;transform:none}to{opacity:0;transform:translateX(18px)}}
+@media(prefers-reduced-motion:reduce){#round-notice{animation:none!important}}
 </style>
 </head>
 
@@ -161,6 +176,7 @@ main {
 
 <main>
   <section class="info-panel">
+    <div id="round-notice" hidden><strong id="notice-title"></strong><span id="notice-next"></span></div>
 
     <div id="round" class="small">
       試合開始前
@@ -241,6 +257,11 @@ let displayed = [];
 let online = null;
 let received = false;
 let errorMessage = "";
+let lastMatch = null, lastHandNumber = 0, noticeTimer, noticeHide;
+const notice = $("round-notice");
+function clearNotice(){clearTimeout(noticeTimer);clearTimeout(noticeHide);notice.hidden=true;notice.className="";}
+function showNotice(title,next){clearNotice();$("notice-title").textContent=title;$("notice-next").textContent=next;notice.hidden=false;notice.className="notice-in";noticeTimer=setTimeout(()=>{notice.className="notice-out";noticeHide=setTimeout(clearNotice,280)},1100);}
+
 
 // 接続状態
 
@@ -408,8 +429,19 @@ function receive(data) {
       ])
     : null;
 
+  // Only animate a genuine new hand, not repeated Firebase snapshots or initial load.
+  const matchId=data?.matchId==null?null:String(data.matchId);
+  const handNumber=Number(data?.lastHand?.handNumber||0);
+  const sameMatch=matchId!==null&&matchId===lastMatch;
+  const newDraw=sameMatch&&handNumber>lastHandNumber&&data?.lastHand?.result?.type==="draw";
+  const changedHand=sameMatch&&playing&&currentHand!==null&&key!==currentHand;
+  if(!sameMatch)clearNotice();
+  if(newDraw||changedHand){
+    const next=playing?$("round").textContent+"　"+fullWidthDigits(data.honba??0)+"本場":"試合終了";
+    showNotice(newDraw?"流局":"NEXT ROUND",next);
+  }
+  lastMatch=matchId;lastHandNumber=handNumber;
   // ドラの更新
-
   renderDora(actualDora(data), key);
 
   updateConnection();

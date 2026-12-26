@@ -14,3 +14,5 @@ h1{margin:6px 0 0;font:900 91px/1.2 var(--league-number);letter-spacing:3px;max-
 #scene.intro .brand{animation:brand-in 1.05s cubic-bezier(.18,.72,.22,1) both}#scene.intro .season,#scene.intro h1,#scene.intro #detail,#scene.intro .accent{animation:caption-in .8s .38s both}#scene.intro .scan{animation:scan 1.6s .1s both}
 @keyframes brand-in{from{opacity:0;transform:translateY(-40px) scale(1.12);filter:brightness(1.8)}to{opacity:1;transform:none}}@keyframes caption-in{from{opacity:0;transform:translateY(35px);clip-path:inset(0 100% 0 0)}to{opacity:1;transform:none;clip-path:inset(0)}}@keyframes scan{to{transform:translateX(110%)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+
+@keyframes brand-in{from{opacity:0;transform:translateY(-30px) scale(1.08)}to{opacity:1;transform:none}}@keyframes caption-in{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}

@@ -172,3 +172,14 @@ footer{height:34px;display:flex;justify-content:space-between;align-items:center
 
 /* A pale team band must not lighten the point/delta badges beneath pale numbers. */
 .team-row.light :is(.total,.delta){background:#172233}
+
+/* Broadcast entry: compositor-friendly motion; no animated filters or clip masks. */
+.hud-scan{mix-blend-mode:normal}
+.hud-corner,.hud-logo img{filter:none}
+.team-row.counting .ghost-logo{filter:none}
+@keyframes hud-exit{0%,65%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(100%)}}
+@keyframes header-reveal{from{opacity:0;transform:translateX(-55px)}to{opacity:1;transform:translateX(0)}}
+@keyframes row-reveal{from{opacity:0;transform:translateY(var(--position,0px)) translateX(64px)}to{opacity:1;transform:translateY(var(--position,0px))}}
+@keyframes hud-logo-in{from{opacity:0;transform:scale(1.12)}to{opacity:1;transform:scale(1)}}
+@keyframes hud-text{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:translateX(0)}}
+@keyframes rank-enter{from{opacity:0;transform:translateY(var(--position,0px)) translateX(60px)}to{opacity:1;transform:translateY(var(--position,0px))}}

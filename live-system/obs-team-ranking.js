@@ -196,10 +196,10 @@ function staticView(model,enter=false){
   $("match-label").textContent=(kind==="player"||pregame)&&matchNumber===null?"公式成績":matchLabel(model);
   setPhase(model.waiting?"結果確定待ち":kind==="player"||pregame?"現在の順位":model.target?"終了時点":season===3&&stage==="final"?"持ち越しポイント":"現在の順位");
   pageStatus(model.after);
-  if(!viewRows(model.after).length){showEmpty(model.after.length?"このページに該当する選手はいません":"公式成績・対戦カードの公開をお待ちください");updateProgress(model);window.homReleaseRankingStartup?.();return;}
+  if(!viewRows(model.after).length){showEmpty(model.after.length?"このページに該当する選手はいません":"公式成績・対戦カードの公開をお待ちください");updateProgress(model);if(onAir)window.homReleaseRankingStartup?.();return;}
   mountRows(model.after,model.after);
   updateStatus(model);
-  if(enter)void intro();
+  if(enter)void intro();else if(onAir&&staticMode&&kind==="player")window.homReleaseRankingStartup?.();
 }
 // Team presentations keep the data in memory while off air. Do not mount the
 // finished rows into the OBS browser buffer before the next entrance.
@@ -341,6 +341,7 @@ function changeLabel(previous,model){
 function present(force=false){
   if(!latest)return;
   if(!onAir){
+    window.homHoldRankingStartup?.();
     stopPageRotation();
     if(animating)cancelAnimation();
     if(kind==="team"&&sceneMode){showTeamStandby(latest);}
@@ -397,11 +398,11 @@ function refreshModel(){
   }
   if(data.records===null||data.schedule===null||data.settings===null||season===3&&!data.regular){
     updateProgress(null);
-    if(!latest&&Object.keys(errors).length)showEmpty(Object.values(errors).join(" ／ "));
+    if(!latest&&Object.keys(errors).length){showEmpty(Object.values(errors).join(" ／ "));if(onAir)window.homReleaseRankingStartup?.();}
     return;
   }
   try{latest=buildRanking(data);present();}
-  catch(e){if(!latest)showEmpty(e.message);else $("status").textContent="更新確認中 · "+e.message+"（前回の表示を維持）";}
+  catch(e){if(!latest){showEmpty(e.message);if(onAir)window.homReleaseRankingStartup?.();}else $("status").textContent="更新確認中 · "+e.message+"（前回の表示を維持）";}
 }
 async function loadRegular(){
   if(initialRegularBusy||season!==3)return;initialRegularBusy=true;
@@ -415,6 +416,7 @@ if(sceneMode)lifecycle.subscribe(active=>{
   if(active===onAir)return;
   onAir=active;
   if(!active){
+    window.homHoldRankingStartup?.();
     cancelAnimation();
     if(latest){if(kind==="team")showTeamStandby(latest);else staticView(latest,false);displayed=latest;}
     return;
@@ -431,7 +433,7 @@ async function beginBrowserDemo(){
   const allowed=await playCue("intro");
   demoStarting=false;
   if(!allowed){
-    if(overlay)overlay.hidden=false;
+    if(overlay)overlay.hidden=false;window.homReleaseRankingStartup?.();
     if(button){button.disabled=false;button.focus?.();}
     $("sound-button").hidden=!!overlay;
     staticView(latest,false);
@@ -481,7 +483,7 @@ if(demo){
   latest=buildRanking(data);if(browserDemo)void beginBrowserDemo();else present();
 }else{
   const feed=await import("./public-stats-feed.js?v=4").catch(()=>null);
-  if(!feed){showEmpty("公式成績の読み込みモジュールを取得できません");}
+  if(!feed){showEmpty("公式成績の読み込みモジュールを取得できません");if(onAir)window.homReleaseRankingStartup?.();}
   else {
   readPublic=feed.readPublic;readRegularLive=feed.readRegularLive;
   if(pinnedSeason===3&&pinnedStage==="regular"){data.records=[];data.schedule=[];data.settings={};void loadRegular();setInterval(loadRegular,60000);}
