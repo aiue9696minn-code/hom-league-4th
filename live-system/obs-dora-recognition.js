@@ -8,8 +8,12 @@ const MAX_SAMPLES=2000;
 const SHARED_PATH="tileRecognitionSamples/v1";
 const PARTICIPATION_KEY="hom-tile-share-consent-v1";
 let sharedSamples=[],sharedKeys=new Set(),ownSlots=new Set(),shareClient=null,connected=false,received=false,syncing=false,again=false,sharedError="",joinPending=false;
+const UNDO_DELAY=10000;
+let selectedLocal=null,sendingSample=null,holdTimer=null;
 const exactKey=s=>s.family+"|"+s.f.join(",");
 const shareable=s=>s.f.every(Number.isInteger)&&!(s.family==="wait"&&s.id==="back");
+const canAutoShare=s=>shareable(s)&&!s.localOnly;
+const pendingDelay=s=>Math.max(0,(s.shareAfter||0)-Date.now());
 function uniqueSamples(list){const seen=new Set();return list.filter(s=>{const key=exactKey(s);if(seen.has(key))return false;seen.add(key);return true})}
 const coverageSamples=()=>uniqueSamples([...INITIAL_SAMPLES,...sharedSamples,...samples]);
 const family=()=> $("zone").value.startsWith("wait")?"wait":$("zone").value.startsWith("meld")?"meld":"dora";
@@ -21,9 +25,10 @@ const featureCanvas=document.createElement("canvas");featureCanvas.width=24;feat
 const fc=featureCanvas.getContext("2d",{willReadFrequently:true});
 function validSample(x){return !!x&&names.has(x.id)&&["dora","wait","meld"].includes(x.family)&&Array.isArray(x.f)&&x.f.length===FEATURE_SIZE&&x.f.every(v=>Number.isFinite(v)&&Math.abs(v)<2000)}
 function cleanSample(x){return {id:x.id,family:x.family,f:[...x.f]}}
-try{const data=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(data))samples=data.filter(validSample).slice(0,MAX_SAMPLES).map(cleanSample);}catch{}
+try{const data=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(data))samples=data.filter(validSample).slice(0,MAX_SAMPLES).map(s=>({...cleanSample(s),...(s.localOnly===true?{localOnly:true}:{}),...(Number.isFinite(s.shareAfter)?{shareAfter:Math.min(s.shareAfter,Date.now()+UNDO_DELAY)}:{})}));}catch{}
 for(const [id,label] of names){const o=document.createElement("option");o.value=id;o.textContent=label;$("label").append(o)}
 $("label").value="7z";
+if($("edit-label"))for(const [id,name] of names){const o=document.createElement("option");o.value=id;o.textContent=name;$("edit-label").append(o)}
 function makeSlots(count){$("slots").replaceChildren();slots=Array.from({length:count},(_,i)=>{const b=document.createElement("button");b.className="slot";b.type="button";const title=document.createElement("strong");title.textContent="牌 "+(i+1);const canvas=document.createElement("canvas");canvas.width=60;canvas.height=80;const status=document.createElement("small");status.textContent="未確認";b.append(title,canvas,status);b.onclick=()=>{selected=i;slots.forEach((s,j)=>s.b.classList.toggle("active",i===j));$("learn").disabled=!features[i]};$("slots").append(b);return {b,canvas,title,status}});
 selected=0;slots[0].b.classList.add("active");features=[];stable=[];}
 makeSlots(5);
@@ -39,7 +44,7 @@ function countMap(){
 const e=(tag,cls,content)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(content!=null)node.textContent=content;return node};
 function counts(){
  $("samples").textContent="見本 "+coverageSamples().length+" 件（初期 "+INITIAL_SAMPLES.length+" 件、端末 "+samples.length+" 件、共有 "+sharedSamples.length+" 件）";
- renderCoverage();
+ renderCoverage();renderManage();
 }
 function renderCoverage(){
  const map=countMap(),ids=[...names.keys()],filter=$("coverage-family").value||"all",missing=$("coverage-missing").checked;
@@ -146,8 +151,8 @@ preview.onpointerdown=e=>{if(!source)return;const p=point(e);drag={...p,endX:p.x
 preview.onpointermove=e=>{if(!drag)return;const p=point(e);drag.endX=p.x;drag.endY=p.y;render()};
 preview.onpointerup=e=>{if(!drag)return;const p=point(e),x=Math.min(drag.x,p.x),y=Math.min(drag.y,p.y),w=Math.abs(drag.x-p.x),h=Math.abs(drag.y-p.y);drag=null;if(w>.008&&h>.008)setRect([x*100,y*100,w*100,h*100]);render()};
 preview.onpointercancel=()=>{drag=null;render()};
-$("learn").onclick=()=>{const f=features[selected],id=$("label").value;if(!f||!names.has(id))return;if(samples.length>=MAX_SAMPLES){$("samples").textContent="見本の上限は"+MAX_SAMPLES+"件です。特徴データを保存してから整理してください。";return}if(samples.some(s=>s.id===id&&s.family===family()&&distance(s.f,f)<.002)){$("samples").textContent="同じ見本は登録済みです。別の画像を使用してください。";return}samples.push({id,family:family(),f:[...f]});save();counts();requestSync();stable=[];render()};
-$("export").onclick=()=>{const blob=new Blob([JSON.stringify({version:2,zone:$("zone").value,rect:rect(),samples})],{type:"application/json"});const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="HOM-tile-samples.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+$("learn").onclick=()=>{const f=features[selected],id=$("label").value;if(!f||!names.has(id))return;if(samples.length>=MAX_SAMPLES){$("samples").textContent="見本の上限は"+MAX_SAMPLES+"件です。特徴データを保存してから整理してください。";return}if(samples.some(s=>s.id===id&&s.family===family()&&distance(s.f,f)<.002)){$("samples").textContent="同じ見本は登録済みです。別の画像を使用してください。";return}const sample={id,family:family(),f:[...f],shareAfter:Date.now()+UNDO_DELAY};samples.push(sample);selectedLocal=sample;save();counts();requestSync();stable=[];render();if($("edit-status"))$("edit-status").textContent="登録しました。10秒間は共有前に取り消せます。"};
+$("export").onclick=()=>{const blob=new Blob([JSON.stringify({version:2,zone:$("zone").value,rect:rect(),samples:samples.map(cleanSample)})],{type:"application/json"});const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="HOM-tile-samples.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 // Combine contributors' version-2 exports without exposing public writes to
 // the official database. Exact descriptors cannot be counted twice.
 function mergeSamples(doc){
@@ -171,27 +176,95 @@ $("import-samples").onchange=async()=>{
  try{
    if(file.size>6000000)throw Error("ファイルが大きすぎます。特徴データは6MB以下にしてください。");
    const result=mergeSamples(JSON.parse(await file.text()));
-   samples.push(...result.added);save();counts();requestSync();stable=[];render();
+   samples.push(...result.added);if(result.added.length)selectedLocal=samples.at(-1);save();counts();requestSync();stable=[];render();
    status.textContent=result.added.length+"件を追加 ／ 重複 "+result.duplicate+"件 ／ 不正 "+result.invalid+"件 ／ ラベル競合 "+result.conflict+"件"+(result.full?" ／ 上限で未追加 "+result.full+"件":"")+"。既存の見本は保持しています。";
  }catch(e){status.textContent="取り込めませんでした："+e.message}
 };
-$("reset").onclick=()=>{if(confirm("このブラウザ内で追加した見本を削除しますか？（初期見本・共有済み見本は残ります）")){samples=[];save();counts();stable=[];render()}};
+$("reset").onclick=()=>{if(confirm("このブラウザ内で追加した見本を削除しますか？（初期見本・共有済み見本は残ります）")){samples=[];selectedLocal=null;save();counts();stable=[];render()}};
 
+// Local correction UI. Shared records are immutable; never write edits/deletions
+// to Firebase. A short grace period protects mistakes made just after learning.
+function localRisk(s){
+ if(!s)return false;
+ let consent=false;try{consent=localStorage.getItem(PARTICIPATION_KEY)==="yes"}catch{}
+ return sharedKeys.has(exactKey(s))||sendingSample===s||(!received&&consent&&!pendingDelay(s));
+}
+function localState(s){
+ if(s.localOnly)return "端末のみ";
+ if(localRisk(s))return received?"共有済み／送信中":"共有状態未確認";
+ if(pendingDelay(s))return "共有前（取り消し可能）";
+ return "未共有";
+}
+function renderManage(){
+ const list=$("manage-sample"),editId=$("edit-label"),editFamily=$("edit-family");
+ if(!list||!editId||!editFamily)return;
+ const oldIndex=Number(list.value),prev=samples.includes(selectedLocal)?selectedLocal:null;
+ if(!prev)selectedLocal=samples.at(-1)||null;
+ list.replaceChildren();
+ if(!samples.length){const o=e("option",null,"登録済みの見本はありません");o.value="";list.append(o)}
+ else for(let i=samples.length-1;i>=0;i--){
+  const s=samples[i],o=e("option",null,`#${i+1}  ${COVERAGE_FAMILIES.find(([f])=>f===s.family)?.[1]} / ${names.get(s.id)}（${localState(s)}）`);
+  o.value=String(i);list.append(o);
+ }
+ const i=samples.indexOf(selectedLocal);list.value=i>=0?String(i):"";
+ if(selectedLocal&&(oldIndex!==i||!prev||editId.dataset.sample!==String(i))){
+  editId.value=selectedLocal.id;editFamily.value=selectedLocal.family;editId.dataset.sample=String(i);
+ }
+ list.disabled=!selectedLocal;editId.disabled=!selectedLocal;editFamily.disabled=!selectedLocal;
+ $("undo-sample").disabled=!samples.length;$("delete-sample").disabled=!selectedLocal;$("correct-sample").disabled=!selectedLocal;
+}
+function selectLocal(){
+ selectedLocal=samples[Number($("manage-sample").value)]||null;
+ if(selectedLocal){$("edit-label").value=selectedLocal.id;$("edit-family").value=selectedLocal.family;$("edit-label").dataset.sample=$("manage-sample").value}
+}
+function removeLocal(s){
+ if(!s||!samples.includes(s))return;
+ const risk=localRisk(s);
+ if(!confirm((names.get(s.id)||"この牌")+"の登録を端末から削除しますか？"+(risk?" 共有済み・送信中の見本は取り消せません。":"")))return;
+ samples.splice(samples.indexOf(s),1);selectedLocal=null;save();counts();stable=[];render();requestSync();
+ $("edit-status").textContent=risk?"端末から削除しました。共有分は変更されません。":"端末から削除しました。未送信の見本は共有されません。";
+}
+function correctLocal(){
+ const s=selectedLocal, id=$("edit-label").value,f=$("edit-family").value;
+ if(!s||!names.has(id)||!["dora","wait","meld"].includes(f)||f==="wait"&&id==="back"){
+  $("edit-status").textContent="待ち牌に裏面は指定できません。";return;
+ }
+ if(s.id===id&&s.family===f){$("edit-status").textContent="変更はありません。";return}
+ const risk=localRisk(s),replacement={...s,id,family:f};
+ if(risk||s.localOnly){replacement.localOnly=true;delete replacement.shareAfter}
+ else replacement.shareAfter=Date.now()+UNDO_DELAY;
+ if(!confirm(names.get(s.id)+" → "+names.get(id)+" に端末内の見本を訂正しますか？"+(risk?" 共有済み・送信中の見本は変更されません。":"")))return;
+ const i=samples.indexOf(s);if(i<0)return;samples[i]=replacement;selectedLocal=replacement;save();counts();stable=[];render();requestSync();
+ $("edit-status").textContent=risk?"端末の見本を訂正しました。共有分は変更されません。":"端末の見本を訂正しました。";
+}
+if($("manage-sample")){
+ $("manage-sample").onchange=selectLocal;
+ $("undo-sample").onclick=()=>removeLocal(samples.at(-1));
+ $("delete-sample").onclick=()=>removeLocal(selectedLocal);
+ $("correct-sample").onclick=correctLocal;
+}
+function scheduleHeld(){
+ clearTimeout(holdTimer);holdTimer=null;
+ const delays=samples.filter(s=>canAutoShare(s)&&!sharedKeys.has(exactKey(s))).map(pendingDelay).filter(n=>n>0);
+ if(delays.length)holdTimer=setTimeout(()=>{renderManage();requestSync()},Math.min(...delays)+50);
+}
 // Shared samples are deliberately isolated from scoring data. Use a named
 // Firebase app so joining as a contributor never changes the operator login.
 function setShareStatus(){
  const status=$("shared-status"),join=$("share-samples"),retry=$("retry-samples");if(!status)return;
  if(join)join.disabled=joinPending||!!shareClient;
  if(retry)retry.hidden=!shareClient||!connected||!received||syncing;
- const pending=samples.filter(s=>shareable(s)&&!sharedKeys.has(exactKey(s))&&!INITIAL_SAMPLES.some(base=>exactKey(base)===exactKey(s))).length;
+ const pending=samples.filter(s=>canAutoShare(s)&&!sharedKeys.has(exactKey(s))&&!INITIAL_SAMPLES.some(base=>exactKey(base)===exactKey(s))).length;
  const incompatible=samples.filter(s=>!shareable(s)).length;
+ const localOnly=samples.filter(s=>s.localOnly).length;
  status.textContent=sharedError?sharedError:
  joinPending?"共有に接続中…":
  !shareClient?"未接続：この端末の登録状況を表示中":
  !connected?"オフライン：端末に保存済み。接続復旧後に再同期します":
  !received?"全員の見本を取得中…":
  syncing?"同期中：共有 "+sharedSamples.length+" 件":
- "リアルタイム共有中：共有 "+sharedSamples.length+" 件"+(pending?" ／ 未同期 "+pending+" 件":" ／ この端末の同期完了")+(incompatible?" ／ 非対応の特徴 "+incompatible+" 件（端末保持）":"");
+ "リアルタイム共有中：共有 "+sharedSamples.length+" 件"+(pending?" ／ 未同期 "+pending+" 件":" ／ この端末の同期完了")+(incompatible?" ／ 非対応の特徴 "+incompatible+" 件（端末保持）":"")+(localOnly?" ／ 端末のみ "+localOnly+" 件":"");
+ renderManage();
 }
 function readShared(snapshot,uid){
  const list=[],entries=snapshot.val()||{},mine=new Set();
@@ -207,7 +280,7 @@ function readShared(snapshot,uid){
  ownSlots=mine;sharedSamples=uniqueSamples(list);sharedKeys=new Set(sharedSamples.map(exactKey));
 }
 function requestSync(){
- if(!shareClient||!connected||!received){setShareStatus();return}
+ scheduleHeld();if(!shareClient||!connected||!received){setShareStatus();return}
  if(syncing){again=true;return}
  void syncSamples();
 }
@@ -218,20 +291,21 @@ async function syncSamples(){
    for(const s of [...samples]){
      if(!connected)break;
      const key=exactKey(s);
-     if(!shareable(s)||sharedKeys.has(key)||INITIAL_SAMPLES.some(base=>exactKey(base)===key))continue;
+     if(!samples.includes(s)||!canAutoShare(s)||pendingDelay(s)||sharedKeys.has(key)||INITIAL_SAMPLES.some(base=>exactKey(base)===key))continue;
      let written=false;
      for(let i=0;i<MAX_SAMPLES;i++){
        const slot=String(i);if(ownSlots.has(slot))continue;
-       const result=await runTransaction(ref(database,SHARED_PATH+"/"+uid+"/"+slot),current=>current===null?{id:s.id,family:s.family,f:s.f.join(",")}:undefined,{applyLocally:false});
+       if(!samples.includes(s)||!canAutoShare(s))break;
+       sendingSample=s;const result=await runTransaction(ref(database,SHARED_PATH+"/"+uid+"/"+slot),current=>current===null?{id:s.id,family:s.family,f:s.f.join(",")}:undefined,{applyLocally:false});sendingSample=null;
        ownSlots.add(slot);
        if(result.committed){sharedKeys.add(key);written=true;break}
        if(sharedKeys.has(key)){written=true;break}
        if(!connected)break;
      }
-     if(!written&&connected){sharedError="共有できる見本の上限に達しました。端末の見本は保持しています。";break}
+     if(!written&&connected&&samples.includes(s)){sharedError="共有できる見本の上限に達しました。端末の見本は保持しています。";break}
    }
  }catch(e){sharedError="共有に失敗しました（"+(e.code||"通信エラー")+"）。端末の見本は保持しています。再同期してください。"}
- finally{syncing=false;counts();setShareStatus();if(again&&!sharedError&&connected)requestSync()}
+ finally{sendingSample=null;syncing=false;counts();setShareStatus();scheduleHeld();if(again&&!sharedError&&connected)requestSync()}
 }
 async function joinShared(){
  if(shareClient||joinPending)return;
@@ -263,6 +337,6 @@ if($("share-samples"))$("share-samples").onclick=()=>{
  void joinShared();
 };
 if($("retry-samples"))$("retry-samples").onclick=requestSync;
-window.addEventListener("pagehide",release);setRect(presets.obs);counts();
+window.addEventListener("pagehide",release);setRect(presets.obs);counts();scheduleHeld();
 if($("share-samples"))try{if(localStorage.getItem(PARTICIPATION_KEY)==="yes")void joinShared()}catch{}
 
