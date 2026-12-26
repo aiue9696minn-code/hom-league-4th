@@ -1,4 +1,4 @@
-import {withOperationLock} from "./operation-lock.js?v=2";
+import {withOperationLock,recoverOperationLock} from "./operation-lock.js?v=2";
 import {loadScheduledMatch,matchesScheduledRoster,checkCompetitionRecord} from "./schedule-sync.js?v=4";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 // HOM.LEAGUE — Firebase Sync v1.4
@@ -255,6 +255,31 @@ async function cancelActiveMatchLocked(table, expectedMatch) {
   });
 }
 
+
+
+// Emergency stop is rehearsal-only. Preserve all archived matches, results,
+// schedule and registration data, even when the active match is already finished.
+export async function forceStopRehearsalMatch(table){
+ requireAuth();validateTable(table);
+ if(!REHEARSAL)throw new Error("強制中止は模擬対局専用です");
+ const uid=auth.currentUser.uid;
+ const expected=await loadMatch(table);
+ const description=expected?String(expected.matchId||"試合IDなし"):"進行中の試合なし（LIVE表示のみリセット）";
+ if(!globalThis.confirm(table+"卓の模擬対局を強制中止しますか？\n対象："+description+"\n進行中の入力内容とLIVE表示だけを消去します。確定済み成績・対戦カード・本番データは変更しません。"))return false;
+ // Only recover an abandoned lock with the existing two-minute age and
+ // all-operators-stopped confirmation. Never override a fresh lock.
+ await recoverOperationLock(table);
+ if(auth.currentUser?.uid!==uid)throw new Error("ログイン状態が変更されました");
+ return withOperationLock(async()=>{
+  requireAuth();
+  if(auth.currentUser?.uid!==uid)throw new Error("ログイン状態が変更されました");
+  const latest=await loadMatch(table);
+  if(!sameRevision(latest,expected))throw new Error("試合が更新されました。最新状態を再取得してから強制中止してください");
+  // Explicit rehearsal-only paths, not a broad reset.
+  await update(ref(db),{["activeMatches/rehearsal/"+table]:null,["statistics/rehearsal/live/"+table]:null});
+  return true;
+ },table);
+}
 
 // 公式成績の監視（公開ページ用）
 export function subscribeOfficialResults(callback, onError) {
