@@ -1,4 +1,4 @@
-import {withOperationLock} from "./operation-lock.js?v=1";
+import {withOperationLock} from "./operation-lock.js?v=2";
 import {loadScheduledMatch,matchesScheduledRoster,checkCompetitionRecord} from "./schedule-sync.js?v=4";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 // HOM.LEAGUE — Firebase Sync v1.4
@@ -93,7 +93,7 @@ function archiveRecord(match,table,revision){
  return {...archive,revision,table,...(clean?{undoHistory:[clean]}:{}),...(correctionMode?{correctedAt:serverTimestamp()}:{}),savedAt:serverTimestamp()};
 }
 
-export async function saveMatch(table, match, expectedMatch=undefined){return withOperationLock(()=>saveMatchLocked(table, match, expectedMatch));}
+export async function saveMatch(table, match, expectedMatch=undefined){return withOperationLock(()=>saveMatchLocked(table, match, expectedMatch),expectedMatch?table:"match");}
 async function saveMatchLocked(table, match, expectedMatch=undefined) {
   requireAuth();
   validateTable(table);
@@ -215,7 +215,7 @@ export async function loadFinishedMatch(matchId) {
   return snapshot.exists() ? restoreMatch(snapshot.val()) : null;
 }
 
-export async function clearActiveMatch(table, expectedMatch=undefined){return withOperationLock(()=>clearActiveMatchLocked(table, expectedMatch));}
+export async function clearActiveMatch(table, expectedMatch=undefined){return withOperationLock(()=>clearActiveMatchLocked(table, expectedMatch),table);}
 async function clearActiveMatchLocked(table, expectedMatch=undefined) {
   requireAuth();
   validateTable(table);
@@ -232,7 +232,7 @@ async function clearActiveMatchLocked(table, expectedMatch=undefined) {
   });
 }
 
-export async function cancelActiveMatch(table, expectedMatch){return withOperationLock(()=>cancelActiveMatchLocked(table, expectedMatch));}
+export async function cancelActiveMatch(table, expectedMatch){return withOperationLock(()=>cancelActiveMatchLocked(table, expectedMatch),table);}
 async function cancelActiveMatchLocked(table, expectedMatch) {
   requireAuth();
   validateTable(table);
