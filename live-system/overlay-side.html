@@ -260,7 +260,7 @@ let errorMessage = "";
 let lastMatch = null, lastHandNumber = 0, noticeTimer, noticeHide;
 const notice = $("round-notice");
 function clearNotice(){clearTimeout(noticeTimer);clearTimeout(noticeHide);notice.hidden=true;notice.className="";}
-function showNotice(title,next){clearNotice();$("notice-title").textContent=title;$("notice-next").textContent=next;notice.hidden=false;notice.className="notice-in";noticeTimer=setTimeout(()=>{notice.className="notice-out";noticeHide=setTimeout(clearNotice,280)},1100);}
+function showNotice(title,next){clearNotice();$("notice-title").textContent=title;renderObsRound($("notice-next"),next);notice.hidden=false;notice.className="notice-in";noticeTimer=setTimeout(()=>{notice.className="notice-out";noticeHide=setTimeout(clearNotice,280)},1100);}
 
 
 // 接続状態
@@ -391,13 +391,14 @@ function receive(data) {
 
   // 局表示
 
-  renderObsRound($("round"), !data
+  const roundLabel = !data
     ? "試合開始前"
     : !playing
       ? "試合終了"
       : Number.isInteger(k) && k >= 0 && k < 8
         ? (k < 4 ? "東" : "南") + fullWidthDigits(k % 4 + 1) + "局"
-        : "局待ち");
+        : "局待ち";
+  renderObsRound($("round"),roundLabel);
 
   $("round").classList.toggle("small", !playing);
 
@@ -437,7 +438,7 @@ function receive(data) {
   const changedHand=sameMatch&&playing&&currentHand!==null&&key!==currentHand;
   if(!sameMatch)clearNotice();
   if(newDraw||changedHand){
-    const next=playing?$("round").textContent+"　"+fullWidthDigits(data.honba??0)+"本場":"試合終了";
+    const next=playing?roundLabel+"　"+fullWidthDigits(data.honba??0)+"本場":"試合終了";
     showNotice(newDraw?"流局":"NEXT ROUND",next);
   }
   lastMatch=matchId;lastHandNumber=handNumber;
