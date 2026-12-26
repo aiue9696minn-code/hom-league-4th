@@ -1,4 +1,4 @@
-import {withOperationLock,recoverOperationLock} from "./operation-lock.js?v=2";
+import {withOperationLock,recoverOperationLock} from "./operation-lock.js?v=3";
 import {loadScheduledMatch,matchesScheduledRoster,checkCompetitionRecord} from "./schedule-sync.js?v=4";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 // HOM.LEAGUE — Firebase Sync v1.4
