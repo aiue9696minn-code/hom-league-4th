@@ -9,6 +9,9 @@ import {
   YAKUMAN_EXCLUSIVE_GROUPS
 } from "./yaku-data.js";
 
+const DRAGONS = ["haku","hatsu","chun"];
+const dragonCount = ids => DRAGONS.filter(id=>ids.includes(id)).length;
+
 const WIND_IDS = {
   ton: "東",
   nan: "南",
@@ -163,6 +166,10 @@ export function getYakuConflicts(
 
   });
 
+  const combined=[...new Set([...selected,id])];
+  if(dragonCount(combined)===3 && (DRAGONS.includes(id)||id==="shousangen")) {
+    conflicts.push(...selected.filter(other=>other!==id&&(DRAGONS.includes(other)||other==="shousangen")));
+  }
   return [...new Set(conflicts)];
 }
 
@@ -207,6 +214,7 @@ export function validateYakuCombination(
   context = {}
 ) {
   const ids = [...new Set(selected)];
+  if(dragonCount(ids)===3)throw Error("白・發・中がすべて刻子・槓子なら小三元ではなく大三元です。役満から選択してください。");
 
   ids.forEach(id => {
 
@@ -672,6 +680,8 @@ export function calculateYaku(
       context
     );
 
+  if(selected.includes("shousangen")&&dragonCount(selected)!==2)throw Error("小三元は白・發・中のうち刻子・槓子になっている2種類の役牌を選択してください。");
+
   // 通常役の翻数集計
 
   const details = selected.map(id => {
@@ -895,3 +905,4 @@ export function getYakumanButtons(
 
   });
 }
+

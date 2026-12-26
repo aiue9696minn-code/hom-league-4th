@@ -1,3 +1,4 @@
+import {canRebaseEdit} from "./concurrent-operations.js";
 import {withOperationLock,recoverOperationLock} from "./operation-lock.js?v=5";
 import {loadScheduledMatch,matchesScheduledRoster,checkCompetitionRecord} from "./schedule-sync.js?v=6";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
@@ -94,6 +95,18 @@ function archiveRecord(match,table,revision){
 }
 
 export async function saveMatch(table, match, expectedMatch=undefined){return withOperationLock(()=>saveMatchLocked(table, match, expectedMatch),expectedMatch?table:"match");}
+// Re-read within the per-table lock, preserving unrelated concurrent edits.
+export async function saveMatchOperation(table,expected,operation,target=null){
+ return withOperationLock(async()=>{
+  const latest=await loadMatch(table);
+  if(!latest||(!sameRevision(latest,expected)&&!canRebaseEdit(expected,latest,target))){
+   throw Error("別の運営画面で入力が更新されました。最新状態を確認してから再度入力してください");
+  }
+  const next=operation(JSON.parse(JSON.stringify(latest)));
+  await saveMatchLocked(table,next,latest);
+  return next;
+ },table);
+}
 async function saveMatchLocked(table, match, expectedMatch=undefined) {
   requireAuth();
   validateTable(table);

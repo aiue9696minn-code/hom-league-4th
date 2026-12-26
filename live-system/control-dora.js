@@ -175,7 +175,7 @@ export function renderDoraPanel(match, execute) {
         indicatorsOf(draft).filter(
           (_, i) => i !== index
         )
-      )
+      ),{kind:"dora"}
 
     );
 
@@ -270,7 +270,7 @@ export function renderDoraPanel(match, execute) {
             ...indicatorsOf(draft),
             tile.id
           ]
-        )
+        ),{kind:"dora"}
 
       );
 
@@ -285,3 +285,4 @@ export function renderDoraPanel(match, execute) {
   panel.append(picker);
 
 }
+

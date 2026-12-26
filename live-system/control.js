@@ -1,3 +1,4 @@
+import {sameHand} from "./concurrent-operations.js";
 import {winBlockReason} from "./observed-tiles.js?v=3";
 import {getDisplayYakuNames} from "./yaku-display.js?v=2";
 import {recoverOperationLock} from "./operation-lock.js?v=5";
@@ -9,17 +10,17 @@ import {matchCardPosition} from "./match-card-format.js?v=2";
 // Control Panel v3.5
 
 import {
-  saveMatch,
+  saveMatch,saveMatchOperation,
   loadAllMatches,
   loadFinishedMatch,
   clearActiveMatch,
   cancelActiveMatch,
   subscribeConnection,subscribeMatch,forceStopRehearsalMatch,resetRehearsalData,openArchivedCorrection,exportMatchBackup
-} from "./firebase-sync.js?v=17";
+} from "./firebase-sync.js?v=18";
 
 import { auth } from "./firebase-config.js";
-import { renderDoraPanel } from "./control-dora.js?v=3";
-import {openObservedTiles} from "./control-observed-tiles.js?v=3";
+import { renderDoraPanel } from "./control-dora.js?v=4";
+import {openObservedTiles} from "./control-observed-tiles.js?v=4";
 
 import {
   resetCompetitionSetup,
@@ -71,7 +72,7 @@ import {
   toggleYaku,
   toggleYakuman,
   normalizeYaku
-} from "./yaku-engine.js";
+} from "./yaku-engine.js?v=2";
 
 const $ = id => document.getElementById(id);
 
@@ -143,6 +144,7 @@ let selectedLoser = -1;
 let selectedYaku = [];
 let selectedYakuman = [];
 let tenpai = [false, false, false, false];
+let correctionBaseline=null;
 
 function status(message, type = "") {
   $("status").textContent = message;
@@ -613,7 +615,7 @@ $("start-btn").onclick = async () => {
 // 操作実行
 // ====================
 
-async function execute(operation) {
+async function execute(operation,target=null) {
 
   let locked = false;
   const generation=authGeneration;
@@ -632,25 +634,13 @@ async function execute(operation) {
     }
 
     const expected = getMatch();
-    const draft = JSON.parse(
-      JSON.stringify(expected)
-    );
-
-    const next = operation(draft);
-
-    if (!checkTotalScore(next).valid) {
-
-      throw new Error(
-        "合計点数が一致しません"
-      );
-
-    }
-
     setBusy(true);
-
     locked = true;
-
-    await saveMatch(table, next, expected);
+    const next=await saveMatchOperation(table,expected,draft=>{
+      const result=operation(draft);
+      if(!checkTotalScore(result).valid)throw Error("合計点数が一致しません");
+      return result;
+    },target);
     if(generation!==authGeneration)return false;
     matches[table] = next;
 
@@ -665,7 +655,7 @@ async function execute(operation) {
 
   } catch (error) {
 
-    if(generation===authGeneration)status(error.message, "error");
+    if(generation===authGeneration){status(error.message, "error");if(locked)reconnectPending=true;}
 
     return false;
 
@@ -760,13 +750,13 @@ function renderPlayers(match) {
 
     riichiBtn.onclick = () => {
 
-      execute(match => toggleRiichi(match, i));
+      execute(match => toggleRiichi(match, i),{kind:"player",index:i});
 
     };
 
     openBtn.onclick = () => {
 
-      execute(match => toggleOpen(match, i));
+      execute(match => toggleOpen(match, i),{kind:"player",index:i});
 
     };
 
@@ -1692,6 +1682,7 @@ $("undo-btn").onclick = () => {
 $("correct-btn").onclick = () => {
 
   const match = getMatch();
+  correctionBaseline=match;
 
   $("correct-kyoku").value =
     match.kyoku;
@@ -1820,6 +1811,7 @@ $("correct-confirm").onclick = async () => {
   try {
 
     const correction = readCorrection();
+    if(!equalRevision(correctionBaseline,getMatch()))throw Error("別の担当者が更新しました。手動訂正を閉じて最新の点数から入力してください。");
 
     if (
       await execute(
@@ -2349,10 +2341,19 @@ async function recoverLatest(){
    if(!connected||version!==connectionVersion){reconnectPending=true;return;}
    const previous=getMatch();
    Object.assign(matches,loaded);
-   document.querySelectorAll("dialog[open]").forEach(d=>d.close());
-   // Retain the unsaved setup form when no active match changed.
-   if(previous&&!getMatch())createSetupFields();
-   ready=true;render();status("最新の試合状態を取得しました","success");
+   const current=getMatch(),changed=!equalRevision(previous,current);
+   // Never dismiss a same-hand input just because another operator saved.
+   // A different round cannot reuse the old draft safely.
+   const keep=sameHand(previous,current)||!changed;
+   if(!keep)document.querySelectorAll("dialog[open]").forEach(d=>d.close());
+   if(previous&&!current)createSetupFields();
+   ready=true;render();
+   if(keep&&changed){
+     if($("win-dialog").open){renderPlayerSelectButtons();renderYakuButtons();updateWinPreview();}
+     if($("draw-dialog").open){current.players.forEach((p,i)=>{if(p.riichi)tenpai[i]=true});renderTenpaiButtons();}
+     if($("correct-dialog").open){$("correct-total").textContent="別の担当者が更新しました。手動訂正を閉じて開き直してください。";$("correct-confirm").disabled=true;}
+   }
+   status(!keep?"局・試合が進行したため古い入力を閉じ、最新状態を取得しました":"最新の試合状態を取得しました","success");
  }catch(error){
    if(generation===authGeneration){ready=false;status("復元失敗："+error.message+" ／ 最新状態の再取得を押してください","error");}
  }finally{if(generation===authGeneration)setBusy(false);}
