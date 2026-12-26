@@ -19,7 +19,7 @@ function logo(p){if(p.teamLogo){try{const u=new URL(p.teamLogo,location.href);if
 function scale(){canvas.style.setProperty("--scale",Math.min(innerWidth/1920,innerHeight/1080))}
 addEventListener("resize",scale);scale();
 function stop(){++serial;clearTimeout(timer);canvas.classList.remove("intro");cue.pause();cue.currentTime=0;played=false}
-function visual(){void canvas.offsetWidth;canvas.classList.add("intro");timer=setTimeout(()=>canvas.classList.remove("intro"),2800)}
+function visual(){void canvas.offsetWidth;canvas.classList.add("intro");window.homReleaseRankingStartup?.();timer=setTimeout(()=>canvas.classList.remove("intro"),2800)}
 function intro(){
   if(!onAir||!current)return;
   stop();played=true;const token=serial;
@@ -29,7 +29,7 @@ function intro(){
   const blocked=()=>{
     if(token!==serial||!onAir)return;
     if(button)button.disabled=false;
-    if(browserDemo&&gate){gate.hidden=false;recovery.hidden=true;button?.focus?.();}
+    if(browserDemo&&gate){window.homReleaseRankingStartup?.();gate.hidden=false;recovery.hidden=true;button?.focus?.();}
     else if(!window.obsstudio)recovery.hidden=false;
   };
   const allowed=()=>{
@@ -92,7 +92,7 @@ function update(live){if(schedule===null||results===null)return;
  const m=select(schedule,results),changed=JSON.stringify(m)!==JSON.stringify(current);current=m;
  if(changed||!played)show(m);
  $("status").textContent=demo?"テストデータ":live?"対戦カード ・ リアルタイム同期":"公式対戦カード";
- if(m&&onAir&&(changed||!played))intro();else if(!m)stop();
+ if(m&&onAir&&(changed||!played))intro();else if(!m){stop();window.homReleaseRankingStartup?.();}
 }
 if(demo){
  $("demo-label").hidden=false;
