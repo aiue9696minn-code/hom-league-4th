@@ -22,7 +22,6 @@ const lifecycle=window.homObsLifecycle;
 // Ordinary browser demos still start at load. Inside OBS, wait for the program activation event.
 const sceneMode=!!window.obsstudio&&query.get("trigger")!=="load"&&!!lifecycle;
 let onAir=!sceneMode||lifecycle.isOnAir(),enterPending=sceneMode&&onAir;
-let teamFallbackTimer=null;
 const seasonValue=Number(query.get("season"));
 const pinnedSeason=REHEARSAL?4:Number.isInteger(seasonValue)&&seasonValue>=1&&seasonValue<=99?seasonValue:null;
 const pinnedStage=OFFICIAL_STAGES.includes(query.get("stage"))?query.get("stage"):REHEARSAL?"regular":null;
@@ -212,22 +211,6 @@ function showTeamStandby(model){
   $("status").textContent="データ取得済み · シーン切り替え待ち";
   updateProgress(model);
 }
-function clearTeamFallback(){
-  if(teamFallbackTimer!==null){clearTimeout(teamFallbackTimer);teamFallbackTimer=null;}
-}
-function scheduleTeamFallback(){
-  if(kind!=="team"||!sceneMode||onAir||teamFallbackTimer!==null)return;
-  const signals=window.homTeamEntrySignals;
-  // Fail open only if OBS has given no activation state at all. Known
-  // inactive preview sources must not reveal final rows.
-  if(!signals||signals.active!==null||signals.visible!==true)return;
-  teamFallbackTimer=setTimeout(()=>{
-    teamFallbackTimer=null;
-    if(!onAir&&latest&&signals.active===null&&signals.visible===true){
-      staticView(latest,false);displayed=latest;
-    }
-  },2500);
-}
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function startIntroCue(){
   if(introPrimed){introPrimed=false;return;}
@@ -360,7 +343,7 @@ function present(force=false){
   if(!onAir){
     stopPageRotation();
     if(animating)cancelAnimation();
-    if(kind==="team"&&sceneMode){showTeamStandby(latest);scheduleTeamFallback();}
+    if(kind==="team"&&sceneMode){showTeamStandby(latest);}
     else staticView(latest,false);
     displayed=latest;return;
   }
@@ -428,11 +411,9 @@ async function loadRegular(){
   catch{if(season===3&&stage===requestedStage)errors.regular="レギュラー成績を取得できません";}
   finally{initialRegularBusy=false;refreshModel();if(season===3&&stage!==requestedStage&&!data.regular)void loadRegular();}
 }
-if(kind==="team"&&sceneMode)window.addEventListener("obsSourceVisibleChanged",()=>{if(latest&&!onAir)scheduleTeamFallback();});
 if(sceneMode)lifecycle.subscribe(active=>{
   if(active===onAir)return;
   onAir=active;
-  clearTeamFallback();
   if(!active){
     cancelAnimation();
     if(latest){if(kind==="team")showTeamStandby(latest);else staticView(latest,false);displayed=latest;}
