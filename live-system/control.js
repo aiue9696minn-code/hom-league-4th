@@ -1,5 +1,5 @@
 import {getDisplayYakuNames} from "./yaku-display.js?v=2";
-import {recoverOperationLock} from "./operation-lock.js?v=2";
+import {recoverOperationLock} from "./operation-lock.js?v=3";
 import {sendObsCue} from "./obs-cue-sync.js?v=1";
 import {OBS_CUE_TARGETS} from "./obs-cue-scope.js?v=1";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
@@ -14,7 +14,7 @@ import {
   clearActiveMatch,
   cancelActiveMatch,
   subscribeConnection,subscribeMatch,forceStopRehearsalMatch,resetRehearsalData,openArchivedCorrection,exportMatchBackup
-} from "./firebase-sync.js?v=10";
+} from "./firebase-sync.js?v=11";
 
 import { auth } from "./firebase-config.js";
 import { renderDoraPanel } from "./control-dora.js";
