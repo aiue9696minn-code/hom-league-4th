@@ -6,6 +6,31 @@ let handRegionConfirmed=false;
 // OBS 16:9 preview: measured from the user's supplied L-shaped overlay
 // screenshot. This is the bottom player's 13 concealed tiles, not the scoreboard.
 const OBS_BOTTOM_HAND=[31.26,58.67,44.58,10.15];
+// Hand examples use the actual concealed-tile appearance and stay on this
+// browser. They must not be mixed into the existing shared meld bank.
+const HAND_KEY="hom-hand-calibration-v1";
+let handBatches=[],handFrozen=null,handExamples=[];
+function parseHandLabels(text){
+ const value=String(text).trim().toLowerCase().replace(/[\s,、]/g,"");
+ if(!/^(?:[0-9]+[mpsz])+$/.test(value))throw Error("例：456789p23789s22z の形式で入力してください。");
+ const ids=[...value.matchAll(/([0-9]+)([mpsz])/g)].flatMap(m=>[...m[1]].map(n=>n+m[2]));
+ if(ids.some(id=>!names.has(id)||id==="back"))throw Error("牌の種類が正しくありません。");
+ return ids;
+}
+function rebuildHandBank(){
+ handExamples=handBatches.flat();
+ const n=new Set(handExamples.map(x=>x.id)).size;
+ $("hand-bank").textContent="手牌専用の見本： "+n+" / 37種類・"+handExamples.length+"枚（この端末のみ）";
+ $("hand-undo").disabled=!handBatches.length;
+}
+function resetHandFreeze(){
+ handFrozen=null;$("hand-register").disabled=true;$("hand-resume").disabled=true;
+ $("hand-freeze").disabled=false;
+}
+function saveHandBatches(next){
+ try{localStorage.setItem(HAND_KEY,JSON.stringify(next));handBatches=next;rebuildHandBank();return true}
+ catch{$("hand-training-status").textContent="端末保存に失敗しました。空き容量・ブラウザ設定を確認してください。";return false}
+}
 function checkStatus(message){const node=$("check-status");if(node.textContent!==message)node.textContent=message;}
 function handWaitPreview(ids,groupsText){
  const groups=groupsText.trim()?groupsText.split(/[;,、，；]+/).map(t=>inferMeld(parseObservedNotation(t))):[];
@@ -60,11 +85,16 @@ const featureCanvas=document.createElement("canvas");featureCanvas.width=24;feat
 const fc=featureCanvas.getContext("2d",{willReadFrequently:true});
 function validSample(x){return !!x&&names.has(x.id)&&["dora","wait","meld"].includes(x.family)&&Array.isArray(x.f)&&x.f.length===FEATURE_SIZE&&x.f.every(v=>Number.isFinite(v)&&Math.abs(v)<2000)}
 function cleanSample(x){return {id:x.id,family:x.family,f:[...x.f]}}
+try{
+ const batches=JSON.parse(localStorage.getItem(HAND_KEY)||"[]");
+ if(Array.isArray(batches))handBatches=batches.slice(-100).filter(b=>Array.isArray(b)&&b.length<=13&&b.length>0&&b.every(x=>names.has(x?.id)&&x.id!=="back"&&Array.isArray(x.f)&&x.f.length===FEATURE_SIZE&&x.f.every(v=>Number.isFinite(v)&&Math.abs(v)<2000)));
+}catch{}
+rebuildHandBank();
 try{const data=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(data))samples=data.filter(validSample).slice(0,MAX_SAMPLES).map(s=>({...cleanSample(s),...(s.localOnly===true?{localOnly:true}:{}),...(Number.isFinite(s.shareAfter)?{shareAfter:Math.min(s.shareAfter,Date.now()+UNDO_DELAY)}:{})}));}catch{}
 for(const [id,label] of names){const o=document.createElement("option");o.value=id;o.textContent=label;$("label").append(o)}
 $("label").value="7z";
 if($("edit-label"))for(const [id,name] of names){const o=document.createElement("option");o.value=id;o.textContent=name;$("edit-label").append(o)}
-function makeSlots(count){$("slots").replaceChildren();slots=Array.from({length:count},(_,i)=>{const b=document.createElement("button");b.className="slot";b.type="button";const title=document.createElement("strong");title.textContent="牌 "+(i+1);const canvas=document.createElement("canvas");canvas.width=60;canvas.height=80;const status=document.createElement("small");status.textContent="未確認";b.append(title,canvas,status);b.onclick=()=>{selected=i;slots.forEach((s,j)=>s.b.classList.toggle("active",i===j));$("learn").disabled=handMode()||!features[i]};$("slots").append(b);return {b,canvas,title,status}});
+function makeSlots(count){resetHandFreeze();$("slots").replaceChildren();slots=Array.from({length:count},(_,i)=>{const b=document.createElement("button");b.className="slot";b.type="button";const title=document.createElement("strong");title.textContent="牌 "+(i+1);const canvas=document.createElement("canvas");canvas.width=60;canvas.height=80;const status=document.createElement("small");status.textContent="未確認";b.append(title,canvas,status);b.onclick=()=>{selected=i;slots.forEach((s,j)=>s.b.classList.toggle("active",i===j));$("learn").disabled=handMode()||!features[i]};$("slots").append(b);return {b,canvas,title,status}});
 selected=0;slots[0].b.classList.add("active");features=[];stable=[];}
 makeSlots(5);$("zone").value="dora";$("hand-preview").hidden=true;
 function save(){try{localStorage.setItem(storageKey,JSON.stringify(samples));$("storage-status").textContent=""}catch{$("storage-status").textContent="端末への保存に失敗しました。再読み込み前に特徴データを保存してください。"}}
@@ -111,7 +141,7 @@ function renderCoverage(){
 $("coverage-family").onchange=renderCoverage;
 $("coverage-missing").onchange=renderCoverage;
 $("label").onchange=renderCoverage;
-function setRect(r){handRegionConfirmed=false;["x","y","w","h"].forEach((id,i)=>$(id).value=Number(r[i]).toFixed(2));stable=[]}
+function setRect(r){resetHandFreeze();handRegionConfirmed=false;["x","y","w","h"].forEach((id,i)=>$(id).value=Number(r[i]).toFixed(2));stable=[]}
 function rect(){const [x,y,w,h]=["x","y","w","h"].map(id=>Number($(id).value)/100);if([x,y,w,h].some(v=>!Number.isFinite(v))||x<0||y<0||w<=0||h<=0||x+w>1||y+h>1)return null;return {x,y,w,h}}
 function dims(){return source===video?[video.videoWidth,video.videoHeight]:[source?.naturalWidth||0,source?.naturalHeight||0]}
 function slotRect(i,r,count=slots.length,direction=axis()){
@@ -119,7 +149,7 @@ function slotRect(i,r,count=slots.length,direction=axis()){
  return {x:r.x+(vertical?0:i*w),y:r.y+(vertical?i*h:0),w,h};
 }
 function crop(i,r,W,H){const s=slotRect(i,r),sw=s.w*W*.91,sh=s.h*H*.94;return [s.x*W+(s.w*W-sw)/2,s.y*H+(s.h*H-sh)/2,sw,sh]}
-function resizeCount(n){handRegionConfirmed=false;
+function resizeCount(n){resetHandFreeze();handRegionConfirmed=false;
  const r=rect(),old=slots.length;
  if(r&&old&&n!==old){
   if(axis()==="vertical")r.h=Math.min(1-r.y,r.h*n/old);
@@ -144,6 +174,12 @@ function feature(i,r,W,H){
 }
 function distance(a,b){let sum=0;for(let i=0;i<a.length;i++){const d=a[i]-b[i];sum+=d*d}return Math.sqrt(sum/a.length)/255}
 function classify(f){
+ if(handMode()&&handExamples.length){
+   const handBy=new Map();
+   for(const s of handExamples){const d=distance(f,s.f);handBy.set(s.id,Math.min(d,handBy.get(s.id)??Infinity));}
+   const ranked=[...handBy].sort((a,b)=>a[1]-b[1]),best=ranked[0],next=ranked[1];
+   if(best&&best[1]<=.11&&(!next||next[1]-best[1]>=.025))return {id:best[0],text:"候補 "+names.get(best[0]),distance:best[1]};
+ }
  const by=new Map(),fType=family();for(const s of classifierSamples){if(s.family!==fType)continue;const d=distance(f,s.f);by.set(s.id,Math.min(d,by.get(s.id)??Infinity))}
  const ranked=[...by].sort((a,b)=>a[1]-b[1]);
  const best=ranked[0],next=ranked[1];if(!best)return {id:null,text:"見本なし"};
@@ -151,7 +187,7 @@ function classify(f){
  return {id:best[0],text:"候補 "+names.get(best[0]),distance:best[1]};
 }
 function render(){
- if(!source)return;const [W,H]=dims();if(!W||!H)return;
+ if(handFrozen||!source)return;const [W,H]=dims();if(!W||!H)return;
  const pw=Math.min(960,W),ph=Math.round(pw*H/W);if(preview.width!==pw||preview.height!==ph){preview.width=pw;preview.height=ph}ctx.drawImage(source,0,0,pw,ph);
  const r=rect();if(!r){if(handMode())$("hand-result").textContent="範囲が画像の外に出ています。";features=[];$("learn").disabled=true;$("result").textContent="範囲が画像の外に出ています。";return}
  ctx.strokeStyle="#fadc7e";ctx.lineWidth=2;
@@ -169,7 +205,7 @@ function render(){
  }
  $("learn").disabled=handMode()||!features[selected];if(handMode())renderHandResult(recognized);else checkStatus("候補 "+recognized.length+" / "+slots.length+" 枚");$("result").textContent=labels.length?(family()==="dora"?"表示牌 → ドラの候補：":"牌の候補：")+labels.join(" ／ ")+"（本番未反映）":"候補なし（見本登録または範囲調整が必要）";
 }
-function release(){handRegionConfirmed=false;$("hand-result").replaceChildren();clearInterval(timer);timer=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;source=null;stable=[];features=[];$("stop").disabled=true;$("learn").disabled=true;$("share").disabled=false}
+function release(){resetHandFreeze();handRegionConfirmed=false;$("hand-result").replaceChildren();clearInterval(timer);timer=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;source=null;stable=[];features=[];$("stop").disabled=true;$("learn").disabled=true;$("share").disabled=false}
 function clearPreview(){checkStatus("画像または観戦画面を選択してください。");ctx.clearRect(0,0,preview.width,preview.height);for(const slot of slots){slot.canvas.getContext("2d").clearRect(0,0,60,80);slot.status.textContent="未確認"}$("result").textContent=""}
 $("file").onchange=()=>{const file=$("file").files[0];if(!file)return;release();clearPreview();const img=new Image();objectURL=URL.createObjectURL(file);const url=objectURL;img.onload=()=>{if(objectURL!==url)return;source=img;$("capture-status").textContent=img.naturalWidth+" × "+img.naturalHeight+" / 静止画";render()};img.onerror=()=>{$("capture-status").textContent="画像を読み込めませんでした。"};img.src=url;$("file").value=""};
 $("share").onclick=async()=>{release();clearPreview();try{if(!navigator.mediaDevices?.getDisplayMedia)throw Error("このブラウザは画面共有に対応していません");stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:3,max:5}},audio:false});const activeStream=stream;video.srcObject=stream;await video.play();source=video;$("share").disabled=true;$("stop").disabled=false;$("capture-status").textContent=video.videoWidth+" × "+video.videoHeight+" / 0.6秒ごとに候補を更新";stream.getVideoTracks()[0].addEventListener("ended",()=>{if(stream===activeStream){release();clearPreview();$("capture-status").textContent="共有終了"}},{once:true});timer=setInterval(render,600);render()}catch(e){release();clearPreview();$("capture-status").textContent="画面共有を開始できません："+e.message}};
@@ -177,21 +213,46 @@ $("stop").onclick=()=>{release();clearPreview();$("capture-status").textContent=
 function selectZone(zone){$("zone").value=zone;handRegionConfirmed=false;$("hand-preview").hidden=!handMode();$("hand-result").replaceChildren();filterTileChoices($("label"),family());renderCoverage();const n=handMode()?13:zone==="dora"?5:zone==="wait-top"?2:1;$("slot-count").value=n;makeSlots(n);$("orientation").value="0";if($("axis"))$("axis").value="auto";setRect(handMode()?OBS_BOTTOM_HAND:presets[zone]||presets.obs);checkStatus(handMode()?"下側手牌のOBS初期座標を設定しました。":"範囲を設定しました。");render()}
 $("zone").onchange=()=>selectZone($("zone").value);
 $("slot-count").onchange=()=>resizeCount(Math.max(1,Math.min(37,Math.round(Number($("slot-count").value)||1))));
-$("orientation").onchange=()=>{handRegionConfirmed=false;stable=[];render()};
-if($("axis"))$("axis").onchange=()=>{handRegionConfirmed=false;stable=[];render()};
+$("orientation").onchange=()=>{resetHandFreeze();handRegionConfirmed=false;stable=[];render()};
+if($("axis"))$("axis").onchange=()=>{resetHandFreeze();handRegionConfirmed=false;stable=[];render()};
 $("obs").onclick=()=>{selectZone("dora");setRect(presets.obs);render()};
 $("raw").onclick=()=>{selectZone("dora");setRect(presets.raw);render()};
 $("check").onclick=()=>{
- if(!source){checkStatus("画像または観戦画面を先に選択してください。");return;}
+ resetHandFreeze();if(!source){checkStatus("画像または観戦画面を先に選択してください。");return;}
  if(!rect()){checkStatus("認識範囲が画像の外に出ています。");return;}
  stable=[];if(handMode())handRegionConfirmed=true;
  checkStatus("認識を開始しました…");render();
 };
 $("hand-obs").onclick=()=>{selectZone("hand-custom");checkStatus("OBS下側13枚の範囲を設定しました。牌の絵柄が合っていれば「認識を確認」を押してください。");};
 $("hand-melds").onchange=()=>render();
-for(const id of ["x","y","w","h"])$(id).onchange=()=>{handRegionConfirmed=false;stable=[];render()};
+$("hand-freeze").onclick=()=>{
+ const status=$("hand-training-status");
+ if(!handMode()||!source||!rect()||slots.length<1||slots.length>13||features.length!==slots.length||features.some(f=>!Array.isArray(f)||f.length!==FEATURE_SIZE)){status.textContent="手牌の範囲を設定してから固定してください。";return;}
+ handFrozen=features.map(f=>[...f]);$("hand-register").disabled=false;$("hand-resume").disabled=false;$("hand-freeze").disabled=true;
+ status.textContent="固定しました。上の牌画像を左から順に確認し、全"+handFrozen.length+"枚の牌の種類を入力してください。";
+ checkStatus("手牌の画像を固定中（見本登録）");
+};
+$("hand-resume").onclick=()=>{resetHandFreeze();stable=[];$("hand-training-status").textContent="画像認識を再開しました。";render();};
+$("hand-register").onclick=()=>{
+ const status=$("hand-training-status");
+ try{
+  if(!handFrozen)throw Error("先に手牌画像を固定してください。");
+  const ids=parseHandLabels($("hand-notation").value);
+  if(ids.length!==handFrozen.length)throw Error("固定画像は"+handFrozen.length+"枚です。入力は"+ids.length+"枚です。");
+  const next=ids.map((id,i)=>({id,f:handFrozen[i]}));
+  if(!confirm("表示された牌の順番と入力を確認しましたか？ この端末に"+ids.length+"枚を登録します。"))return;
+  if(!saveHandBatches([...handBatches,next].slice(-100)))return;
+  status.textContent=ids.length+"枚を手牌専用の見本に登録しました。認識を再開します。";
+  resetHandFreeze();stable=[];render();
+ }catch(e){status.textContent=e.message;}
+};
+$("hand-undo").onclick=()=>{
+ if(!handBatches.length||!confirm("最後にまとめて登録した手牌の見本を取り消しますか？"))return;
+ if(saveHandBatches(handBatches.slice(0,-1))){$("hand-training-status").textContent="直前の手牌登録を取り消しました。";stable=[];render();}
+};
+for(const id of ["x","y","w","h"])$(id).onchange=()=>{resetHandFreeze();handRegionConfirmed=false;stable=[];render()};
 function point(e){let b=preview.getBoundingClientRect();return {x:Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),y:Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))}}
-preview.onpointerdown=e=>{if(!source)return;handRegionConfirmed=false;const p=point(e);drag={...p,endX:p.x,endY:p.y};preview.setPointerCapture(e.pointerId)};
+preview.onpointerdown=e=>{if(!source)return;resetHandFreeze();handRegionConfirmed=false;const p=point(e);drag={...p,endX:p.x,endY:p.y};preview.setPointerCapture(e.pointerId)};
 preview.onpointermove=e=>{if(!drag)return;const p=point(e);drag.endX=p.x;drag.endY=p.y;render()};
 preview.onpointerup=e=>{if(!drag)return;const p=point(e),x=Math.min(drag.x,p.x),y=Math.min(drag.y,p.y),w=Math.abs(drag.x-p.x),h=Math.abs(drag.y-p.y);drag=null;if(w>.008&&h>.008)setRect([x*100,y*100,w*100,h*100]);render()};
 preview.onpointercancel=()=>{drag=null;render()};
