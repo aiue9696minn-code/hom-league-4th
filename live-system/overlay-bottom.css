@@ -668,3 +668,30 @@ html,body{font-family:var(--league-text,system-ui,sans-serif)}
 @media(max-height:180px){.wait-tiles img{width:clamp(21px,15vh,29px)!important;max-height:39px}.observed-meld{--tile-w:min(clamp(12px,9vh,22px),calc((100cqw - var(--meld-spaces))/var(--meld-units)))}}
 
 @media(max-height:180px){#players.has-observed{--wait-h:clamp(28px,20vh,39px);--meld-h:clamp(16px,12vh,30px)}}
+
+
+/* Reserve both tile rows from the start. Neither wait nor meld updates
+   may resize the identity and score rows. Score-only URLs keep two rows. */
+#players.reserve-tiles .player-card{
+  grid-template-rows:minmax(0,40fr) minmax(0,30fr) minmax(0,30fr);
+  grid-template-columns:minmax(0,1fr);
+}
+#players.reserve-tiles .color-band{grid-area:1/1;padding:3px 10px;gap:1px;min-height:0}
+#players.reserve-tiles .team-name{font-size:clamp(10px,min(1.2vw,6vh),22px);line-height:1.1}
+#players.reserve-tiles .player-name,#players.reserve-tiles .seat{font-size:clamp(15px,min(2vw,10vh),38px);line-height:1.1}
+#players.reserve-tiles .flags{gap:3px;min-height:0}
+#players.reserve-tiles .flag{font-size:clamp(10px,min(1.1vw,5.5vh),17px);line-height:1.1;padding:1px 5px}
+#players.reserve-tiles .player-score{grid-area:2/1;min-height:0;font-size:clamp(22px,min(3.7vw,21vh),75px)}
+#players.reserve-tiles .tile-strip{grid-area:3/1;display:grid!important;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:1px;padding:2px 4px;min-height:0}
+#players.reserve-tiles .wait-line{grid-row:1;padding:0 2px}
+#players.reserve-tiles .meld-line{grid-row:2;padding:0 2px}
+#players.reserve-tiles .observed-line{min-height:0;overflow:hidden;gap:3px}
+#players.reserve-tiles .observed-label{font-size:clamp(9px,min(.9vw,5.5vh),15px)}
+#players.reserve-tiles .wait-tiles{height:100%;min-height:0;gap:1px}
+#players.reserve-tiles .wait-tiles img{width:clamp(14px,10vh,38px)!important;flex:0 1 auto;min-width:0;max-height:100%;object-fit:contain}
+#players.reserve-tiles .meld-pack{height:100%;min-height:0}
+#players.reserve-tiles .observed-meld{--tile-w:min(clamp(9px,9vh,27px),calc((100cqw - var(--meld-spaces))/var(--meld-units)));max-height:100%;align-items:end}
+#players.reserve-tiles .score-delta{position:relative;grid-area:2/1;align-self:end;justify-self:end;inset:auto;margin:0 4px 2px;font-size:clamp(10px,1.2vw,21px)}
+#players.reserve-tiles .hand-transfer .score-delta{justify-self:stretch;align-self:end;margin:0 5px 2px}
+#players.reserve-tiles .hand-transfer .player-score{padding-bottom:clamp(16px,10vh,30px)}
+#players.reserve-tiles .hand-transfer .player-score{font-size:clamp(19px,min(3.4vw,17vh),65px)}

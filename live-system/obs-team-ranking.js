@@ -34,14 +34,20 @@ const pregame=kind==="team"&&staticMode;
 if(pregame)$("canvas").dataset.mode="static";
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const data={season,stage,records:null,schedule:null,regular:null,settings:null,matchNumber,kind};
-const cuePlayer=new Audio();cuePlayer.preload="auto";cuePlayer.volume=.72;
+// Preload each short effect once, rather than decoding a new data URL at every cue.
+const cuePlayers=new Map(Object.entries(CUES).map(([name,src])=>{
+  const audio=new Audio();audio.preload="auto";audio.src=src;audio.load();return [name,audio];
+}));
+let cuePlayer=null;
+const lightweight=kind==="team"&&query.get("quality")!=="full"&&!!window.obsstudio;
+if(lightweight)$("canvas").classList.add("obs-lightweight");
 let audioBlocked=false,playSerial=0,introPrimed=false,demoStarting=false,demoStarted=false;
 function playCue(name){
   if(!CUES[name]||!onAir)return Promise.resolve(false);
   const serial=++playSerial;
   const blocked=()=>{if(serial!==playSerial)return false;audioBlocked=true;$("sound-button").hidden=false;$("sound-button").textContent=animating?"音を有効にする":"音ありで再生";return false;};
   try{
-    cuePlayer.pause();cuePlayer.volume=name==="count"?.86:name==="lock"?.65:.72;cuePlayer.src=CUES[name];cuePlayer.currentTime=0;
+    cuePlayer?.pause();cuePlayer=cuePlayers.get(name);cuePlayer.volume=name==="count"?.86:name==="lock"?.65:.72;cuePlayer.currentTime=0;
     return Promise.resolve(cuePlayer.play()).then(()=>{if(serial!==playSerial)return false;audioBlocked=false;$("sound-button").hidden=true;return true;}).catch(blocked);
   }catch{return Promise.resolve(blocked());}
 
@@ -230,14 +236,17 @@ function countPoints(after,duration,serial){
   for(const t of moving)mapNodes.get(t.id).node.classList.add("counting");
   if(moving.some(t=>!mapNodes.get(t.id).node.hidden))playCue("count");
   return new Promise(resolve=>{
-    const start=performance.now();
+    const start=performance.now();let lastPaint=-Infinity;
     function tick(now){
       if(serial!==animationSerial||!onAir){resolve();return;}
       const p=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-p,2);
-      for(const t of moving){
-        const item=mapNodes.get(t.id);
-        setNumber(item.total,Math.round(item.start+(t.total10-item.start)*ease));
-        item.total.style.setProperty("--tally-progress",String(p));
+      if(p===1||now-lastPaint>=33){
+        lastPaint=now;
+        for(const t of moving){
+          const item=mapNodes.get(t.id);
+          setNumber(item.total,Math.round(item.start+(t.total10-item.start)*ease));
+          item.total.style.setProperty("--tally-progress",String(p));
+        }
       }
       if(p<1)requestAnimationFrame(tick);
       else{
@@ -270,7 +279,7 @@ function armPageRotation(){
 function cancelAnimation(){
   stopPageRotation();
   animationSerial++;introSerial++;playSerial++;
-  cuePlayer.pause();
+  cuePlayer?.pause();
   $("canvas").classList.remove("intro");
   animating=false;queued=false;replayQueued=false;
   $("sound-button").textContent="音ありで再生";
@@ -421,7 +430,7 @@ async function loadRegular(){
   catch{if(season===3&&stage===requestedStage)errors.regular="レギュラー成績を取得できません";}
   finally{initialRegularBusy=false;refreshModel();if(season===3&&stage!==requestedStage&&!data.regular)void loadRegular();}
 }
-if(sceneMode)lifecycle.subscribe(active=>{
+function setOnAir(active){
   if(active===onAir)return;
   onAir=active;
   if(!active){
@@ -432,7 +441,29 @@ if(sceneMode)lifecycle.subscribe(active=>{
   }
   if(autoPage)page=1;
   enterPending=true;present(true);
-});
+}
+if(sceneMode){
+  lifecycle.subscribe(setOnAir);
+  // A cold-loaded pregame browser can miss the initial OBS active event.
+  // Only pregame is allowed this fallback; never reveal player/postgame early.
+  if(pregame){
+    const recover=()=>{
+      if(!lifecycle.hasActiveEvent?.()&&lifecycle.isVisible?.())setOnAir(true);
+    };
+    setTimeout(recover,650);
+    document.addEventListener("visibilitychange",()=>{
+      if(!lifecycle.hasActiveEvent?.()){
+        if(document.hidden)setOnAir(false);else recover();
+      }
+    });
+    window.addEventListener("obsSourceVisibleChanged",()=>{
+      if(!lifecycle.hasActiveEvent?.())setOnAir(!!lifecycle.isVisible?.());
+    });
+    window.addEventListener("obsSourceActiveChanged",()=>{
+      if(lifecycle.hasActiveEvent?.())setOnAir(lifecycle.isOnAir());
+    });
+  }
+}
 // In a normal browser the first audible cue must be allowed before the demo animation.
 async function beginBrowserDemo(){
   if(demoStarting||demoStarted||!latest)return;
@@ -520,3 +551,4 @@ watchObsCue({target:kind==="player"?"player-ranking":pregame?"team-pre":"team-po
  context:()=>latest?{season,stage}:null,
  onCue:()=>{if(!latest||!onAir)return;cancelAnimation();if(autoPage)page=1;present(true);},
  onError:e=>console.warn("OBS cue:",e.message)});
+

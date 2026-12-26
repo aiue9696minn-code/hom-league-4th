@@ -28,6 +28,7 @@ const SHOW_MS = 7000;
 const FADE_MS = 280;
 const SCORE_MS=850;
 const SHOW_TILES=new URLSearchParams(location.search).get("tiles")!=="0";
+$("players").classList.toggle("reserve-tiles",SHOW_TILES);
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let clockOffset=0;
@@ -769,3 +770,4 @@ watchObsCue({target:"bottom",table,context:()=>{
  const hand=data.lastHand;if(hand?.result?.type!=="win")return;
  switchView("win",()=>{if(currentData?.matchId===data.matchId){renderWin(hand,data);renderPlayers(currentData,false);}},true);
 },onError:e=>console.warn("OBS cue:",e.message)});
+

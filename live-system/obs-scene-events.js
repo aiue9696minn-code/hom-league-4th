@@ -16,6 +16,9 @@
   window.addEventListener("obsSourceVisibleChanged",event=>update("visible",event));
   window.homObsLifecycle=Object.freeze({
     isOnAir:enabled,
+    hasActiveEvent:()=>state.active!==null,
+    isVisible:()=>state.visible!==false&&!document.hidden,
     subscribe(listener){subscribers.add(listener);return ()=>subscribers.delete(listener);}
   });
 })();
+

@@ -53,7 +53,9 @@ function countMap(){
  return map;
 }
 const e=(tag,cls,content)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(content!=null)node.textContent=content;return node};
+let classifierSamples=[];
 function counts(){
+ classifierSamples=coverageSamples();
  $("samples").textContent="見本 "+coverageSamples().length+" 件（初期 "+INITIAL_SAMPLES.length+" 件、端末 "+samples.length+" 件、共有 "+sharedSamples.length+" 件）";
  renderCoverage();renderManage();
 }
@@ -118,7 +120,7 @@ function feature(i,r,W,H){
 }
 function distance(a,b){let sum=0;for(let i=0;i<a.length;i++){const d=a[i]-b[i];sum+=d*d}return Math.sqrt(sum/a.length)/255}
 function classify(f){
- const by=new Map();for(const s of [...INITIAL_SAMPLES,...samples]){if(s.family!==family()||!applicable(s.id,s.family))continue;const d=distance(f,s.f);by.set(s.id,Math.min(d,by.get(s.id)??Infinity))}
+ const by=new Map(),fType=family();for(const s of classifierSamples){if(s.family!==fType)continue;const d=distance(f,s.f);by.set(s.id,Math.min(d,by.get(s.id)??Infinity))}
  const ranked=[...by].sort((a,b)=>a[1]-b[1]);
  const best=ranked[0],next=ranked[1];if(!best)return {id:null,text:"見本なし"};
  if(best[1]>.16||next&&next[1]-best[1]<.025)return {id:null,text:"判定保留"};
@@ -126,7 +128,7 @@ function classify(f){
 }
 function render(){
  if(!source)return;const [W,H]=dims();if(!W||!H)return;
- preview.width=Math.min(960,W);preview.height=Math.round(preview.width*H/W);ctx.drawImage(source,0,0,preview.width,preview.height);
+ const pw=Math.min(960,W),ph=Math.round(pw*H/W);if(preview.width!==pw||preview.height!==ph){preview.width=pw;preview.height=ph}ctx.drawImage(source,0,0,pw,ph);
  const r=rect();if(!r){features=[];$("learn").disabled=true;$("result").textContent="範囲が画像の外に出ています。";return}
  ctx.strokeStyle="#fadc7e";ctx.lineWidth=2;
  for(let i=0;i<slots.length;i++){const s=slotRect(i,r);ctx.strokeRect(s.x*preview.width,s.y*preview.height,s.w*preview.width,s.h*preview.height)}
@@ -146,7 +148,7 @@ function render(){
 function release(){clearInterval(timer);timer=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;source=null;stable=[];features=[];$("stop").disabled=true;$("learn").disabled=true;$("share").disabled=false}
 function clearPreview(){ctx.clearRect(0,0,preview.width,preview.height);for(const slot of slots){slot.canvas.getContext("2d").clearRect(0,0,60,80);slot.status.textContent="未確認"}$("result").textContent=""}
 $("file").onchange=()=>{const file=$("file").files[0];if(!file)return;release();clearPreview();const img=new Image();objectURL=URL.createObjectURL(file);const url=objectURL;img.onload=()=>{if(objectURL!==url)return;source=img;$("capture-status").textContent=img.naturalWidth+" × "+img.naturalHeight+" / 静止画";render()};img.onerror=()=>{$("capture-status").textContent="画像を読み込めませんでした。"};img.src=url;$("file").value=""};
-$("share").onclick=async()=>{release();clearPreview();try{if(!navigator.mediaDevices?.getDisplayMedia)throw Error("このブラウザは画面共有に対応していません");stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:5,max:10}},audio:false});const activeStream=stream;video.srcObject=stream;await video.play();source=video;$("share").disabled=true;$("stop").disabled=false;$("capture-status").textContent=video.videoWidth+" × "+video.videoHeight+" / 0.6秒ごとに候補を更新";stream.getVideoTracks()[0].addEventListener("ended",()=>{if(stream===activeStream){release();clearPreview();$("capture-status").textContent="共有終了"}},{once:true});timer=setInterval(render,600);render()}catch(e){release();clearPreview();$("capture-status").textContent="画面共有を開始できません："+e.message}};
+$("share").onclick=async()=>{release();clearPreview();try{if(!navigator.mediaDevices?.getDisplayMedia)throw Error("このブラウザは画面共有に対応していません");stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:3,max:5}},audio:false});const activeStream=stream;video.srcObject=stream;await video.play();source=video;$("share").disabled=true;$("stop").disabled=false;$("capture-status").textContent=video.videoWidth+" × "+video.videoHeight+" / 0.6秒ごとに候補を更新";stream.getVideoTracks()[0].addEventListener("ended",()=>{if(stream===activeStream){release();clearPreview();$("capture-status").textContent="共有終了"}},{once:true});timer=setInterval(render,600);render()}catch(e){release();clearPreview();$("capture-status").textContent="画面共有を開始できません："+e.message}};
 $("stop").onclick=()=>{release();clearPreview();$("capture-status").textContent="共有終了"};
 function selectZone(zone){$("zone").value=zone;filterTileChoices($("label"),family());renderCoverage();const n=zone==="dora"?5:zone==="wait-top"?2:1;$("slot-count").value=n;makeSlots(n);$("orientation").value="0";if($("axis"))$("axis").value="auto";setRect(presets[zone]||presets.obs);render()}
 $("zone").onchange=()=>selectZone($("zone").value);
@@ -352,4 +354,5 @@ if($("share-samples"))$("share-samples").onclick=()=>{
 if($("retry-samples"))$("retry-samples").onclick=requestSync;
 window.addEventListener("pagehide",release);setRect(presets.obs);filterTileChoices($("label"),family());counts();scheduleHeld();
 if($("share-samples"))try{if(localStorage.getItem(PARTICIPATION_KEY)==="yes")void joinShared()}catch{}
+
 

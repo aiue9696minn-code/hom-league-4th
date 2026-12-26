@@ -186,3 +186,12 @@ footer{height:34px;display:flex;justify-content:space-between;align-items:center
 
 /* Pause decorative moving logos while the presentation is waiting off-air. */
 html.ranking-starting .ghost-logo,html.ranking-starting .lineup-logo,html.ranking-starting .lineup-portrait{animation-play-state:paused!important}
+
+
+/* OBS default: keep entrance and rank slide, avoid continuous repaint during recording. */
+#canvas.obs-lightweight .ghost-logo{animation:none}
+#canvas.obs-lightweight .team-row{box-shadow:none}
+#canvas.obs-lightweight .hud-scan,#canvas.obs-lightweight .hud-reticle{display:none}
+#canvas.obs-lightweight .team-row.counting .total{box-shadow:inset 0 0 0 2px var(--tally-tone,#8ef2e7)}
+#canvas.obs-lightweight .team-row.counting .total>span:first-child{text-shadow:none}
+#canvas.obs-lightweight .team-row.counting .total:after{box-shadow:none}
