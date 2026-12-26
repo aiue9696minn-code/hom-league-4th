@@ -21,11 +21,12 @@ let sharedSamples=[],sharedKeys=new Set(),ownSlots=new Set(),shareClient=null,co
 const UNDO_DELAY=10000;
 let selectedLocal=null,sendingSample=null,holdTimer=null;
 const exactKey=s=>s.family+"|"+s.f.join(",");
-const shareable=s=>s.f.every(Number.isInteger)&&!(s.family==="wait"&&s.id==="back");
+const applicable=(id,f)=>f!=="wait"||(id!=="back"&&!RED_TILES.has(id));
+const shareable=s=>s.f.every(Number.isInteger)&&applicable(s.id,s.family);
 const canAutoShare=s=>shareable(s)&&!s.localOnly;
 const pendingDelay=s=>Math.max(0,(s.shareAfter||0)-Date.now());
 function uniqueSamples(list){const seen=new Set();return list.filter(s=>{const key=exactKey(s);if(seen.has(key))return false;seen.add(key);return true})}
-const coverageSamples=()=>uniqueSamples([...INITIAL_SAMPLES,...sharedSamples,...samples]);
+const coverageSamples=()=>uniqueSamples([...INITIAL_SAMPLES,...sharedSamples,...samples].filter(s=>applicable(s.id,s.family)));
 const family=()=> $("zone").value.startsWith("wait")?"wait":$("zone").value.startsWith("meld")?"meld":"dora";
 const axis=()=> $("axis")&&$("axis").value!=="auto"?$("axis").value:(Math.abs(Number($("orientation").value))===90||["meld-left","meld-right"].includes($("zone").value)?"vertical":"horizontal");
 const presets={obs:[18.44,2.87,10.05,5.09],raw:[3.15,4.16,11.94,7.37],"wait-top":[68.70,6.75,2.25,2.75],"wait-bottom":[43.22,45.48,1.12,3.05],"wait-right":[91.89,30.10,1.12,2.90],"wait-custom":[43.22,45.48,1.12,3.05],"wait-left":[24.0,29.0,1.12,3.05],meld:[79.95,61.0,3.45,5.25],"meld-bottom":[79.95,61.0,3.45,5.25],"meld-left":[31.0,7.0,2.2,4.0],"meld-top":[37.5,2.0,2.2,3.0],"meld-right":[79.0,45.0,2.2,4.0],"meld-ankan":[79.95,61.0,3.45,5.25]};
@@ -45,7 +46,7 @@ makeSlots(5);
 function save(){try{localStorage.setItem(storageKey,JSON.stringify(samples));$("storage-status").textContent=""}catch{$("storage-status").textContent="端末への保存に失敗しました。再読み込み前に特徴データを保存してください。"}}
 const COVERAGE_FAMILIES=[["dora","ドラ"],["wait","待ち牌"],["meld","副露牌"]];
 const GROUPS=[["萬子","m"],["筒子","p"],["索子","s"],["字牌","z"],["裏面","back"]];
-const applicable=(id,f)=>id!=="back"||f!=="wait";
+function filterTileChoices(select,f){if(!select)return;const old=select.value;for(const option of select.options){const valid=applicable(option.value,f);option.disabled=!valid;option.hidden=!valid}if(!applicable(old,f))select.value=RED_TILES.has(old)?"5"+old[1]:"7z";}
 function countMap(){
  const map=new Map();
  for(const s of coverageSamples()){const key=s.family+"|"+s.id;map.set(key,(map.get(key)||0)+1)}
@@ -75,7 +76,7 @@ function renderCoverage(){
      item.append(recognitionTile(id));
      const numbers=e("span","coverage-numbers");
      for(const [f,label] of valid){const n=map.get(f+"|"+id)||0;const row=e("span","coverage-count "+(n===0?"zero":n<5?"some":"ready"));row.append(e("span",null,label==="待ち牌"?"待ち":label==="副露牌"?"副露":label),e("b",null,String(n)));row.setAttribute("aria-label",label+" "+n+"件");numbers.append(row)}
-     item.append(numbers);item.onclick=()=>{$("label").value=id;renderCoverage()};grid.append(item);
+     item.append(numbers);item.onclick=()=>{if(!applicable(id,family())){$("result").textContent="待ち牌は通常牌のみです。赤牌・裏面はドラ表示牌または副露牌を選択してください。";return}$("label").value=id;renderCoverage()};grid.append(item);
    }
    if(grid.childElementCount){group.append(e("h3",null,label),grid);groups.append(group)}
  }
@@ -117,7 +118,7 @@ function feature(i,r,W,H){
 }
 function distance(a,b){let sum=0;for(let i=0;i<a.length;i++){const d=a[i]-b[i];sum+=d*d}return Math.sqrt(sum/a.length)/255}
 function classify(f){
- const by=new Map();for(const s of [...INITIAL_SAMPLES,...samples]){if(s.family!==family())continue;const d=distance(f,s.f);by.set(s.id,Math.min(d,by.get(s.id)??Infinity))}
+ const by=new Map();for(const s of [...INITIAL_SAMPLES,...samples]){if(s.family!==family()||!applicable(s.id,s.family))continue;const d=distance(f,s.f);by.set(s.id,Math.min(d,by.get(s.id)??Infinity))}
  const ranked=[...by].sort((a,b)=>a[1]-b[1]);
  const best=ranked[0],next=ranked[1];if(!best)return {id:null,text:"見本なし"};
  if(best[1]>.16||next&&next[1]-best[1]<.025)return {id:null,text:"判定保留"};
@@ -147,7 +148,7 @@ function clearPreview(){ctx.clearRect(0,0,preview.width,preview.height);for(cons
 $("file").onchange=()=>{const file=$("file").files[0];if(!file)return;release();clearPreview();const img=new Image();objectURL=URL.createObjectURL(file);const url=objectURL;img.onload=()=>{if(objectURL!==url)return;source=img;$("capture-status").textContent=img.naturalWidth+" × "+img.naturalHeight+" / 静止画";render()};img.onerror=()=>{$("capture-status").textContent="画像を読み込めませんでした。"};img.src=url;$("file").value=""};
 $("share").onclick=async()=>{release();clearPreview();try{if(!navigator.mediaDevices?.getDisplayMedia)throw Error("このブラウザは画面共有に対応していません");stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:5,max:10}},audio:false});const activeStream=stream;video.srcObject=stream;await video.play();source=video;$("share").disabled=true;$("stop").disabled=false;$("capture-status").textContent=video.videoWidth+" × "+video.videoHeight+" / 0.6秒ごとに候補を更新";stream.getVideoTracks()[0].addEventListener("ended",()=>{if(stream===activeStream){release();clearPreview();$("capture-status").textContent="共有終了"}},{once:true});timer=setInterval(render,600);render()}catch(e){release();clearPreview();$("capture-status").textContent="画面共有を開始できません："+e.message}};
 $("stop").onclick=()=>{release();clearPreview();$("capture-status").textContent="共有終了"};
-function selectZone(zone){$("zone").value=zone;const n=zone==="dora"?5:zone==="wait-top"?2:1;$("slot-count").value=n;makeSlots(n);$("orientation").value="0";if($("axis"))$("axis").value="auto";setRect(presets[zone]||presets.obs);render()}
+function selectZone(zone){$("zone").value=zone;filterTileChoices($("label"),family());renderCoverage();const n=zone==="dora"?5:zone==="wait-top"?2:1;$("slot-count").value=n;makeSlots(n);$("orientation").value="0";if($("axis"))$("axis").value="auto";setRect(presets[zone]||presets.obs);render()}
 $("zone").onchange=()=>selectZone($("zone").value);
 $("slot-count").onchange=()=>resizeCount(Math.max(1,Math.min(37,Math.round(Number($("slot-count").value)||1))));
 $("orientation").onchange=()=>{stable=[];render()};
@@ -161,7 +162,7 @@ preview.onpointerdown=e=>{if(!source)return;const p=point(e);drag={...p,endX:p.x
 preview.onpointermove=e=>{if(!drag)return;const p=point(e);drag.endX=p.x;drag.endY=p.y;render()};
 preview.onpointerup=e=>{if(!drag)return;const p=point(e),x=Math.min(drag.x,p.x),y=Math.min(drag.y,p.y),w=Math.abs(drag.x-p.x),h=Math.abs(drag.y-p.y);drag=null;if(w>.008&&h>.008)setRect([x*100,y*100,w*100,h*100]);render()};
 preview.onpointercancel=()=>{drag=null;render()};
-$("learn").onclick=()=>{const f=features[selected],id=$("label").value;if(!f||!names.has(id))return;if(samples.length>=MAX_SAMPLES){$("samples").textContent="見本の上限は"+MAX_SAMPLES+"件です。特徴データを保存してから整理してください。";return}if(samples.some(s=>s.id===id&&s.family===family()&&distance(s.f,f)<.002)){$("samples").textContent="同じ見本は登録済みです。別の画像を使用してください。";return}const sample={id,family:family(),f:[...f],shareAfter:Date.now()+UNDO_DELAY};samples.push(sample);selectedLocal=sample;save();counts();requestSync();stable=[];render();if($("edit-status"))$("edit-status").textContent="登録しました。10秒間は共有前に取り消せます。"};
+$("learn").onclick=()=>{const f=features[selected],id=$("label").value;if(!f||!names.has(id)||!applicable(id,family()))return;if(samples.length>=MAX_SAMPLES){$("samples").textContent="見本の上限は"+MAX_SAMPLES+"件です。特徴データを保存してから整理してください。";return}if(samples.some(s=>s.id===id&&s.family===family()&&distance(s.f,f)<.002)){$("samples").textContent="同じ見本は登録済みです。別の画像を使用してください。";return}const sample={id,family:family(),f:[...f],shareAfter:Date.now()+UNDO_DELAY};samples.push(sample);selectedLocal=sample;save();counts();requestSync();stable=[];render();if($("edit-status"))$("edit-status").textContent="登録しました。10秒間は共有前に取り消せます。"};
 $("export").onclick=()=>{const blob=new Blob([JSON.stringify({version:2,zone:$("zone").value,rect:rect(),samples:samples.map(cleanSample)})],{type:"application/json"});const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="HOM-tile-samples.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 // Combine contributors' version-2 exports without exposing public writes to
 // the official database. Exact descriptors cannot be counted twice.
@@ -172,7 +173,7 @@ function mergeSamples(doc){
  for(const s of [...INITIAL_SAMPLES,...samples]){const k=key(s);if(!seen.has(k))seen.set(k,new Set());seen.get(k).add(s.id)}
  const added=[];let duplicate=0,invalid=0,conflict=0,full=0;
  for(const s of doc.samples){
-   if(!validSample(s)){invalid++;continue}
+   if(!validSample(s)||!applicable(s.id,s.family)){invalid++;continue}
    const k=key(s),known=seen.get(k);
    if(known){if(known.has(s.id))duplicate++;else conflict++;continue}
    if(samples.length+added.length>=MAX_SAMPLES){full++;continue}
@@ -220,12 +221,13 @@ function renderManage(){
  if(selectedLocal&&(oldIndex!==i||!prev||editId.dataset.sample!==String(i))){
   editId.value=selectedLocal.id;editFamily.value=selectedLocal.family;editId.dataset.sample=String(i);
  }
+ filterTileChoices(editId,editFamily.value);
  list.disabled=!selectedLocal;editId.disabled=!selectedLocal;editFamily.disabled=!selectedLocal;
  $("undo-sample").disabled=!samples.length;$("delete-sample").disabled=!selectedLocal;$("correct-sample").disabled=!selectedLocal;
 }
 function selectLocal(){
  selectedLocal=samples[Number($("manage-sample").value)]||null;
- if(selectedLocal){$("edit-label").value=selectedLocal.id;$("edit-family").value=selectedLocal.family;$("edit-label").dataset.sample=$("manage-sample").value}
+ if(selectedLocal){$("edit-label").value=selectedLocal.id;$("edit-family").value=selectedLocal.family;$("edit-label").dataset.sample=$("manage-sample").value;filterTileChoices($("edit-label"),$("edit-family").value)}
 }
 function removeLocal(s){
  if(!s||!samples.includes(s))return;
@@ -236,8 +238,8 @@ function removeLocal(s){
 }
 function correctLocal(){
  const s=selectedLocal, id=$("edit-label").value,f=$("edit-family").value;
- if(!s||!names.has(id)||!["dora","wait","meld"].includes(f)||f==="wait"&&id==="back"){
-  $("edit-status").textContent="待ち牌に裏面は指定できません。";return;
+ if(!s||!names.has(id)||!["dora","wait","meld"].includes(f)||!applicable(id,f)){
+  $("edit-status").textContent="待ち牌に赤牌・裏面は指定できません。";return;
  }
  if(s.id===id&&s.family===f){$("edit-status").textContent="変更はありません。";return}
  const risk=localRisk(s),replacement={...s,id,family:f};
@@ -249,6 +251,7 @@ function correctLocal(){
 }
 if($("manage-sample")){
  $("manage-sample").onchange=selectLocal;
+ $("edit-family").onchange=()=>filterTileChoices($("edit-label"),$("edit-family").value);
  $("undo-sample").onclick=()=>removeLocal(samples.at(-1));
  $("delete-sample").onclick=()=>removeLocal(selectedLocal);
  $("correct-sample").onclick=correctLocal;
@@ -284,7 +287,7 @@ function readShared(snapshot,uid){
      if(owner===uid)mine.add(slot);
      if(!record||typeof record.f!=="string"||record.f.length>1100)continue;
      const s={family:record.family,id:record.id,f:record.f.split(",").map(Number)};
-     if(validSample(s)&&s.f.every(Number.isInteger))list.push(s);
+     if(validSample(s)&&shareable(s))list.push(s);
    }
  }
  ownSlots=mine;sharedSamples=uniqueSamples(list);sharedKeys=new Set(sharedSamples.map(exactKey));
@@ -347,6 +350,6 @@ if($("share-samples"))$("share-samples").onclick=()=>{
  void joinShared();
 };
 if($("retry-samples"))$("retry-samples").onclick=requestSync;
-window.addEventListener("pagehide",release);setRect(presets.obs);counts();scheduleHeld();
+window.addEventListener("pagehide",release);setRect(presets.obs);filterTileChoices($("label"),family());counts();scheduleHeld();
 if($("share-samples"))try{if(localStorage.getItem(PARTICIPATION_KEY)==="yes")void joinShared()}catch{}
 
