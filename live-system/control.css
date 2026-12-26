@@ -695,3 +695,14 @@ dialog h2 {
 .seat-reset{margin:12px 0;width:auto}.seat-options .roster-pick{border-left:5px solid var(--roster-color,#7389a7)}
 #start-btn{background:#e6c477;color:#142036;font-weight:900;margin-top:15px;min-height:50px}
 @media(max-width:650px){.roster-teams{grid-template-columns:1fr}.seat-slots{grid-template-columns:repeat(2,minmax(0,1fr))}.setup-step{padding:12px}}
+
+.observed-dialog{max-width:min(94vw,850px);width:100%;max-height:92vh;overflow:auto}
+.observed-warning{background:#291f17;border-left:3px solid #e6c477;padding:8px 10px;color:#f9e5b8;font-size:13px}
+.observed-modes,.observed-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.observed-modes button,.observed-row button{width:auto;margin:2px}
+.observed-palette{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}
+.observed-tile{display:inline-flex;align-items:center;justify-content:center;width:auto!important;padding:3px!important;margin:1px!important}
+.observed-tile.active,.observed-modes button.active{outline:2px solid #67d9ef;background:#1e4c65}
+.observed-group{display:inline-flex;gap:4px;align-items:center;background:#142238;padding:5px;border:1px solid #52637c;border-radius:5px}
+.meld-label{font-size:12px;color:#e6c477}.observed-status,.observed-card-status{font-size:12px;color:#c8e5ee}.observed-dialog h3{margin:8px 0}
+.player-actions .observed-btn{grid-column:1/-1;font-size:13px}

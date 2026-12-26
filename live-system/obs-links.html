@@ -9,7 +9,7 @@
 import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
 const $=id=>document.getElementById(id);
 try{const s=JSON.parse(sessionStorage.getItem("homleague-stage-selection-v1")||"{}");if(Number.isInteger(s.season)&&s.season>0&&s.season<=99)$("season").value=s.season;if(["regular","semifinal","final"].includes(s.stage))$("stage").value=s.stage}catch{}
-if(REHEARSAL){$("season").value=4;$("season").readOnly=true;$("stage").value=new URLSearchParams(location.search).get("stage")||"regular";$("test-link").hidden=true;$("official-link").hidden=false;markRehearsal();document.querySelector(".help-text").textContent="模擬対局専用URLです。本番とは独立して、実際に入力した模擬データを表示します。OBSは通常1920×1080、対局オーバーレイは配信用レイアウトに合わせてください。";}
+if(REHEARSAL){$("season").value=4;$("season").readOnly=true;$("section").max=500000;$("stage").value=new URLSearchParams(location.search).get("stage")||"regular";$("test-link").hidden=true;$("official-link").hidden=false;markRehearsal();document.querySelector(".help-text").textContent="模擬対局専用URLです。本番とは独立して、実際に入力した模擬データを表示します。OBSは通常1920×1080、対局オーバーレイは配信用レイアウトに合わせてください。";}
 const sources=[
  {name:"トーク画面（自動カード）",detail:"次の対戦カード・開催日を自動表示／1920×1080",file:"obs-talk.html",table:true,talk:true},
  {name:"トーク画面（節・試合指定）",detail:"指定した節・試合のカード／終了後も表示",file:"obs-talk.html",table:true,talk:true,section:true},

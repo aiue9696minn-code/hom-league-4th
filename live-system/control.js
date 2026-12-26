@@ -14,15 +14,16 @@ import {
   clearActiveMatch,
   cancelActiveMatch,
   subscribeConnection,subscribeMatch,forceStopRehearsalMatch,resetRehearsalData,openArchivedCorrection,exportMatchBackup
-} from "./firebase-sync.js?v=13";
+} from "./firebase-sync.js?v=14";
 
 import { auth } from "./firebase-config.js";
-import { renderDoraPanel } from "./control-dora.js";
+import { renderDoraPanel } from "./control-dora.js?v=2";
+import {openObservedTiles} from "./control-observed-tiles.js?v=1";
 
 import {
   resetCompetitionSetup,
   readCompetitionSetup
-} from "./competition-setup.js?v=4";
+} from "./competition-setup.js?v=5";
 
 import {
   createRosterFields
@@ -34,7 +35,7 @@ import {
   loadScheduledMatch,
   saveScheduledMatch,
   removeScheduledMatch
-} from "./schedule-sync.js?v=5";
+} from "./schedule-sync.js?v=6";
 
 import {
   signInWithEmailAndPassword,
@@ -55,7 +56,7 @@ import {
   applyDraw,
   correctMatch,
   undo
-} from "./match-engine.js";
+} from "./match-engine.js?v=3";
 
 import {
   calculateWin,
@@ -704,7 +705,9 @@ function renderPlayers(match) {
       <div class="player-actions">
         <button class="riichi-btn">立直</button>
         <button class="open-btn">副露</button>
+        <button class="observed-btn" type="button">待ち・副露牌</button>
       </div>
+      <p class="observed-card-status" hidden></p>
     `;
 
     card.querySelector(".player-seat").textContent =
@@ -761,6 +764,10 @@ function renderPlayers(match) {
 
     };
 
+    const ob=card.querySelector(".observed-btn"),summary=card.querySelector(".observed-card-status");
+    ob.disabled=match.status!=="playing";ob.onclick=()=>openObservedTiles(match,i,execute);
+    const waits=Object.values(player.waits||{}),melds=Object.values(player.melds||{});
+    summary.hidden=!waits.length&&!melds.length;summary.textContent=[waits.length?"待ち "+waits.length+"種":"",melds.length?"副露 "+melds.length+"組":""].filter(Boolean).join(" ／ ");
     $("player-cards").appendChild(card);
 
   });

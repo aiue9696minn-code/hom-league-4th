@@ -1,5 +1,5 @@
 import {withOperationLock,recoverOperationLock} from "./operation-lock.js?v=4";
-import {loadScheduledMatch,matchesScheduledRoster,checkCompetitionRecord} from "./schedule-sync.js?v=5";
+import {loadScheduledMatch,matchesScheduledRoster,checkCompetitionRecord} from "./schedule-sync.js?v=6";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 // HOM.LEAGUE — Firebase Sync v1.4
 import { db, auth } from "./firebase-config.js";
@@ -10,7 +10,7 @@ import {
   onValue,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
-import { createLiveData } from "./match-engine.js";
+import { createLiveData } from "./match-engine.js?v=3";
 import { buildOfficialMatchSummary } from "./match-stats.js?v=2";
 import { OFFICIAL_STAGES } from "./competition-config.js";
 

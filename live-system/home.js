@@ -1,11 +1,11 @@
 import {syncPinnedRank} from "./table-layout.js";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {sortPublicPlayers,matchCardPosition} from "./match-card-format.js?v=1";
-import {stageProgress,teamProgress,progressText} from "./match-progress.js?v=1";
+import {stageProgress,teamProgress,progressText} from "./match-progress.js?v=2";
 import {metricHighlights,decorateMetricCell} from "./stat-highlights.js?v=2";
 import {
   OFFICIAL_STAGES, STAGE_LABELS, getCompetitionSettings, teamRankTier
-} from "./competition-config.js?v=4";
+} from "./competition-config.js?v=5";
 import {
   SEASON3_TEAMS, SEASON3_REGULAR_URL, readSeason3Regular,
   finalCarry, aggregateStage, regularStageRows

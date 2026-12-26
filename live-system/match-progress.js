@@ -1,11 +1,13 @@
 // Shared public match progress: stage totals are configured, never guessed.
-import {getCompetitionSettings} from "./competition-config.js";
+import {getCompetitionSettings} from "./competition-config.js?v=5";
+import {REHEARSAL} from "./data-scope.js?v=1";
 function official(rows,season,stage){
   return (rows||[]).filter(x=>x?.official===true&&x.season===season&&x.stage===stage&&Number.isInteger(x.matchNumber)&&x.matchNumber>0);
 }
 export function stageProgress({season,stage,records=null,settings=null,regular=null}){
   let total=null;
-  if(season===3&&stage==="regular")total=112;
+  if(REHEARSAL)total=null;
+  else if(season===3&&stage==="regular")total=112;
   else if(season===3&&stage==="final")total=16;
   else if(season>3&&settings?.[season]){
     try{

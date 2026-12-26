@@ -14,7 +14,7 @@ import {
   getCompetitionSettings,
   validateSeason,
   buildCompetition
-} from "./competition-config.js?v=4";
+} from "./competition-config.js?v=5";
 
 export { buildCompetition };
 
@@ -146,7 +146,7 @@ function updatePreview() {
 
   $("competition-mode-note").textContent = test
     ? "テスト対局：公式成績には集計されません。"
-    : REHEARSAL ? "模擬対局：テスト専用ランキングに集計されます。本番には反映されません。" : "公式対局：終局記録が自動集計の対象になります。";
+    : REHEARSAL ? "模擬対局：節ごとに第1・第2試合を任意に登録できます。本番には反映されません。" : "公式対局：終局記録が自動集計の対象になります。";
 
   try {
     readCompetitionSetup();
@@ -268,7 +268,7 @@ export function resetCompetitionSetup(table) {
   currentTable = table;
 
   if (!initialized) {
-    if(REHEARSAL){$("competition-season").value=4;$("competition-season").readOnly=true;$("competition-stage").value="regular";}
+    if(REHEARSAL){$("competition-season").value=4;$("competition-season").readOnly=true;$("competition-stage").value="regular";$("competition-section").max=500000;$("schedule-section").max=500000;$("competition-settings-panel").hidden=true;}
     for (const id of [
       "competition-season", "competition-stage", "competition-section", "competition-game"
     ]) {

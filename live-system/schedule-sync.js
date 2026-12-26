@@ -8,7 +8,7 @@ import {
   ref, get, update, onValue, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
-import { OFFICIAL_STAGES,getCompetitionSettings } from "./competition-config.js";
+import { OFFICIAL_STAGES,getCompetitionSettings,REHEARSAL_MATCH_LIMIT } from "./competition-config.js?v=5";
 import {sortPublicPlayers} from "./match-card-format.js?v=1";
 
 export const SCHEDULE_PATH = statsPath("schedule");
@@ -22,7 +22,7 @@ function validDate(value) {
 
 function validId(id) {
   return typeof id === "string" &&
-    /^S\d{1,2}-(?:REGULAR|SEMIFINAL|FINAL)-\d{2,3}$/.test(id);
+    (REHEARSAL?/^S\d{1,2}-(?:REGULAR|SEMIFINAL|FINAL)-\d{2,7}$/:/^S\d{1,2}-(?:REGULAR|SEMIFINAL|FINAL)-\d{2,3}$/).test(id);
 }
 
 function requireAuth() {
@@ -35,7 +35,7 @@ export function buildScheduledMatch(competition, table, date, time, players) {
   if (official !== true ||
       !Number.isInteger(season) || season < 1 || season > 99 ||
       !OFFICIAL_STAGES.includes(stage) ||
-      !Number.isInteger(matchNumber) || matchNumber < 1 || matchNumber > 999 ||
+      !Number.isInteger(matchNumber) || matchNumber < 1 || matchNumber > (REHEARSAL?REHEARSAL_MATCH_LIMIT:999) ||
       matchId !== `S${season}-${stage.toUpperCase()}-${String(matchNumber).padStart(2, "0")}` ||
       !["A", "B"].includes(table)) {
     throw new Error("公式戦の試合設定を選択してください");
@@ -97,7 +97,7 @@ export async function checkCompetitionRecord(record){
  const data=(await get(ref(db,statsPath("competitionSettings")+"/"+record.season))).val();
  const stage=getCompetitionSettings(record.season,data).stages[record.stage];
  if(!stage?.enabled||record.matchNumber>stage.maxMatches)throw Error("現在の大会設定に合わない試合です");
- if(record.season>=4&&record.stage==="regular"&&Array.isArray(data?.teamRoster)&&record.players.some(p=>!data.teamRoster.some(t=>t.teamId===p.teamId)))throw Error("今シーズンの参加チームに登録されていない選手がいます");
+ if(!REHEARSAL&&record.season>=4&&record.stage==="regular"&&Array.isArray(data?.teamRoster)&&record.players.some(p=>!data.teamRoster.some(t=>t.teamId===p.teamId)))throw Error("今シーズンの参加チームに登録されていない選手がいます");
 }
 async function checkScheduleWrite(id,expected){
  const [a,b,archive,old]=await Promise.all([get(ref(db,activePath("A"))),get(ref(db,activePath("B"))),get(ref(db,archivePath(id))),loadScheduledMatch(id)]);

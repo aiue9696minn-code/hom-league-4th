@@ -1,12 +1,14 @@
 import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {formatObsRound,renderObsRound} from "./obs-round-format.js?v=2";
+import {createTile} from "./mahjong-tiles.js";
+import {normalizeObserved} from "./observed-tiles.js?v=1";
 // HOM.LEAGUE
 // OBS Bottom Engine v1.1
 
 import {
   subscribeLive,
   subscribeConnection
-} from "./firebase-sync.js?v=6";
+} from "./firebase-sync.js?v=14";
 import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
 
 import {
@@ -22,7 +24,10 @@ const table =
 const WINDS = ["東", "南", "西", "北"];
 
 const SHOW_MS = 7000;
-const FADE_MS = 300;
+const FADE_MS = 280;
+const SCORE_MS=850;
+const SHOW_TILES=new URLSearchParams(location.search).get("tiles")!=="0";
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let initialized = false;
 let previousMatch = "";
@@ -125,11 +130,13 @@ const cards = WINDS.map(() => {
     </div>
 
     <div class="player-score"></div>
+    <div class="score-delta" hidden></div>
+    <div class="tile-strip" hidden></div>
   `;
 
   card.addEventListener(
     "animationend",
-    () => card.classList.remove("riichi-enter")
+    e => {if(e.animationName==="flag-enter")card.classList.remove("riichi-enter","open-enter")}
   );
 
   $("players").append(card);
@@ -142,7 +149,7 @@ const cards = WINDS.map(() => {
 // 持ち点・最終ポイント表示
 // ====================
 
-function renderScore(score, player, result) {
+function renderScoreValue(score, player, result) {
 
   const validFinal =
     result?.rank != null &&
@@ -213,6 +220,68 @@ function renderScore(score, player, result) {
 }
 
 // ====================
+// Score count: keep the previous visible score during win graphics and count
+// toward the authoritative value when the score view returns.
+// ====================
+const scoreStates=new Map();
+function scoreVisible(){return target==="score"&&$("score-view").classList.contains("active")}
+function stopCount(st){if(st.frame)cancelAnimationFrame(st.frame);st.frame=0;st.running=false;clearTimeout(st.hideTimer);}
+function flushScore(score){
+  const st=scoreStates.get(score);if(!st||!scoreVisible())return;
+  const delta=score.parentElement.querySelector(".score-delta");
+  if(st.running&&st.goal===st.value)return;
+  if(st.shown===st.value&&st.renderedFinal===!!st.result&&st.finalSignature===JSON.stringify(st.result))return;
+  if(st.shown===st.value||!Number.isFinite(st.shown)||!Number.isFinite(st.value)||reduced){
+    stopCount(st);delta.hidden=true;
+    st.shown=st.value;renderScoreValue(score,{score:st.value},st.result);st.renderedFinal=!!st.result;st.finalSignature=JSON.stringify(st.result);return;
+  }
+  stopCount(st);
+  const start=st.shown,goal=st.value,diff=goal-start;
+  st.goal=goal;st.running=true;st.renderedFinal=false;
+  delta.textContent=(diff>0?"+":"")+fmt(diff);delta.className="score-delta "+(diff>0?"gain":"loss");delta.hidden=false;
+  const started=performance.now();let last=-Infinity;
+  function tick(now){
+    if(!scoreVisible()){st.frame=0;st.running=false;return;}
+    const p=Math.min(1,(now-started)/SCORE_MS);
+    if(now-last>=30||p===1){last=now;st.shown=Math.round(start+diff*(1-Math.pow(1-p,3)));renderScoreValue(score,{score:st.shown},null);}
+    if(p<1){st.frame=requestAnimationFrame(tick);return;}
+    st.frame=0;st.running=false;st.shown=goal;renderScoreValue(score,{score:goal},st.result);
+    st.renderedFinal=!!st.result;st.finalSignature=JSON.stringify(st.result);
+    st.hideTimer=setTimeout(()=>{delta.hidden=true},850);
+  }
+  st.frame=requestAnimationFrame(tick);
+}
+function renderScore(score,player,result,matchId){
+  const id=String(matchId)+"|"+String(player.id??"");
+  const value=player.score==null?null:Number(player.score);
+  let st=scoreStates.get(score);
+  if(!st||st.id!==id){
+    if(st)stopCount(st);
+    score.parentElement.querySelector(".score-delta").hidden=true;
+    st={id,shown:value,value,result,frame:0,running:false,renderedFinal:!!result,finalSignature:JSON.stringify(result)};
+    scoreStates.set(score,st);renderScoreValue(score,{score:value},result);return;
+  }
+  st.value=value;st.result=result;
+  if(scoreVisible())flushScore(score);
+}
+function flushScores(){for(const score of scoreStates.keys())flushScore(score)}
+function renderObserved(card,p,playing){
+  const strip=card.querySelector(".tile-strip");
+  let info={waits:[],melds:[]};if(SHOW_TILES&&playing)try{info=normalizeObserved({waits:p.waits,melds:p.melds})}catch{}
+  const signature=JSON.stringify(info);
+  if(strip.dataset.signature===signature)return info.melds.length;
+  strip.dataset.signature=signature;strip.replaceChildren();
+  for(const [label,groups] of [["待ち",info.waits.length?[{tiles:info.waits}]:[]],["副露",info.melds]]){
+    if(!groups.length)continue;
+    const row=document.createElement("div");row.className="observed-line";
+    const name=document.createElement("span");name.textContent=label;name.className="observed-label";row.append(name);
+    for(const g of groups){const tiles=document.createElement("span");tiles.className="observed-tiles";for(const id of g.tiles)tiles.append(createTile(id,26));row.append(tiles)}
+    strip.append(row);
+  }
+  strip.hidden=!strip.childElementCount;return info.melds.length;
+}
+
+// ====================
 // 選手カード更新
 // ====================
 
@@ -249,6 +318,13 @@ function renderPlayers(
 
     const wasRiichi =
       card.classList.contains("riichi");
+    const wasOpen=card.classList.contains("open");
+    const oldMelds=Number(card.dataset.melds||0);
+    renderObserved(card,p,playing);const melds=playing?Object.values(p.melds||{}).length:0;card.dataset.melds=String(melds);
+    const open=playing&&p.open===true;
+    card.classList.toggle("open",open);
+    if(!sameMatch||!open)card.classList.remove("open-enter");
+    if(sameMatch&&open&&(!wasOpen||melds>oldMelds)){card.classList.remove("open-enter");void card.offsetWidth;card.classList.add("open-enter");}
 
     const dealer =
       playing && p.seat === "東";
@@ -305,7 +381,8 @@ function renderPlayers(
     renderScore(
       score,
       p,
-      result
+      result,
+      data?.matchId||""
     );
 
     card.querySelector(".dealer-flag").hidden =
@@ -318,6 +395,7 @@ function renderPlayers(
       !(playing && p.open === true);
 
   });
+  $("players").classList.toggle("has-observed",cards.some(c=>!c.querySelector(".tile-strip").hidden));
 
 }
 
@@ -490,6 +568,7 @@ function switchView(
     $(next + "-view").classList.add(
       "active"
     );
+    if(next==="score")flushScores();
 
     if (next === "win") {
 
@@ -583,14 +662,7 @@ function receive(data) {
 
   if (newFinal && newWin) {
 
-    // 最終局の和了を先に表示
-
-    renderPlayers(
-      data,
-      sameMatch,
-      false
-    );
-
+    // 最終局の和了を先に表示し、次の素点表示で加算する。
     switchView("win", () => {
 
       renderWin(hand, data);
@@ -603,6 +675,7 @@ function receive(data) {
       );
 
     });
+    renderPlayers(data,sameMatch,false);
 
   } else if (newFinal) {
 
@@ -622,39 +695,9 @@ function receive(data) {
     );
 
   } else {
-
-    renderPlayers(
-      data,
-      sameMatch
-    );
-
-    if (!sameMatch) {
-
-      switchView("score");
-
-    } else if (key !== previousHand) {
-
-      if (newWin) {
-
-        switchView(
-
-          "win",
-
-          () => renderWin(
-            hand,
-            data
-          )
-
-        );
-
-      } else {
-
-        switchView("score");
-
-      }
-
-    }
-
+    if(newWin)switchView("win",()=>renderWin(hand,data));
+    renderPlayers(data,sameMatch);
+    if(!sameMatch||(!newWin&&key!==previousHand))switchView("score");
   }
 
   previousMatch = match;

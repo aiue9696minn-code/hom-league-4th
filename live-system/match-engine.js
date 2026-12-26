@@ -7,6 +7,8 @@ import {
   calculateDraw
 } from "./mahjong-engine.js";
 
+import {normalizeObserved} from "./observed-tiles.js?v=1";
+
 export const WINDS = ["東", "南", "西", "北"];
 export const RANK_POINTS = [50, 10, -10, -30];
 export const RETURN_SCORE = 30000;
@@ -51,7 +53,9 @@ export function createMatch(players) {
       seat: WINDS[i],
       score: RULES.initialScore,
       riichi: false,
-      open: false
+      open: false,
+      waits: [],
+      melds: []
     })),
 
     hands: [],
@@ -126,6 +130,8 @@ export function resetHandStates(match) {
   match.players.forEach(player => {
     player.riichi = false;
     player.open = false;
+    player.waits = [];
+    player.melds = [];
   });
 
   return match;
@@ -187,6 +193,7 @@ export function toggleRiichi(match, index) {
 
   if (player.riichi) {
     player.riichi = false;
+    player.waits = [];
     player.score += RULES.riichiDeposit;
     match.kyotaku--;
   } else {
@@ -213,7 +220,19 @@ export function toggleOpen(match, index) {
   saveHistory(match);
 
   player.open = !player.open;
+  player.waits = [];
+  if(!player.open)player.melds=[];
 
+  return match;
+}
+
+// Confirmed spectator metadata; no concealed hand is transmitted or archived here.
+export function setObservedTiles(match,index,info){
+  assertPlaying(match);assertPlayer(index);
+  const p=match.players[index],data=normalizeObserved(info);
+  if(p.riichi&&data.melds.length)throw Error("立直中は明示的な副露牌を登録できません");
+  if(JSON.stringify(normalizeObserved({waits:p.waits,melds:p.melds}))===JSON.stringify(data))return match;
+  saveHistory(match);p.waits=data.waits;p.melds=data.melds;if(data.melds.length)p.open=true;
   return match;
 }
 
@@ -618,6 +637,7 @@ export function correctMatch(match, correction) {
     next.honba !== match.honba
   ) {
     next.doraIndicators = [];
+    next.players.forEach(p=>{p.waits=[];p.melds=[];});
   }
 
   saveHistory(match);
@@ -650,7 +670,9 @@ export function createLiveData(match) {
       seat: p.seat,
       score: p.score,
       riichi: p.riichi,
-      open: p.open
+      open: p.open,
+      waits: match.status==="playing" ? Object.values(p.waits||{}) : [],
+      melds: match.status==="playing" ? Object.values(p.melds||{}) : []
     })),
 
     lastHand: match.hands.length

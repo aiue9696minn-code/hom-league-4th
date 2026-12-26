@@ -9,7 +9,7 @@ import {
 
 import {
   setDoraIndicators
-} from "./match-engine.js";
+} from "./match-engine.js?v=3";
 
 // ====================
 // 共通処理
