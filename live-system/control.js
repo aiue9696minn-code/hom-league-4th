@@ -1,3 +1,4 @@
+import {getDisplayYakuNames} from "./yaku-display.js?v=2";
 import {recoverOperationLock} from "./operation-lock.js?v=1";
 import {sendObsCue} from "./obs-cue-sync.js?v=1";
 import {OBS_CUE_TARGETS} from "./obs-cue-scope.js?v=1";
@@ -1872,32 +1873,7 @@ function createHistoryRow(hand) {
 
     }
 
-    const yakuNames =
-      result.yaku.map(yaku => yaku.name);
-
-    if (result.dora) {
-
-      yakuNames.push(
-        `ドラ${result.dora}`
-      );
-
-    }
-
-    if (result.aka) {
-
-      yakuNames.push(
-        `赤ドラ${result.aka}`
-      );
-
-    }
-
-    if (result.ura) {
-
-      yakuNames.push(
-        `裏ドラ${result.ura}`
-      );
-
-    }
+    const yakuNames = getDisplayYakuNames(result);
 
     row.appendChild(
       element(

@@ -3,9 +3,48 @@ import {startPublicFeed,readPublic} from "./public-stats-feed.js?v=4";
 import {SEASON3_TEAMS,SEASON3_REGULAR_URL} from "./standings-engine.js?v=2";
 import {SEASON3_HAND_URL} from "./season3-live-regular.js?v=2";
 import {readLegacyMatchDetails,isMatchSummary,readDetail} from "./match-detail-engine.js?v=1";
+import {FIELDS,getFilterOptions,matchesFilter,matchLabel} from "./match-data-filter.js";
 const $=id=>document.getElementById(id),node=(tag,text,cls)=>{let e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
 const params=new URLSearchParams(location.search);
 let season=REHEARSAL?4:Number(params.get("season"))||3,stage=["regular","semifinal","final"].includes(params.get("stage"))?params.get("stage"):"regular",chosen=params.get("match")||"",legacy=[],official=[],status1="公式成績取得中…",status2="3期REGULAR取得中…",busy=false,model=null,hidden=new Set();
+const filters=Object.fromEntries(FIELDS.map(([key])=>[key,new Set(params.getAll("filter-"+key))]));
+let allParticipants=params.get("participants")==="all";
+const filterControls=new Map();
+for(const [key,label] of FIELDS){
+ const d=node("details",null,"md-filter-field"),summary=node("summary",label),list=node("div",null,"md-filter-options");
+ d.append(summary,list);$("filters").append(d);filterControls.set(key,{summary,list,signature:null,label});
+}
+function clearFilters(){for(const [key] of FIELDS)filters[key].clear();allParticipants=false;}
+function renderFilters(scope,items){
+ const options=getFilterOptions(scope);
+ for(const [key] of FIELDS){
+  const {summary,list,label}=filterControls.get(key),selected=filters[key];
+  const choices=[...options[key]];
+  for(const value of selected)if(!choices.some(([v])=>v===value))choices.push([value,value+"（該当なし）"]);
+  summary.textContent=label+" / "+(selected.size?selected.size+"件選択":"すべて");
+  const signature=JSON.stringify(choices);
+  if(filterControls.get(key).signature!==signature){
+   list.replaceChildren(...choices.map(([value,text])=>{
+    const l=node("label",null,"md-filter-option"),i=node("input");i.type="checkbox";i.value=value;i.checked=selected.has(value);
+    i.onchange=()=>{if(i.checked)selected.add(value);else selected.delete(value);render();};l.append(i,node("span",text));return l;
+   }));
+   if(!choices.length)list.append(node("p","選択肢なし","hint"));
+   filterControls.get(key).signature=signature;
+  }else for(const i of list.querySelectorAll("input"))i.checked=selected.has(i.value);
+ }
+ $("filter-all").checked=allParticipants;
+ $("filter-count").textContent=items.length+" / "+scope.length+" 試合";
+ const old=$("filter-results").scrollTop;
+ const rows=items.slice().reverse().map(m=>{
+  const b=node("button",null,"md-filter-match");b.type="button";b.setAttribute("aria-pressed",String(m.matchId===chosen));
+  b.append(node("strong",matchLabel(m)),node("span",m.players.map(p=>p.name).join(" / ")));
+  b.onclick=()=>{chosen=m.matchId;render();$("title").scrollIntoView({block:"start",behavior:"smooth"});};return b;
+ });
+ $("filter-results").replaceChildren(...(rows.length?rows:[node("p","条件に一致する試合がありません。","matchdata-empty")]));
+ $("filter-results").scrollTop=old;
+}
+$("filter-reset").onclick=()=>{clearFilters();render();};
+$("filter-all").onchange=()=>{allParticipants=$("filter-all").checked;render();};
 if(!Number.isInteger(season)||season<3||season>99)season=3;
 const labels={regular:"REGULAR",semifinal:"SEMI FINAL",final:"FINAL"};
 const colors=["#f4a8ce","#93dcf0","#f0cc70","#91dfab"],finite=v=>typeof v==="number"&&Number.isFinite(v);
@@ -14,14 +53,7 @@ const rate=(a,b)=>finite(a)&&finite(b)&&b>0?(a/b*100).toFixed(1)+"%":"—";
 const average=(a,b)=>finite(a)&&finite(b)&&b>0?integer(a/b):"—";
 const color=(p,i)=>/^#[0-9a-f]{6}$/i.test(p.teamColor||"")?p.teamColor:SEASON3_TEAMS[p.teamName]?.color||colors[i];
 function chartColor(p,i){const c=color(p,i);const rgb=c.slice(1).match(/../g).map(v=>parseInt(v,16));if(Math.max(...rgb)<145)return "#"+rgb.map(v=>Math.round(v*.65+255*.35).toString(16).padStart(2,"0")).join("");return c;}
-function matchLabel(m){
-  if(m.season===3&&m.stage==="regular"){
-    const offset=(m.matchNumber-1)%4;const local=m.section<25?Math.floor(offset/2)+1:offset%2+1;
-    return "第"+m.section+"節 "+(m.table?m.table+"卓 ":"")+"第"+local+"試合";
-  }
-  return "第"+Math.ceil(m.matchNumber/2)+"節 第"+((m.matchNumber-1)%2+1)+"試合"+(m.table?" "+m.table+"卓":"");
-}
-function url(){const u=new URL(location.href);u.searchParams.set("season",season);u.searchParams.set("stage",stage);if(chosen)u.searchParams.set("match",chosen);else u.searchParams.delete("match");history.replaceState(null,"",u);}
+function url(){const u=new URL(location.href);u.searchParams.set("season",season);u.searchParams.set("stage",stage);if(chosen)u.searchParams.set("match",chosen);else u.searchParams.delete("match");for(const [k] of FIELDS){u.searchParams.delete("filter-"+k);for(const v of filters[k])u.searchParams.append("filter-"+k,v);}if(allParticipants)u.searchParams.set("participants","all");else u.searchParams.delete("participants");history.replaceState(null,"",u);}
 function empty(id,message){$(id).replaceChildren(node("p",message,"matchdata-empty"));}
 function table(id,headers,rows){
   const t=node("table"),h=node("thead"),hr=node("tr");headers.forEach(v=>hr.append(node("th",v)));h.append(hr);const b=node("tbody");
@@ -46,7 +78,7 @@ function renderChart(){
   table("hands",["局","結果",...players.map(p=>p.name)],steps.slice(1).map(s=>[s.label,s.result||"—",...s.scores.map(integer)]));
 }
 function renderMatch(){
-  if(!model){$("title").textContent="試合結果";$("handcount").textContent="";for(const id of ["results","stats","chart","hands"])empty(id,"確定試合がありません。");$("legend").replaceChildren();return;}
+  if(!model){$("title").textContent="試合結果";$("handcount").textContent="";for(const id of ["results","stats","chart","hands"])empty(id,"表示できる確定試合がありません。");$("legend").replaceChildren();return;}
   const players=[...model.players].sort((a,b)=>a.rank-b.rank||b.score-a.score),rows=players.map((p,i)=>{
     const c=node("div",null,"matchdata-card");c.classList.toggle("light-team",String(p.teamName||"").trim().toLowerCase()==="mavericks");c.style.setProperty("--match-team",color(p,i));
     c.append(node("strong",p.rank+"位","matchdata-rank"),node("span",p.name,"matchdata-name"),node("span",p.teamName,"matchdata-team"),node("strong",integer(p.score)+" 点","matchdata-score"),node("strong",point(p.points10),"matchdata-point"));return c;});
@@ -61,14 +93,16 @@ function render(){
   const stages=["regular",...(all.some(m=>m.season===season&&m.stage==="semifinal")||stage==="semifinal"?["semifinal"]:[]),"final"];
   if(!stages.includes(stage))stage="regular";
   $("stage").replaceChildren(...stages.map(s=>new Option(labels[s],s)));$("stage").value=stage;
-  const items=all.filter(m=>m.season===season&&m.stage===stage).sort((a,b)=>a.matchNumber-b.matchNumber);
+  const scope=all.filter(m=>m.season===season&&m.stage===stage).sort((a,b)=>a.matchNumber-b.matchNumber);
+  const items=scope.filter(m=>matchesFilter(m,filters,allParticipants));
   if(items.length&&!items.some(m=>m.matchId===chosen))chosen=items.at(-1)?.matchId||"";
+  if(!items.length&&scope.length)chosen="";
   if(model?.matchId!==chosen)hidden.clear();model=items.find(m=>m.matchId===chosen);$("match").replaceChildren(...items.map(m=>new Option(matchLabel(m),m.matchId)));$("match").disabled=!items.length;$("match").value=chosen;
   $("status").textContent=status1+" ／ "+status2+" ／ "+items.length+"試合";
-  url();renderMatch();
+  renderFilters(scope,items);url();renderMatch();
 }
-$("season").onchange=()=>{season=Number($("season").value);stage="regular";chosen="";render()};
-$("stage").onchange=()=>{stage=$("stage").value;chosen="";render()};
+$("season").onchange=()=>{season=Number($("season").value);stage="regular";chosen="";clearFilters();render()};
+$("stage").onchange=()=>{stage=$("stage").value;chosen="";clearFilters();render()};
 $("match").onchange=()=>{chosen=$("match").value;render()};
 startPublicFeed({keys:["results"],onData(k,records,live){
   const values=records.filter(m=>!(m.season===3&&m.stage==="regular")&&m.official===true);

@@ -4,7 +4,7 @@ import {matchCardPosition} from "./match-card-format.js?v=3";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {
   getDisplayYakuNames
-} from "./yaku-display.js";
+} from "./yaku-display.js?v=2";
 // HOM.LEAGUE 4th Season
 // Live Display Engine v1.3
 

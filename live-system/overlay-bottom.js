@@ -11,7 +11,7 @@ import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
 
 import {
   getDisplayYakuNames
-} from "./yaku-display.js";
+} from "./yaku-display.js?v=2";
 
 const $ = id => document.getElementById(id);
 

@@ -1,4 +1,4 @@
-// HOM.LEAGUE - Yaku Display v1.0
+// HOM.LEAGUE - Yaku Display v1.1
 
 import {
   YAKU,
@@ -15,16 +15,6 @@ const byName = new Map(
   definitions.map(y => [y.name, y])
 );
 
-// 最優先で表示する役
-
-const FIRST = {
-  riichi: 0,
-  double_riichi: 0,
-  ippatsu: 1,
-  tsumo: 2,
-  pinfu: 3
-};
-
 // 役牌の表示順
 
 const HONOR = [
@@ -38,6 +28,9 @@ const HONOR = [
   "hatsu",
   "chun"
 ];
+
+// HOM.LEAGUEの読み上げ順。残りは飜数降順、ドラは末尾。
+const FIRST = new Map(["riichi","double_riichi","ippatsu","haitei","houtei","tsumo","tanyao",...HONOR,"pinfu","sanshoku","sanshoku_doukou","honitsu","chinitsu"].map((id,i)=>[id,i]));
 
 // 同じ飜数の場合の表示順
 
@@ -100,7 +93,8 @@ function normalize(entry, index) {
     byName.get(obj.name) ||
     byId.get(obj.name);
 
-  const id = obj.id || def?.id || "";
+  const aliases = {"ツモ":"tsumo","三色":"sanshoku","純チャン":"junchan","チャンタ":"chanta","タンヤオ":"tanyao","ホンイツ":"honitsu","チンイツ":"chinitsu"};
+  const id = obj.id || def?.id || aliases[obj.name] || "";
 
   const name =
     LABELS[id] ||
@@ -110,13 +104,13 @@ function normalize(entry, index) {
   if (!name) return null;
 
   const han = Number(
-    obj.han ?? def?.closed ?? 99
+    obj.han ?? def?.closed ?? byId.get(id)?.closed ?? 0
   );
 
   return {
     id,
     name,
-    han: Number.isFinite(han) ? han : 99,
+    han: Number.isFinite(han) ? han : 0,
     index
   };
 
@@ -136,8 +130,8 @@ function sortHan(y) {
 
 function compare(a, b) {
 
-  const aFirst = FIRST[a.id] ?? 99;
-  const bFirst = FIRST[b.id] ?? 99;
+  const aFirst = FIRST.get(a.id) ?? 99;
+  const bFirst = FIRST.get(b.id) ?? 99;
 
   if (aFirst !== bFirst) {
 
@@ -151,7 +145,7 @@ function compare(a, b) {
 
   }
 
-  return sortHan(a) - sortHan(b) ||
+  return sortHan(b) - sortHan(a) ||
 
     (normalIndex.get(a.id) ?? 999) -
     (normalIndex.get(b.id) ?? 999) ||
