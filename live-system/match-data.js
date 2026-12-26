@@ -1,9 +1,10 @@
+import {historicalMatches} from "./historical-match-archive.js";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {startPublicFeed,readPublic} from "./public-stats-feed.js?v=4";
 import {SEASON3_TEAMS,SEASON3_REGULAR_URL} from "./standings-engine.js?v=2";
 import {SEASON3_HAND_URL} from "./season3-live-regular.js?v=2";
 import {readLegacyMatchDetails,isMatchSummary,readDetail} from "./match-detail-engine.js?v=1";
-import {FIELDS,getFilterOptions,matchesFilter,matchLabel} from "./match-data-filter.js";
+import {FIELDS,getFilterOptions,matchesFilter,matchLabel} from "./match-data-filter.js?v=2";
 const $=id=>document.getElementById(id),node=(tag,text,cls)=>{let e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
 const params=new URLSearchParams(location.search);
 let season=REHEARSAL?4:Number(params.get("season"))||3,stage=["regular","semifinal","final"].includes(params.get("stage"))?params.get("stage"):"regular",chosen=params.get("match")||"",legacy=[],official=[],status1="公式成績取得中…",status2="3期REGULAR取得中…",busy=false,model=null,hidden=new Set();
@@ -45,8 +46,8 @@ function renderFilters(scope,items){
 }
 $("filter-reset").onclick=()=>{clearFilters();render();};
 $("filter-all").onchange=()=>{allParticipants=$("filter-all").checked;render();};
-if(!Number.isInteger(season)||season<3||season>99)season=3;
-const labels={regular:"REGULAR",semifinal:"SEMI FINAL",final:"FINAL"};
+if(!Number.isInteger(season)||season<1||season>99)season=3;
+const labels={archive:"収録全試合",regular:"REGULAR",semifinal:"SEMI FINAL",final:"FINAL"};
 const colors=["#f4a8ce","#93dcf0","#f0cc70","#91dfab"],finite=v=>typeof v==="number"&&Number.isFinite(v);
 const integer=v=>finite(v)?Math.round(v).toLocaleString("ja-JP"):"—",point=v=>finite(v)?(v>0?"+":"")+(v/10).toFixed(1)+" pt":"—";
 const rate=(a,b)=>finite(a)&&finite(b)&&b>0?(a/b*100).toFixed(1)+"%":"—";
@@ -82,23 +83,25 @@ function renderMatch(){
   const players=[...model.players].sort((a,b)=>a.rank-b.rank||b.score-a.score),rows=players.map((p,i)=>{
     const c=node("div",null,"matchdata-card");c.classList.toggle("light-team",String(p.teamName||"").trim().toLowerCase()==="mavericks");c.style.setProperty("--match-team",color(p,i));
     c.append(node("strong",p.rank+"位","matchdata-rank"),node("span",p.name,"matchdata-name"),node("span",p.teamName,"matchdata-team"),node("strong",integer(p.score)+" 点","matchdata-score"),node("strong",point(p.points10),"matchdata-point"));return c;});
-  $("title").textContent=matchLabel(model);$("handcount").textContent=finite(model.recordedHands)?model.recordedHands+"局":"局数未確認";
+  $("title").textContent=matchLabel(model);$("handcount").textContent=(finite(model.recordedHands)?model.recordedHands+"局":"局数未確認")+(model.partial?" ／ 西家の記録なし":"");
   $("results").replaceChildren(...rows);
-  const fields=[["和了数",p=>integer(p.wins)],["放銃数",p=>integer(p.deals)],["立直回数",p=>integer(p.riichiCount)],["副露局数",p=>integer(p.openRounds)],["和了率",p=>rate(p.wins,p.rounds)],["放銃率",p=>rate(p.deals,p.rounds)],["立直率",p=>rate(p.riichiCount,p.rounds)],["副露率",p=>rate(p.openRounds,p.rounds)],["平均和了打点",p=>average(p.winPointsRecorded,p.wins)],["平均放銃打点",p=>average(p.dealPoints,p.deals)]];
+  const fields=[["和了数",p=>integer(p.wins)],["放銃数",p=>integer(p.deals)],["立直回数",p=>integer(p.riichiCount)],["副露局数",p=>integer(p.openRounds)],["和了率",p=>rate(p.wins,p.rounds)],["放銃率",p=>rate(p.deals,p.rounds)],["立直率",p=>rate(p.riichiCount,p.rounds)],["副露率",p=>rate(p.openRounds,p.rounds)],[model.archive?"平均和了打点（総合）":"平均和了打点",p=>average(model.archive?p.winPointsTotal:p.winPointsRecorded,p.wins)],["平均放銃打点",p=>average(p.dealPoints,p.deals)]];
+  if(model.archive)fields.push(["立直和了率",p=>rate(p.riichiWins,p.riichiCount)],["立直放銃率",p=>rate(p.riichiDeals,p.riichiCount)],["平均和了打点（基本）",p=>average(p.winPointsBase,p.wins)],["流局時テンパイ率",p=>rate(p.tenpaiDraws,p.draws)]);
+  $("stats-note").textContent=model.archive?"1・2期は原本の和了点数（総合・基本）を区別して表示。未収録・整合しない項目は — です。":"平均打点は記録された和了点（本場込み、供託除外）。未収録・未確認の項目は — です。";
   table("stats",["項目",...players.map(p=>p.name)],fields.map(([k,f])=>[k,...players.map(f)]));renderChart();
 }
 function render(){
-  const all=[...legacy,...official],seasons=(REHEARSAL?[4]:[...new Set([3,4,season,...all.map(m=>m.season)])]).sort((a,b)=>a-b);
-  $("season").replaceChildren(...seasons.map(s=>new Option(REHEARSAL?"模擬対局":s+(s===3?"rd":"th")+" Season",s)));$("season").value=season;$("season").disabled=REHEARSAL;
-  const stages=["regular",...(all.some(m=>m.season===season&&m.stage==="semifinal")||stage==="semifinal"?["semifinal"]:[]),"final"];
-  if(!stages.includes(stage))stage="regular";
+  const all=[...(REHEARSAL?[]:historicalMatches),...legacy,...official],seasons=(REHEARSAL?[4]:[...new Set([1,2,3,4,season,...all.map(m=>m.season)])]).sort((a,b)=>a-b);
+  $("season").replaceChildren(...seasons.map(s=>new Option(REHEARSAL?"模擬対局":s+({1:"st",2:"nd",3:"rd"}[s]||"th")+" Season",s)));$("season").value=season;$("season").disabled=REHEARSAL;
+  const stages=season<3?["archive"]:["regular",...(all.some(m=>m.season===season&&m.stage==="semifinal")||stage==="semifinal"?["semifinal"]:[]),"final"];
+  if(!stages.includes(stage))stage=stages[0];
   $("stage").replaceChildren(...stages.map(s=>new Option(labels[s],s)));$("stage").value=stage;
   const scope=all.filter(m=>m.season===season&&m.stage===stage).sort((a,b)=>a.matchNumber-b.matchNumber);
   const items=scope.filter(m=>matchesFilter(m,filters,allParticipants));
   if(items.length&&!items.some(m=>m.matchId===chosen))chosen=items.at(-1)?.matchId||"";
   if(!items.length&&scope.length)chosen="";
   if(model?.matchId!==chosen)hidden.clear();model=items.find(m=>m.matchId===chosen);$("match").replaceChildren(...items.map(m=>new Option(matchLabel(m),m.matchId)));$("match").disabled=!items.length;$("match").value=chosen;
-  $("status").textContent=status1+" ／ "+status2+" ／ "+items.length+"試合";
+  $("status").textContent=season<3?"過去の試合別集計 ／ "+items.length+"試合（節・試合順・卓・局別明細は未収録"+(season===2?"、対局ID16・23は西家欠損":"")+"）":status1+" ／ "+status2+" ／ "+items.length+"試合";
   renderFilters(scope,items);url();renderMatch();
 }
 $("season").onchange=()=>{season=Number($("season").value);stage="regular";chosen="";clearFilters();render()};

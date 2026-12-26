@@ -1,3 +1,4 @@
+import {historicalMatches} from "./historical-match-archive.js";
 import {startPublicFeed,readPublic} from "./public-stats-feed.js?v=2";
 import {SEASON3_REGULAR_URL,readSeason3Regular} from "./standings-engine.js?v=2";
 import {SEASON3_HAND_URL,buildRegularLive} from "./season3-live-regular.js?v=2";
@@ -7,7 +8,7 @@ const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
 const qs=new URLSearchParams(location.search);
 let season=Number(qs.get("season"))||3,scope=["regular","post","career"].includes(qs.get("scope"))?qs.get("scope"):"regular";
-if(!Number.isInteger(season)||season<3||season>99)season=3;
+if(!Number.isInteger(season)||season<1||season>99)season=3;
 let regular=null,legacyGames=[],official=[],raw=[],officialStatus="公式成績取得中…",legacyStatus="3期REGULAR取得中…",busy=false;
 let players=[],games=[],matrix=new Map(),selected=["","","",""],chosenPair=null;
 const palette=["#f5a8d0","#94d9ed","#eac36b","#8bd7a7"];
@@ -61,17 +62,18 @@ function renderMatrix(){
   if(!chosenPair)$("pair-detail").textContent="マスを選ぶと対戦結果の内訳を確認できます。";
 }
 function render(){
-  const seasons=[...new Set([3,4,season,...official.map(m=>m.season)])].sort((a,b)=>a-b);
-  $("season").replaceChildren(...seasons.map(n=>new Option(n+(n===3?"rd":"th")+" Season",n)));
+  const seasons=[...new Set([1,2,3,4,season,...official.map(m=>m.season)])].sort((a,b)=>a-b);
+  $("season").replaceChildren(...seasons.map(n=>new Option(n+({1:"st",2:"nd",3:"rd"}[n]||"th")+" Season",n)));
   $("season").value=season;$("season").disabled=scope==="career";
-  document.querySelectorAll("[data-scope]").forEach(b=>b.setAttribute("aria-pressed",String(scope===b.dataset.scope)));
+  if(season<3&&scope==="post")scope="regular";
+  document.querySelectorAll("[data-scope]").forEach(b=>{b.setAttribute("aria-pressed",String(scope===b.dataset.scope));b.disabled=season<3&&scope!=="career"&&b.dataset.scope==="post";if(b.dataset.scope==="regular")b.textContent=season<3&&scope!=="career"?"収録全試合":"REGULAR";});
   try{
-    games=selectMatches({scope,season,legacyGames,official});
-    players=getScopePlayers({scope,season,games,regular,careerRows:scope==="career"?getHistoricalRanking("all"):[]}).sort((a,b)=>a.name.localeCompare(b.name,"ja"));
+    games=scope==="career"?[...historicalMatches,...selectMatches({scope,season,legacyGames,official})]:season<3?historicalMatches.filter(m=>m.season===season):selectMatches({scope,season,legacyGames,official});
+    players=(scope==="career"||season>=3?getScopePlayers({scope,season,games,regular,careerRows:scope==="career"?getHistoricalRanking("all"):[]}):getHistoricalRanking(season).map(p=>({...p,id:p.playerId,fourthAvoidance:p.fourthAvoidanceRate}))).sort((a,b)=>a.name.localeCompare(b.name,"ja"));
     matrix=headToHead(games);selected=selected.map(id=>players.some(p=>p.id===id)?id:"");
     if(!selected.some(Boolean)&&players.length)selected[0]=players[0].id;
     $("status").textContent=officialStatus+" ／ "+legacyStatus+" ／ "+players.length+"人";
-    $("coverage").textContent=(scope==="career"?"歴代成績は1期以降、対戦表は取得できた3期REGULAR以降の試合のみ（1・2期の同卓明細は未収録）。":scope==="post"?"SEMI FINALとFINALの確定試合を合算。":"選択シーズンのREGULAR確定試合。")+" 収録 "+games.length+" 試合。縦の選手のpt − 横の相手のptを同卓した試合だけで合計。";
+    $("coverage").textContent=(scope==="career"?"1期96試合、2期112試合、3期以降の取得済み試合を集計。2期の対局ID16・23は西家欠損のため確認できる選手同士のみ集計。":season<3?"当該シーズンの収録全試合。節・ステージの区分は未確認。"+(season===2?"対局ID16・23は西家欠損。":""):scope==="post"?"SEMI FINALとFINALの確定試合を合算。":"選択シーズンのREGULAR確定試合。")+" 収録 "+games.length+" 試合。縦の選手のpt − 横の相手のptを同卓した試合だけで合計。";
     renderSelections();renderRadar();renderMatrix();
   }catch(e){$("status").textContent="比較データを確認できません："+e.message;players=[];matrix=new Map();renderSelections();renderRadar();renderMatrix();}
 }

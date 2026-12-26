@@ -3,7 +3,7 @@ export const FIELDS=[["team","チーム"],["player","選手"],["section","節"],
 const ja=new Intl.Collator("ja",{numeric:true,sensitivity:"base"});
 const clean=v=>String(v??"").trim();
 export function matchFacets(m){
- const {section,game}=matchCardPosition(m);
+ const {section,game}=m.archive?{}:matchCardPosition(m);
  const players=Object.values(m.players||{});
  return {
  team:players.filter(p=>clean(p.teamName)).map(p=>[clean(p.teamName),clean(p.teamName)]),
@@ -27,6 +27,7 @@ export function matchesFilter(m,filters,allParticipants=false){
  });
 }
 export function matchLabel(m){
+ if(m.archive)return "対局ID "+m.matchNumber+(m.partial?"（一部欠損）":"");
  const {sectionLabel,gameLabel}=matchCardPosition(m);
  const table=matchFacets(m).table[0]?.[1];
  return [sectionLabel,table,gameLabel].filter(Boolean).join(" ");
