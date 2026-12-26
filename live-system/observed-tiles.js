@@ -18,14 +18,37 @@ export function inferMeld(ids){
   if(sorted.length===3&&sorted.every(id=>id[1]===sorted[0][1])&&sorted[0][1]!=="z"&&Number(sorted[1][0])===Number(sorted[0][0])+1&&Number(sorted[2][0])===Number(sorted[0][0])+2)return {type:"chi",tiles:sorted};
   throw Error("副露牌の組み合わせが不正です");
 }
-export function normalizeObserved({waits=[],melds=[]}={}){
+export const MELD_SOURCES=Object.freeze(["unknown","left","opposite","right"]);
+export const SOURCE_NAMES=Object.freeze({unknown:"不明",left:"上家",opposite:"対面",right:"下家"});
+// The called tile is placed at the left, middle, or right according to
+// the caller's seat perspective, not the fixed broadcast card position.
+export function layoutMeld(meld){
+ const {tiles,from="unknown",calledTile}=meld;
+ const upright=tiles.map(id=>({id,called:false}));
+ if(from==="unknown"||!calledTile)return upright;
+ const i=tiles.indexOf(calledTile);if(i<0)return upright;
+ const others=[...upright];others.splice(i,1);
+ const at=from==="left"?0:from==="right"?others.length:1;
+ others.splice(at,0,{id:calledTile,called:true});
+ return others;
+}
+export function normalizeObserved({waits=[],melds=[],furiten="unknown"}={}){
   waits=arr(waits);melds=arr(melds);
   if(waits.length>13||waits.some(id=>!valid(id))||new Set(waits).size!==waits.length)throw Error("待ち牌は重複なしで13種類までです");
   if(melds.length>4)throw Error("副露は4組までです");
-  const groups=melds.map(m=>{const g=inferMeld(m?.tiles);if(m.type&&m.type!==g.type)throw Error("副露の種類が一致しません");return g;});
+  if(!["unknown","no","yes"].includes(furiten))furiten="unknown";
+  const groups=melds.map(m=>{
+    const g=inferMeld(m?.tiles);
+    if(m.type&&m.type!==g.type)throw Error("副露の種類が一致しません");
+    const from=m.from??"unknown";if(!MELD_SOURCES.includes(from))throw Error("鳴いた相手が不正です");
+    if(g.type==="chi"&&from!=="unknown"&&from!=="left")throw Error("チーは上家からのみです");
+    const calledTile=m.calledTile??null;
+    if(calledTile!==null&&!g.tiles.includes(calledTile))throw Error("鳴いた牌は副露内から選んでください");
+    return {...g,from,...(calledTile?{calledTile}:{})};
+  });
   const all=groups.flatMap(g=>g.tiles);
   if(all.some(id=>all.filter(x=>x===id).length>4))throw Error("同じ牌は4枚までです");
-  return {waits:[...waits].sort((a,b)=>idx(a)-idx(b)),melds:groups};
+  return {waits:[...waits].sort((a,b)=>idx(a)-idx(b)),melds:groups,furiten:waits.length?furiten:"unknown"};
 }
 function sets(c,needed){
   const i=c.findIndex(n=>n>0);

@@ -14,11 +14,11 @@ import {
   clearActiveMatch,
   cancelActiveMatch,
   subscribeConnection,subscribeMatch,forceStopRehearsalMatch,resetRehearsalData,openArchivedCorrection,exportMatchBackup
-} from "./firebase-sync.js?v=15";
+} from "./firebase-sync.js?v=16";
 
 import { auth } from "./firebase-config.js";
-import { renderDoraPanel } from "./control-dora.js?v=2";
-import {openObservedTiles} from "./control-observed-tiles.js?v=1";
+import { renderDoraPanel } from "./control-dora.js?v=3";
+import {openObservedTiles} from "./control-observed-tiles.js?v=2";
 
 import {
   resetCompetitionSetup,
@@ -56,7 +56,7 @@ import {
   applyDraw,
   correctMatch,
   undo
-} from "./match-engine.js?v=3";
+} from "./match-engine.js?v=4";
 
 import {
   calculateWin,
@@ -767,7 +767,7 @@ function renderPlayers(match) {
     const ob=card.querySelector(".observed-btn"),summary=card.querySelector(".observed-card-status");
     ob.disabled=match.status!=="playing";ob.onclick=()=>openObservedTiles(match,i,execute);
     const waits=Object.values(player.waits||{}),melds=Object.values(player.melds||{});
-    summary.hidden=!waits.length&&!melds.length;summary.textContent=[waits.length?"待ち "+waits.length+"種":"",melds.length?"副露 "+melds.length+"組":""].filter(Boolean).join(" ／ ");
+    summary.hidden=!waits.length&&!melds.length;summary.textContent=[waits.length?"待ち "+waits.length+"種"+(player.furiten==="yes"?"（フリテン）":""):"",melds.length?"副露 "+melds.length+"組":""].filter(Boolean).join(" ／ ");
     $("player-cards").appendChild(card);
 
   });

@@ -2,14 +2,14 @@ import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {formatObsRound,renderObsRound} from "./obs-round-format.js?v=2";
 import {createTile} from "./mahjong-tiles.js";
 import {HAND_TIMING,handFrame,createHandGate,dealerChanged} from "./obs-hand-presentation.js?v=1";
-import {normalizeObserved} from "./observed-tiles.js?v=1";
+import {normalizeObserved,layoutMeld,SOURCE_NAMES} from "./observed-tiles.js?v=2";
 // HOM.LEAGUE
 // OBS Bottom Engine v1.1
 
 import {
   subscribeLive,
   subscribeConnection,subscribeServerClock
-} from "./firebase-sync.js?v=15";
+} from "./firebase-sync.js?v=16";
 import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
 
 import {
@@ -266,16 +266,38 @@ function renderScore(score,player,result,matchId,instant=false){
 function flushScores(){for(const score of scoreStates.keys())flushScore(score)}
 function renderObserved(card,p,playing){
   const strip=card.querySelector(".tile-strip");
-  let info={waits:[],melds:[]};if(SHOW_TILES&&playing)try{info=normalizeObserved({waits:p.waits,melds:p.melds})}catch{}
+  let info={waits:[],melds:[],furiten:"unknown"};
+  if(SHOW_TILES&&playing)try{info=normalizeObserved({waits:p.waits,melds:p.melds,furiten:p.furiten})}catch{}
   const signature=JSON.stringify(info);
   if(strip.dataset.signature===signature)return info.melds.length;
   strip.dataset.signature=signature;strip.replaceChildren();
-  for(const [label,groups] of [["待ち",info.waits.length?[{tiles:info.waits}]:[]],["副露",info.melds]]){
-    if(!groups.length)continue;
-    const row=document.createElement("div");row.className="observed-line";
-    const name=document.createElement("span");name.textContent=label;name.className="observed-label";row.append(name);
-    for(const g of groups){const tiles=document.createElement("span");tiles.className="observed-tiles";for(const id of g.tiles)tiles.append(createTile(id,26));row.append(tiles)}
-    strip.append(row);
+  function line(label,cls){
+    const row=document.createElement("div");row.className="observed-line "+cls;
+    const name=document.createElement("span");name.textContent=label;name.className="observed-label";row.append(name);strip.append(row);return row;
+  }
+  if(info.waits.length){
+    const row=line(info.furiten==="yes"?"フリテン":"待ち","wait-line"+(info.furiten==="yes"?" furiten":""));
+    const tiles=document.createElement("span");tiles.className="observed-tiles wait-tiles";
+    for(const id of info.waits)tiles.append(createTile(id,44));
+    row.append(tiles);
+  }
+  if(info.melds.length){
+    const row=line("副露","meld-line"),pack=document.createElement("span");pack.className="meld-pack";
+    const layouts=info.melds.map(layoutMeld);
+    const units=layouts.flat().reduce((sum,t)=>sum+(t.called?1.333:1),0);
+    pack.style.setProperty("--meld-units",String(units));
+    pack.style.setProperty("--meld-spaces",String(Math.max(0,layouts.flat().length-info.melds.length)+4*(info.melds.length-1))+"px");
+    info.melds.forEach((g,i)=>{
+      const tiles=document.createElement("span");tiles.className="observed-meld";tiles.title=SOURCE_NAMES[g.from]||"不明";
+      for(const {id,called} of layouts[i]){
+        const wrap=document.createElement("span");wrap.className="meld-tile"+(called?" called":"");
+        const img=createTile(id,26);
+        if(called){img.title=img.alt+"（"+SOURCE_NAMES[g.from]+"から）";img.alt=img.title;}
+        wrap.append(img);tiles.append(wrap);
+      }
+      pack.append(tiles);
+    });
+    row.append(pack);
   }
   strip.hidden=!strip.childElementCount;return info.melds.length;
 }
@@ -395,7 +417,10 @@ function renderPlayers(
       !(playing && p.open === true);
 
   });
-  $("players").classList.toggle("has-observed",cards.some(c=>!c.querySelector(".tile-strip").hidden));
+  const board=$("players");
+  board.classList.toggle("has-observed",cards.some(c=>!c.querySelector(".tile-strip").hidden));
+  board.classList.toggle("has-waits",cards.some(c=>c.querySelector(".tile-strip").querySelector(".wait-line")));
+  board.classList.toggle("has-melds",cards.some(c=>c.querySelector(".tile-strip").querySelector(".meld-line")));
 
 }
 

@@ -10,7 +10,7 @@ import {
   onValue,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
-import { createLiveData } from "./match-engine.js?v=3";
+import { createLiveData } from "./match-engine.js?v=4";
 import { buildOfficialMatchSummary } from "./match-stats.js?v=2";
 import { OFFICIAL_STAGES } from "./competition-config.js";
 

@@ -706,3 +706,15 @@ dialog h2 {
 .observed-group{display:inline-flex;gap:4px;align-items:center;background:#142238;padding:5px;border:1px solid #52637c;border-radius:5px}
 .meld-label{font-size:12px;color:#e6c477}.observed-status,.observed-card-status{font-size:12px;color:#c8e5ee}.observed-dialog h3{margin:8px 0}
 .player-actions .observed-btn{grid-column:1/-1;font-size:13px}
+
+.observed-meld-controls{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:8px 0}
+.observed-meld-controls label{flex:1 1 180px;font-size:13px;color:#c5d8ec}
+.observed-meld-controls select{display:block;width:100%;margin:4px 0;background:#132238;color:#fff}
+.observed-meld-controls button{width:auto;margin:0}
+.observed-row.furiten-waits{background:#682038;border:1px solid #f78aa9;border-radius:5px;padding:4px}
+.furiten-options button[data-value="yes"].active{background:#a82a4e;outline-color:#ff9bb6}
+.meld-preview{display:inline-flex;gap:2px;flex-wrap:nowrap;align-items:end}
+.meld-preview .meld-tile{display:block;position:relative;width:var(--tile-w);height:calc(var(--tile-w)*1.333);flex:none}
+.meld-preview .meld-tile.called{width:calc(var(--tile-w)*1.333)}
+.meld-preview .meld-tile img{position:absolute;bottom:0;left:0}
+.meld-preview .meld-tile.called img{left:50%;top:calc(100% - var(--tile-w)/2);bottom:auto;transform:translate(-50%,-50%) rotate(-90deg)}
