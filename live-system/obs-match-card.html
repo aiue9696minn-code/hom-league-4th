@@ -4,12 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HOM.LEAGUE | OBS MATCH CARD</title>
+<style>
+/* Use the same first-paint HUD as team ranking on explicit load-on-entry. */
+#ranking-startup{display:none}
+html.ranking-starting{background:#071421}
+html.ranking-starting #ranking-startup{display:block;position:fixed;inset:0;z-index:1000;pointer-events:none;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#102d49 0,#071421 49%,#030911 85%)}
+#ranking-startup:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,#58dcfb16 0 1px,transparent 1px 3.85vw),repeating-linear-gradient(0deg,#58dcfb16 0 1px,transparent 1px 6.85vh);mask-image:radial-gradient(ellipse at center,#000 14%,transparent 86%)}
+#ranking-startup:after{content:"";position:absolute;left:50%;top:50%;width:72vh;height:72vh;transform:translate(-50%,-50%);border:1px solid #56dafa36;border-radius:50%;box-shadow:0 0 0 4.25vh #49cef509,0 0 0 calc(4.25vh + 1px) #90eaff22,0 0 0 9.7vh #48d2f606,0 0 0 calc(9.7vh + 1px) #90eaff14}
+</style>
+<script>
+(function(){
+  const q=new URLSearchParams(location.search);
+  if(q.get("trigger")!=="load")return;
+  document.documentElement.classList.add("ranking-starting");
+  let timer;
+  window.homReleaseRankingStartup=()=>{document.documentElement.classList.remove("ranking-starting");clearTimeout(timer);};
+  // Fail open if the connection or a module stalls.
+  timer=setTimeout(window.homReleaseRankingStartup,8000);
+})();
+</script>
 <link rel="stylesheet" href="./site-theme.css?v=5">
 <link rel="stylesheet" href="./obs-team-ranking.css?v=11">
 <link rel="stylesheet" href="./obs-match-card.css?v=4">
 <script src="./obs-scene-events.js?v=3"></script>
 </head>
 <body>
+<div id="ranking-startup" aria-hidden="true"></div>
 <main id="canvas" data-ranking="match-card" aria-label="出場選手紹介">
   <div id="audio-start-overlay" hidden>
     <div class="audio-start-panel"><strong>MATCH CARD</strong><p>ブラウザの自動再生制限により音声の許可が必要です。</p><button id="audio-start-button" type="button">音ありで演出を再生</button></div>
@@ -41,6 +61,6 @@
   <section id="match-board" aria-label="出場選手"><p id="empty">対戦カードを読み込み中…</p></section>
   <footer><span id="status" role="status">データ取得中</span><span id="page-label" hidden></span><button id="sound-button" type="button" hidden>音ありで再生</button><span>HOM.LEAGUE</span></footer>
 </main>
-<script type="module" src="./obs-match-card.js?v=6"></script>
+<script type="module" src="./obs-match-card.js?v=7"></script>
 </body>
 </html>
