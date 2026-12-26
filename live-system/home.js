@@ -1,3 +1,4 @@
+import {syncPinnedRank} from "./table-layout.js";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {sortPublicPlayers,matchCardPosition} from "./match-card-format.js?v=1";
 import {stageProgress,teamProgress,progressText} from "./match-progress.js?v=1";
@@ -288,7 +289,7 @@ function renderAwards(data){
 function table(container,headers,rows,cls="",themes=[],animated=false,highlights=[]){
   const t=element("table",null,cls);
   const head=element("thead"),tr=element("tr");
-  headers.forEach(x=>tr.append(element("th",x)));
+  headers.forEach(x=>{const th=element("th",x);th.scope="col";tr.append(th);});
   head.append(tr);const body=element("tbody");
   rows.forEach((row,index)=>{
     const tr=element("tr");
@@ -301,6 +302,7 @@ function table(container,headers,rows,cls="",themes=[],animated=false,highlights
     body.append(tr);
   });
   t.append(head,body);container.replaceChildren(t);
+  if(cls==="player-table")syncPinnedRank(container,t);
 }
 function renderTeams(data){
   const c=$("team-full");

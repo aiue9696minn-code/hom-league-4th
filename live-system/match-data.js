@@ -57,14 +57,17 @@ function chartColor(p,i){const c=color(p,i);const rgb=c.slice(1).match(/../g).ma
 function url(){const u=new URL(location.href);u.searchParams.set("season",season);u.searchParams.set("stage",stage);if(chosen)u.searchParams.set("match",chosen);else u.searchParams.delete("match");for(const [k] of FIELDS){u.searchParams.delete("filter-"+k);for(const v of filters[k])u.searchParams.append("filter-"+k,v);}if(allParticipants)u.searchParams.set("participants","all");else u.searchParams.delete("participants");history.replaceState(null,"",u);}
 function empty(id,message){$(id).replaceChildren(node("p",message,"matchdata-empty"));}
 function table(id,headers,rows){
-  const t=node("table"),h=node("thead"),hr=node("tr");headers.forEach(v=>hr.append(node("th",v)));h.append(hr);const b=node("tbody");
+  const t=node("table"),h=node("thead"),hr=node("tr");headers.forEach(v=>{const th=node("th",v);th.scope="col";hr.append(th);});h.append(hr);const b=node("tbody");
   for(const row of rows){const tr=node("tr");row.forEach((v,i)=>tr.append(node("td",v,i===0?"md-text":"")));b.append(tr);}t.append(h,b);$(id).replaceChildren(t);
 }
 function svg(tag,attrs,txt){const n=document.createElementNS("http://www.w3.org/2000/svg",tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(txt!=null)n.textContent=txt;return n}
 function renderChart(){
   const detail=readDetail(model);$("legend").replaceChildren();
   if(!detail){empty("chart","局ごとの持ち点が未収録、または最終素点と一致しないため、推移は表示できません。");empty("hands","局別明細なし");return;}
-  const {playerIds,steps}=detail,players=playerIds.map(id=>model.players.find(p=>p.id===id));
+  const {playerIds,steps}=detail,players=orderedPlayers(model);
+  // Keep the result cards, metric columns, legend and hand table in the same order.
+  // Scores remain linked to the original player ID, never to the sorted array index.
+  const scoreIndex=players.map(p=>playerIds.indexOf(p.id));
   const old=$("chart").scrollLeft,w=Math.max(780,steps.length*68+100),h=380,pad={l:68,r:24,t:15,b:68};
   const graph=svg("svg",{width:w,height:h,viewBox:"0 0 "+w+" "+h,role:"img","aria-label":"局別持ち点推移"});
   const all=steps.flatMap(s=>s.scores),min=Math.floor(Math.min(...all)/10000)*10000,max=Math.ceil(Math.max(...all)/10000)*10000||10000,x=i=>pad.l+(w-pad.l-pad.r)*i/(steps.length-1),y=v=>pad.t+(h-pad.t-pad.b)*(max-v)/Math.max(10000,max-min);
@@ -72,15 +75,16 @@ function renderChart(){
   steps.forEach((s,i)=>{let xx=x(i);graph.append(svg("line",{x1:xx,x2:xx,y1:pad.t,y2:h-pad.b,stroke:"#25364d"}),svg("text",{x:xx,y:h-pad.b+16,fill:"#c4d0e4","font-size":11,"text-anchor":"end",transform:"rotate(-48 "+xx+" "+(h-pad.b+16)+")"},s.label));});
   players.forEach((p,i)=>{
     const c=chartColor(p,i),active=!hidden.has(p.id);
-    if(active)graph.append(svg("polyline",{points:steps.map((s,j)=>x(j)+","+y(s.scores[i])).join(" "),"stroke-width":3.1,stroke:c,fill:"none","stroke-linejoin":"round"}));
+    if(active)graph.append(svg("polyline",{points:steps.map((s,j)=>x(j)+","+y(s.scores[scoreIndex[i]])).join(" "),"stroke-width":3.1,stroke:c,fill:"none","stroke-linejoin":"round"}));
     const b=node("button",null),sw=node("i");sw.style.backgroundColor=c;b.append(sw,node("span",p.name));b.setAttribute("aria-pressed",String(active));b.onclick=()=>{if(hidden.has(p.id))hidden.delete(p.id);else hidden.add(p.id);renderChart()};$("legend").append(b);
   });
   $("chart").replaceChildren(graph);$("chart").scrollLeft=old;
-  table("hands",["局","結果",...players.map(p=>p.name)],steps.slice(1).map(s=>[s.label,s.result||"—",...s.scores.map(integer)]));
+  table("hands",["局","結果",...players.map(p=>p.name)],steps.slice(1).map(s=>[s.label,s.result||"—",...scoreIndex.map(i=>integer(s.scores[i]))]));
 }
+const orderedPlayers=m=>[...m.players].sort((a,b)=>a.rank-b.rank||b.score-a.score);
 function renderMatch(){
   if(!model){$("title").textContent="試合結果";$("handcount").textContent="";for(const id of ["results","stats","chart","hands"])empty(id,"表示できる確定試合がありません。");$("legend").replaceChildren();return;}
-  const players=[...model.players].sort((a,b)=>a.rank-b.rank||b.score-a.score),rows=players.map((p,i)=>{
+  const players=orderedPlayers(model),rows=players.map((p,i)=>{
     const c=node("div",null,"matchdata-card");c.classList.toggle("light-team",String(p.teamName||"").trim().toLowerCase()==="mavericks");c.style.setProperty("--match-team",color(p,i));
     c.append(node("strong",p.rank+"位","matchdata-rank"),node("span",p.name,"matchdata-name"),node("span",p.teamName,"matchdata-team"),node("strong",integer(p.score)+" 点","matchdata-score"),node("strong",point(p.points10),"matchdata-point"));return c;});
   $("title").textContent=matchLabel(model);$("handcount").textContent=(finite(model.recordedHands)?model.recordedHands+"局":"局数未確認")+(model.partial?" ／ 西家の記録なし":"");

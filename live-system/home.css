@@ -180,3 +180,15 @@ footer{border-top:1px solid var(--line);max-width:1250px;margin:auto;padding:16p
 .team-row .points.negative{color:#ffacb0}
 .team-row.light-team .points{background:#172233}
 .team-row.eliminated .points{color:#e2e5e9}
+
+/* Match heading alignment to data. Measure actual frozen rank width in table-layout.js. */
+.player-table :is(th,td){text-align:center;vertical-align:middle}
+.player-table :is(th,td):nth-child(2),.player-table :is(th,td):nth-child(3){text-align:left}
+.player-table :is(th,td):first-child{padding-left:5px;padding-right:5px}
+.player-table :is(th,td):nth-child(2){left:var(--pinned-rank-width,61px)}
+.team-ranking-table :is(th,td){text-align:center;vertical-align:middle;padding-left:14px;padding-right:14px}
+.team-ranking-table :is(th,td):nth-child(2){text-align:left}
+.team-ranking-table th:first-child{border-left:5px solid transparent}
+#team-full{max-height:min(70vh,740px);overflow:auto}
+#team-full thead th{position:sticky;top:0;z-index:3;background:#1d304c}
+@media(max-width:650px){.team-ranking-table :is(th,td){padding-left:10px;padding-right:10px}}

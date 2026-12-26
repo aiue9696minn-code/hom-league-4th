@@ -327,6 +327,9 @@ th:first-child,td:first-child{
   }
 }
 
+/* The data and headings use the same horizontal alignment. */
+.profile-public .table-wrap table :is(th,td){text-align:center;vertical-align:middle}
+.profile-public .table-wrap table :is(th,td):first-child{text-align:left}
 </style>
 <link rel="stylesheet" href="./site-theme.css?v=5">
 </head>

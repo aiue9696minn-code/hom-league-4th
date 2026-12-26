@@ -6,3 +6,18 @@
 .matchdata-card.light-team :is(.matchdata-rank,.matchdata-name,.matchdata-team,.matchdata-score,.matchdata-point){text-shadow:none}
 
 .md-filter-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0;align-items:start}.md-filter-field{min-width:0;border:1px solid #435572;border-radius:6px;background:#17263b;overflow:hidden}.md-filter-field summary{cursor:pointer;padding:11px 9px;color:#eef4ff;font-weight:800;font-size:.88rem}.md-filter-options{max-height:230px;overflow:auto;border-top:1px solid #435572;padding:4px}.md-filter-option{display:flex;align-items:flex-start;gap:8px;padding:7px 5px;font-size:.78rem;cursor:pointer;overflow-wrap:anywhere}.md-filter-option:hover{background:#263b53}.md-filter input[type=checkbox]{accent-color:#e9c66a;width:16px;height:16px;flex:0 0 16px;margin:2px 0 0}.md-filter-mode{display:flex;gap:8px;align-items:center;font-size:.86rem;color:#edf3ff;margin:12px 0}.md-filter-results{max-height:245px;overflow:auto;display:grid;gap:4px;margin-top:8px}.md-filter-match{display:grid;grid-template-columns:minmax(140px,1fr) minmax(0,3fr);text-align:left;gap:12px;align-items:center;padding:9px 12px;border:1px solid #344860;background:#142338;color:#e8edf6;border-radius:4px;font-family:var(--league-text);cursor:pointer}.md-filter-match span{font-size:.8rem;overflow-wrap:anywhere}.md-filter-match[aria-pressed=true]{border-color:#f0cc70;background:#243850}.md-filter-match:hover{background:#2b415b}#filter-count{font-family:var(--league-number);color:#f0cc70;font-size:.9rem}#filter-reset{cursor:pointer}#title{scroll-margin-top:100px}@media(max-width:850px){.md-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:490px){.md-filter-match{grid-template-columns:1fr;gap:4px}.md-filter-grid{gap:5px}.md-filter-field summary{font-size:.8rem}}
+
+/* Each metric and its heading share the same cell alignment and track. */
+.matchdata-scroll{position:relative;max-height:min(65vh,620px);scrollbar-gutter:stable}
+.matchdata-scroll table{table-layout:fixed;width:100%;border-collapse:separate;border-spacing:0}
+#stats table{min-width:640px}
+#hands table{min-width:800px}
+.matchdata-scroll :is(th,td){padding:11px 10px;text-align:center;vertical-align:middle;white-space:normal;overflow-wrap:anywhere}
+.matchdata-scroll thead th{position:sticky;top:0;z-index:3;background:#1d304c;font-family:var(--league-text);color:var(--gold);box-shadow:0 1px 0 #b79a5a}
+.matchdata-scroll :is(th,td):first-child{width:145px;text-align:left;position:sticky;left:0;background:#1d304c;box-shadow:1px 0 #435572}
+.matchdata-scroll thead th:first-child{z-index:4;box-shadow:1px 0 #435572,0 1px 0 #b79a5a}
+.matchdata-scroll td:first-child{z-index:2;font-family:var(--league-text)}
+#hands :is(th,td):nth-child(2){width:170px;text-align:left;font-family:var(--league-text)}
+#stats td:not(:first-child),#hands td:nth-child(n+3){white-space:nowrap;font-variant-numeric:tabular-nums}
+.matchdata-scroll :is(th,td):not(:last-child){border-right:1px solid #ffffff10}
+@media(max-width:650px){.matchdata-scroll :is(th,td){padding:9px 8px}.matchdata-scroll :is(th,td):first-child{width:116px}#hands :is(th,td):nth-child(2){width:130px}}

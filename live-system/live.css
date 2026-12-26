@@ -1283,3 +1283,7 @@ a:focus-visible {
   }
 
 }
+
+/* Result grid header shares the row's horizontal border allowance and rank alignment. */
+.final-header{border-left:1px solid transparent;border-right:1px solid transparent}
+.final-header span:first-child{text-align:center}
