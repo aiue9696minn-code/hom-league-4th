@@ -196,7 +196,7 @@ function staticView(model,enter=false){
   $("match-label").textContent=(kind==="player"||pregame)&&matchNumber===null?"公式成績":matchLabel(model);
   setPhase(model.waiting?"結果確定待ち":kind==="player"||pregame?"現在の順位":model.target?"終了時点":season===3&&stage==="final"?"持ち越しポイント":"現在の順位");
   pageStatus(model.after);
-  if(!viewRows(model.after).length){showEmpty(model.after.length?"このページに該当する選手はいません":"公式成績・対戦カードの公開をお待ちください");updateProgress(model);return;}
+  if(!viewRows(model.after).length){showEmpty(model.after.length?"このページに該当する選手はいません":"公式成績・対戦カードの公開をお待ちください");updateProgress(model);window.homReleaseRankingStartup?.();return;}
   mountRows(model.after,model.after);
   updateStatus(model);
   if(enter)void intro();
@@ -217,9 +217,9 @@ function startIntroCue(){
   void playCue("intro");
 }
 async function intro(){
-  if(reduced){startIntroCue();return;}
+  if(reduced){window.homReleaseRankingStartup?.();startIntroCue();return;}
   const serial=++introSerial,canvas=$("canvas");canvas.classList.remove("intro");void canvas.offsetWidth;
-  canvas.classList.add("intro");startIntroCue();
+  canvas.classList.add("intro");window.homReleaseRankingStartup?.();startIntroCue();
   await sleep(1800+[...mapNodes.values()].filter(item=>!item.node.hidden).length*75);
   if(serial===introSerial)canvas.classList.remove("intro");
 }
@@ -382,7 +382,7 @@ function present(force=false){
 }
 function fail(error){
   cancelAnimation();
-  showEmpty(error?.message||"成績表示に失敗しました");
+  showEmpty(error?.message||"成績表示に失敗しました");window.homReleaseRankingStartup?.();
 }
 function todayJST(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
 function refreshModel(){
