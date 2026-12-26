@@ -625,3 +625,18 @@ html,body{font-family:var(--league-text,system-ui,sans-serif)}
 .observed-tiles{display:flex;gap:1px;align-items:center;min-width:0;flex-shrink:1}
 .observed-tiles img{flex:0 1 auto;min-width:0;max-height:clamp(19px,10vh,34px);object-fit:contain}
 @media(prefers-reduced-motion:reduce){.riichi-enter .riichi-flag,.open-enter .open-flag{animation:none!important}}
+
+/* Result settlement: keep the transfer labels separate from the rolling score. */
+.player-card.hand-transfer .player-score{padding-bottom:clamp(25px,16vh,42px)}
+.hand-transfer .score-delta{left:6px;right:6px;bottom:5px;text-align:center;white-space:nowrap;font-size:clamp(12px,min(1.7vw,12vh),30px);padding:3px 4px;animation:transfer-in .28s ease-out both}
+.hand-transfer .score-delta.gain{background:#074b40;color:#bbffe4}
+.hand-transfer .score-delta.loss{background:#611e31;color:#ffd1d8}
+.hand-transfer .score-delta.neutral{background:#28354c;color:#fff}
+.hand-transfer.transfer-gain{border-color:#6fe8c0}
+.hand-transfer.transfer-loss{border-color:#f98197}
+.dealer-enter .dealer-flag,.dealer-enter .seat{animation:dealer-arrive .8s ease-out both}
+@keyframes transfer-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes dealer-arrive{0%{transform:translateY(-12px);opacity:0}40%{transform:none;opacity:1;background:#fff;color:#101e36}100%{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.hand-transfer .score-delta,.dealer-enter .dealer-flag,.dealer-enter .seat{animation:none!important}}
+
+.view.instant-out:not(.active){visibility:hidden;transition:none}

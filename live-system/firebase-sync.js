@@ -100,7 +100,8 @@ async function saveMatchLocked(table, match, expectedMatch=undefined) {
   validateMatchId(match.matchId);
   if (Boolean(match.rehearsal)!==REHEARSAL) throw new Error("本番と模擬対局の保存先が一致しません");
 
-  if(expectedMatch!==undefined){const latest=await loadMatch(table);if(!sameRevision(latest,expectedMatch))throw new Error("別の運営画面で試合が更新されました。最新状態を再取得してください");}
+  let latest=expectedMatch;
+  if(expectedMatch!==undefined){latest=await loadMatch(table);if(!sameRevision(latest,expectedMatch))throw new Error("別の運営画面で試合が更新されました。最新状態を再取得してください");}
   if(expectedMatch===null){
     const all=await loadAllMatches();
     if(all[table]||Object.values(all).some(m=>m?.matchId===match.matchId)||await loadFinishedMatch(match.matchId))throw Error("試合ID重複または卓が設定済みです");
@@ -124,8 +125,17 @@ async function saveMatchLocked(table, match, expectedMatch=undefined) {
   }
 
 
+  // Keep one authoritative server timestamp per completed hand, even when
+  // the next hand is edited before the broadcast animation finishes.
+  const hand=match.hands?.at(-1),oldHand=latest?.hands?.at(-1);
+  const key=hand?`${hand.handNumber}:${hand.recordedAt}`:null;
+  const oldKey=oldHand?`${oldHand.handNumber}:${oldHand.recordedAt}`:null;
+  const obsPresentation=key&&key===oldKey&&latest?.obsPresentation?.key===key?latest.obsPresentation:
+    key&&key!==oldKey&&Number(hand.handNumber)>Number(oldHand?.handNumber||0)?{key,at:serverTimestamp()}:null;
+
   updates[activePath(table)] = {
     ...match,
+    obsPresentation,
     revision,
     table,
     updatedAt: serverTimestamp()
@@ -133,6 +143,8 @@ async function saveMatchLocked(table, match, expectedMatch=undefined) {
 
   if(!correcting)updates[livePath(table)] = {
     ...createTeamLiveData(match),
+    obsPresentation,
+    startedAt:match.startedAt??null,
     matchId: match.matchId,
     table,
     updatedAt: serverTimestamp()
@@ -198,6 +210,12 @@ export function subscribeLive(table, callback, onError) {
     snapshot => callback(snapshot.exists() ? snapshot.val() : null),
     onError
   );
+}
+
+export function subscribeServerClock(callback) {
+  return onValue(ref(db, ".info/serverTimeOffset"), snapshot => {
+    const offset=Number(snapshot.val());if(Number.isFinite(offset))callback(offset);
+  },()=>{});
 }
 
 export function subscribeConnection(callback) {

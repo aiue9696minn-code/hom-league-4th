@@ -14,7 +14,7 @@ import {
   clearActiveMatch,
   cancelActiveMatch,
   subscribeConnection,subscribeMatch,forceStopRehearsalMatch,resetRehearsalData,openArchivedCorrection,exportMatchBackup
-} from "./firebase-sync.js?v=14";
+} from "./firebase-sync.js?v=15";
 
 import { auth } from "./firebase-config.js";
 import { renderDoraPanel } from "./control-dora.js?v=2";

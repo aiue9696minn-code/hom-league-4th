@@ -164,6 +164,8 @@ main {
 #round-notice{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:linear-gradient(150deg,#263f61,#102039 70%);border:2px solid var(--gold);border-radius:10px;text-align:center;pointer-events:none}
 #round-notice strong{font:400 31px/1.3 var(--league-heading,var(--league-text));color:var(--gold)}
 #round-notice span{font:800 23px/1.3 var(--league-text)}
+#notice-dealer{font:800 18px/1.35 var(--league-text);color:#fff;max-width:95%;overflow-wrap:anywhere}
+#round-notice.parent-change{border-color:#ffe2a2;background:linear-gradient(145deg,#624821,#16263e 80%)}
 #round-notice.notice-in{animation:notice-in .22s ease-out both}
 #round-notice.notice-out{animation:notice-out .28s ease-in both}
 @keyframes notice-in{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
@@ -176,7 +178,7 @@ main {
 
 <main>
   <section class="info-panel">
-    <div id="round-notice" hidden><strong id="notice-title"></strong><span id="notice-next"></span></div>
+    <div id="round-notice" hidden><strong id="notice-title"></strong><span id="notice-next"></span><small id="notice-dealer" hidden></small></div>
 
     <div id="round" class="small">
       試合開始前
@@ -216,8 +218,9 @@ main {
 
 import {
   subscribeLive,
-  subscribeConnection
-} from "./firebase-sync.js?v=6";
+  subscribeConnection,subscribeServerClock
+} from "./firebase-sync.js?v=15";
+import {createHandGate,dealerChanged} from "./obs-hand-presentation.js?v=1";
 import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
 import {fullWidthDigits,renderObsRound} from "./obs-round-format.js?v=2";
 
@@ -257,10 +260,17 @@ let displayed = [];
 let online = null;
 let received = false;
 let errorMessage = "";
-let lastMatch = null, lastHandNumber = 0, noticeTimer, noticeHide;
+let noticeTimer, noticeHide, clockOffset=0;
+subscribeServerClock(value=>{clockOffset=value});
+const now=()=>Date.now()+clockOffset;
 const notice = $("round-notice");
 function clearNotice(){clearTimeout(noticeTimer);clearTimeout(noticeHide);notice.hidden=true;notice.className="";}
-function showNotice(title,next){clearNotice();$("notice-title").textContent=title;renderObsRound($("notice-next"),next);notice.hidden=false;notice.className="notice-in";noticeTimer=setTimeout(()=>{notice.className="notice-out";noticeHide=setTimeout(clearNotice,280)},1100);}
+function showNotice(title,next,dealer=""){
+ clearNotice();$("notice-title").textContent=title;renderObsRound($("notice-next"),next);
+ $("notice-dealer").textContent=dealer?"新しい親："+dealer:"";$("notice-dealer").hidden=!dealer;
+ notice.hidden=false;notice.className="notice-in"+(dealer?" parent-change":"");
+ noticeTimer=setTimeout(()=>{notice.classList.remove("notice-in");notice.classList.add("notice-out");noticeHide=setTimeout(clearNotice,280)},dealer?1700:1100);
+}
 
 
 // 接続状態
@@ -378,7 +388,7 @@ function renderDora(ids, handKey) {
 
 // Firebaseからデータを受信
 
-function receive(data) {
+function renderSide(data) {
 
   received = true;
 
@@ -430,24 +440,33 @@ function receive(data) {
       ])
     : null;
 
-  // Only animate a genuine new hand, not repeated Firebase snapshots or initial load.
-  const matchId=data?.matchId==null?null:String(data.matchId);
-  const handNumber=Number(data?.lastHand?.handNumber||0);
-  const sameMatch=matchId!==null&&matchId===lastMatch;
-  const newDraw=sameMatch&&handNumber>lastHandNumber&&data?.lastHand?.result?.type==="draw";
-  const changedHand=sameMatch&&playing&&currentHand!==null&&key!==currentHand;
-  if(!sameMatch)clearNotice();
-  if(newDraw||changedHand){
-    const next=playing?roundLabel+"　"+fullWidthDigits(data.honba??0)+"本場":"試合終了";
-    showNotice(newDraw?"流局":"NEXT ROUND",next);
-  }
-  lastMatch=matchId;lastHandNumber=handNumber;
   // ドラの更新
   renderDora(actualDora(data), key);
 
   updateConnection();
 
 }
+
+// Freeze the old round and its dora until the lower overlay finishes.
+const gate=createHandGate({now,
+ onStart:(event,data)=>{
+   clearNotice();
+   const hand=event.hand;
+   renderSide({...data,status:"playing",kyoku:hand.kyoku,honba:hand.honba,kyotaku:hand.kyotaku,players:hand.players,doraIndicators:hand.doraIndicators});
+ },
+ onFinish:(data,event)=>{
+   renderSide(data);
+   const playing=!!data&&data.status!=="finished";
+   const next=playing?(data.kyoku<4?"東":"南")+fullWidthDigits(data.kyoku%4+1)+"局 "+fullWidthDigits(data.honba??0)+"本場":"試合終了";
+   const changed=dealerChanged(event.hand,data);
+   const dealer=changed?Object.values(data.players||{}).find(p=>p.seat==="東"):null;
+   const title=event.kind==="draw"?(changed?"流局・親交代":"流局"):(!playing?"試合終了":changed?"親交代":"NEXT ROUND");
+   showNotice(title,next,dealer?.name||"");
+ },
+ onCancel:clearNotice,
+ onIdle:(data,{same,rewound})=>{if(!same||rewound)clearNotice();renderSide(data);}
+});
+function receive(data){received=true;errorMessage="";gate.receive(data);updateConnection();}
 
 // リアルタイム同期
 
