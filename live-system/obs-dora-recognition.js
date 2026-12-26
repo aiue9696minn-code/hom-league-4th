@@ -3,6 +3,10 @@ import {calculateObservedWaits,parseObservedNotation,inferMeld} from "./observed
 const $=id=>document.getElementById(id);
 const handMode=()=> $("zone").value==="hand-custom";
 let handRegionConfirmed=false;
+// OBS 16:9 preview: measured from the user's supplied L-shaped overlay
+// screenshot. This is the bottom player's 13 concealed tiles, not the scoreboard.
+const OBS_BOTTOM_HAND=[31.26,58.67,44.58,10.15];
+function checkStatus(message){const node=$("check-status");if(node.textContent!==message)node.textContent=message;}
 function handWaitPreview(ids,groupsText){
  const groups=groupsText.trim()?groupsText.split(/[;,、，；]+/).map(t=>inferMeld(parseObservedNotation(t))):[];
  const tiles=ids.map(id=>/^0[mps]$/.test(id)?"5"+id[1]:id);
@@ -10,15 +14,15 @@ function handWaitPreview(ids,groupsText){
 }
 function renderHandResult(ids){
  const result=$("hand-result");result.replaceChildren();
- if(!handRegionConfirmed){result.textContent="手牌の範囲と向きを調整して「確認」を押してください。";return;}
- if(ids.length!==slots.length){result.textContent="未判定・確認中の牌があります（"+ids.length+"/"+slots.length+"枚）。全牌を認識するまで計算を保留します。";return;}
+ if(!handRegionConfirmed){checkStatus("範囲を確認して「認識を確認」を押してください。");result.textContent="手牌の範囲と向きを調整して「認識を確認」を押してください。";return;}
+ if(ids.length!==slots.length){checkStatus("認識中：確定 "+ids.length+" / "+slots.length+" 枚（未判定・安定待ちを含む）");result.textContent="未判定・確認中の牌があります（"+ids.length+"/"+slots.length+"枚）。全牌を認識するまで計算を保留します。";return;}
  try{
-   const waits=handWaitPreview(ids,$("hand-melds").value);
+   const waits=handWaitPreview(ids,$("hand-melds").value);checkStatus("認識完了："+ids.length+" / "+slots.length+" 枚 ／ "+(waits.length?"形の待ち "+waits.length+" 種類":"形の待ちなし")+"（未検証）");
    const text=document.createElement("strong");
    text.textContent=waits.length?"形の待ち：全"+waits.length+"種類":"形としての待ち牌はありません";
    result.append(text);
    if(waits.length){const row=document.createElement("div");row.className="hand-wait-tiles";for(const id of waits)row.append(createTile(id,34));result.append(row);}
- }catch(e){result.textContent=e.message;}
+ }catch(e){checkStatus("計算保留："+e.message);result.textContent=e.message;}
 }
 const INITIAL_SAMPLES=[{"id":"9m","family":"dora","f":[-115,-18,101,-75,113,130,100,68,-4,-52,141,-37,128,-73,-15,-140,52,83,5,63,-66,136,-22,70,-21,-46,7,64,22,115,-70,160,-52,-13,19,-38,-78,34,93,-112,-10,70,113,-21,-143,28,-7,112,-32,-33,-78,59,101,98,5,167,107,-103,-17,72,-56,20,66,-81,-44,-38,48,147,-122,-17,-110,96,-65,41,19,61,-86,-251,11,-18,-7,-46,2,49,-164,148,63,-2,-51,10,-88,-57,-13,-56,132,54,-60,-13,55,-8,-44,-62,53,8,33,-27,-10,-68,-34,-87,42,-101,75,-9,92,-51,151,-62,32,-61,52,73,138,59,11,-71,-5,68,-9,108,115,135,26,-120,-70,120,-82,-151,-39,-91,79,-129,47,-13,32,64,20,6,36,2,77,-98,227,19,41,-24,55,-85,92,19,-48,25,-119,72,85,-5,-171,160,108,-14,-49,8,54,87,-23,139,59,42,-36,37,-67,8,182,-122,-1,25,-41,-8,-85,-45,-24,29]},{"id":"back","family":"dora","f":[66,-43,-90,6,88,-14,-9,6,-22,-61,-91,-7,-60,107,-38,17,-26,-26,45,27,56,-8,-14,-24,35,82,32,32,103,43,-60,11,-95,-61,59,-36,-10,-20,23,-18,16,-44,-14,-45,30,50,12,0,59,35,19,114,-69,-23,-80,-111,96,45,28,25,-24,-108,-36,-48,3,40,148,-49,49,17,-16,-14,-19,21,-14,43,-114,84,90,-34,-25,-2,-22,105,140,-22,-6,25,-89,-23,27,-78,63,15,-3,19,44,56,-28,15,34,48,25,110,85,18,-7,-41,-53,10,17,24,3,29,-27,-50,49,-3,-52,30,-4,-56,-78,3,10,-81,-46,-26,5,-11,1,-48,45,103,45,-32,113,-70,37,4,41,59,-16,-74,-32,-39,52,-38,60,-3,-14,-29,-100,2,-16,8,-40,112,-9,-83,-32,44,54,125,-68,-7,18,-97,-52,-15,60,-52,29,61,15,-30,-43,27,-3,17,-38,-29,-94,-34,8,19,-41,-9,-24,-4,-39,62]},{"id":"8p","family":"dora","f":[-114,-25,41,-14,105,-56,28,83,-64,-11,42,-50,-27,-35,-101,-89,66,114,1,2,-97,4,-15,73,14,28,-53,38,7,95,-13,162,4,-24,35,38,-50,65,86,-101,-70,92,102,-1,-134,-28,-51,78,86,-65,-51,62,-27,57,-7,166,15,-66,-96,-10,-50,13,-9,-38,-82,-62,-54,5,-11,-1,-77,-26,-36,-35,10,-33,-10,-118,-107,15,68,-33,17,-36,-73,40,71,21,-6,36,-25,0,-69,-109,20,46,-37,71,18,30,19,-90,78,-38,-55,-50,-3,0,-84,-33,10,-87,98,0,51,-6,32,-58,-19,-121,77,-37,35,74,93,-41,-22,-14,-92,83,75,101,7,-76,-34,22,-97,1,-117,-18,123,-93,38,-69,70,48,15,-80,34,-5,127,9,97,-11,53,71,54,-48,50,71,-65,33,-39,55,93,-41,-76,48,-35,-51,50,-60,67,22,-38,103,36,7,-36,47,-79,16,156,-47,-2,12,-93,-29,52,17,34,15]},{"id":"7z","family":"dora","f":[-40,-7,117,2,118,136,72,57,-14,11,192,1,19,-116,31,-151,-32,130,-92,11,-120,152,32,35,-44,-104,16,18,-26,49,64,236,-102,-15,43,-39,33,45,31,-109,-16,91,130,-2,-202,-4,-24,86,-81,108,-42,115,98,1,2,151,67,1,-134,15,12,71,50,-55,-57,-44,45,84,-11,-6,-59,6,-27,61,93,-29,-118,-238,-85,1,14,-16,48,-52,-186,159,80,4,-103,-82,-129,-30,52,-66,79,52,-153,-2,79,-21,-44,-88,108,34,37,27,35,7,-48,-11,45,-132,73,30,-2,-9,10,-96,93,-71,25,11,21,1,47,-19,64,3,45,95,97,130,119,-80,-207,124,-115,-90,-121,-27,38,-10,31,-79,12,126,34,-63,-5,-70,85,-97,183,-8,89,6,-11,-147,102,-10,-56,8,-25,19,112,31,-119,33,7,-43,-155,-7,-26,71,9,107,51,16,21,-81,-33,9,215,-65,17,40,-25,-47,-15,-20,77,1]},{"id":"back","family":"dora","f":[68,-44,-82,8,84,-17,-14,7,-25,-59,-92,-10,-64,99,-33,10,-31,-24,46,24,43,-17,-22,-20,33,83,28,34,95,36,-57,15,-96,-64,55,-34,-9,-16,24,-11,16,-53,-16,-50,28,40,20,1,59,33,22,109,-70,-18,-75,-106,98,44,34,25,-16,-108,-41,-55,1,29,153,-41,45,20,-16,-17,-19,25,-22,54,-117,89,97,-42,-30,-4,-25,102,144,-23,-8,31,-85,-30,25,-80,58,20,-10,21,41,62,-30,18,33,46,24,110,83,23,-20,-34,-55,13,27,29,1,22,-28,-49,43,1,-59,34,-2,-68,-80,1,6,-81,-56,-20,15,-7,10,-45,33,107,42,-34,112,-65,45,2,36,58,-12,-77,-36,-41,52,-36,68,4,-19,-31,-101,4,-15,9,-37,103,-18,-88,-37,49,54,130,-63,-7,22,-91,-46,-16,56,-54,21,59,22,-28,-39,18,-5,14,-43,-26,-94,-30,7,18,-34,-15,-32,-1,-46,70]}];
 // Keep red-five recognition IDs separate from normal fives and avoid
@@ -163,21 +167,27 @@ function render(){
   slot.title.textContent=p.id?p.text:"牌 "+(i+1);slot.status.textContent=p.id?(stream&&stable[i].count<3?"確認中":"類似度 "+Math.round((1-p.distance)*100)+"% / 未検証"):p.text;
   if(p.id&&(!stream||stable[i].count>=3)&&p.id!=="back"){recognized.push(p.id);labels.push(family()==="dora"?names.get(p.id)+" → "+names.get(recognitionDora(p.id)):names.get(p.id));}
  }
- $("learn").disabled=handMode()||!features[selected];if(handMode())renderHandResult(recognized);$("result").textContent=labels.length?(family()==="dora"?"表示牌 → ドラの候補：":"牌の候補：")+labels.join(" ／ ")+"（本番未反映）":"候補なし（見本登録または範囲調整が必要）";
+ $("learn").disabled=handMode()||!features[selected];if(handMode())renderHandResult(recognized);else checkStatus("候補 "+recognized.length+" / "+slots.length+" 枚");$("result").textContent=labels.length?(family()==="dora"?"表示牌 → ドラの候補：":"牌の候補：")+labels.join(" ／ ")+"（本番未反映）":"候補なし（見本登録または範囲調整が必要）";
 }
 function release(){handRegionConfirmed=false;$("hand-result").replaceChildren();clearInterval(timer);timer=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;source=null;stable=[];features=[];$("stop").disabled=true;$("learn").disabled=true;$("share").disabled=false}
-function clearPreview(){ctx.clearRect(0,0,preview.width,preview.height);for(const slot of slots){slot.canvas.getContext("2d").clearRect(0,0,60,80);slot.status.textContent="未確認"}$("result").textContent=""}
+function clearPreview(){checkStatus("画像または観戦画面を選択してください。");ctx.clearRect(0,0,preview.width,preview.height);for(const slot of slots){slot.canvas.getContext("2d").clearRect(0,0,60,80);slot.status.textContent="未確認"}$("result").textContent=""}
 $("file").onchange=()=>{const file=$("file").files[0];if(!file)return;release();clearPreview();const img=new Image();objectURL=URL.createObjectURL(file);const url=objectURL;img.onload=()=>{if(objectURL!==url)return;source=img;$("capture-status").textContent=img.naturalWidth+" × "+img.naturalHeight+" / 静止画";render()};img.onerror=()=>{$("capture-status").textContent="画像を読み込めませんでした。"};img.src=url;$("file").value=""};
 $("share").onclick=async()=>{release();clearPreview();try{if(!navigator.mediaDevices?.getDisplayMedia)throw Error("このブラウザは画面共有に対応していません");stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:3,max:5}},audio:false});const activeStream=stream;video.srcObject=stream;await video.play();source=video;$("share").disabled=true;$("stop").disabled=false;$("capture-status").textContent=video.videoWidth+" × "+video.videoHeight+" / 0.6秒ごとに候補を更新";stream.getVideoTracks()[0].addEventListener("ended",()=>{if(stream===activeStream){release();clearPreview();$("capture-status").textContent="共有終了"}},{once:true});timer=setInterval(render,600);render()}catch(e){release();clearPreview();$("capture-status").textContent="画面共有を開始できません："+e.message}};
 $("stop").onclick=()=>{release();clearPreview();$("capture-status").textContent="共有終了"};
-function selectZone(zone){$("zone").value=zone;handRegionConfirmed=false;$("hand-preview").hidden=!handMode();$("hand-result").replaceChildren();filterTileChoices($("label"),family());renderCoverage();const n=handMode()?13:zone==="dora"?5:zone==="wait-top"?2:1;$("slot-count").value=n;makeSlots(n);$("orientation").value="0";if($("axis"))$("axis").value="auto";setRect(handMode()?[20,75,60,10]:presets[zone]||presets.obs);render()}
+function selectZone(zone){$("zone").value=zone;handRegionConfirmed=false;$("hand-preview").hidden=!handMode();$("hand-result").replaceChildren();filterTileChoices($("label"),family());renderCoverage();const n=handMode()?13:zone==="dora"?5:zone==="wait-top"?2:1;$("slot-count").value=n;makeSlots(n);$("orientation").value="0";if($("axis"))$("axis").value="auto";setRect(handMode()?OBS_BOTTOM_HAND:presets[zone]||presets.obs);checkStatus(handMode()?"下側手牌のOBS初期座標を設定しました。":"範囲を設定しました。");render()}
 $("zone").onchange=()=>selectZone($("zone").value);
 $("slot-count").onchange=()=>resizeCount(Math.max(1,Math.min(37,Math.round(Number($("slot-count").value)||1))));
 $("orientation").onchange=()=>{handRegionConfirmed=false;stable=[];render()};
 if($("axis"))$("axis").onchange=()=>{handRegionConfirmed=false;stable=[];render()};
 $("obs").onclick=()=>{selectZone("dora");setRect(presets.obs);render()};
 $("raw").onclick=()=>{selectZone("dora");setRect(presets.raw);render()};
-$("check").onclick=()=>{stable=[];if(handMode()&&source&&rect())handRegionConfirmed=true;render()};
+$("check").onclick=()=>{
+ if(!source){checkStatus("画像または観戦画面を先に選択してください。");return;}
+ if(!rect()){checkStatus("認識範囲が画像の外に出ています。");return;}
+ stable=[];if(handMode())handRegionConfirmed=true;
+ checkStatus("認識を開始しました…");render();
+};
+$("hand-obs").onclick=()=>{selectZone("hand-custom");checkStatus("OBS下側13枚の範囲を設定しました。牌の絵柄が合っていれば「認識を確認」を押してください。");};
 $("hand-melds").onchange=()=>render();
 for(const id of ["x","y","w","h"])$(id).onchange=()=>{handRegionConfirmed=false;stable=[];render()};
 function point(e){let b=preview.getBoundingClientRect();return {x:Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),y:Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))}}
