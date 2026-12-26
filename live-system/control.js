@@ -1,5 +1,5 @@
 import {getDisplayYakuNames} from "./yaku-display.js?v=2";
-import {recoverOperationLock} from "./operation-lock.js?v=1";
+import {recoverOperationLock} from "./operation-lock.js?v=2";
 import {sendObsCue} from "./obs-cue-sync.js?v=1";
 import {OBS_CUE_TARGETS} from "./obs-cue-scope.js?v=1";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
@@ -13,8 +13,8 @@ import {
   loadFinishedMatch,
   clearActiveMatch,
   cancelActiveMatch,
-  subscribeConnection,resetRehearsalData,openArchivedCorrection,exportMatchBackup
-} from "./firebase-sync.js?v=8";
+  subscribeConnection,subscribeMatch,resetRehearsalData,openArchivedCorrection,exportMatchBackup
+} from "./firebase-sync.js?v=9";
 
 import { auth } from "./firebase-config.js";
 import { renderDoraPanel } from "./control-dora.js";
@@ -79,6 +79,8 @@ let busy = false;
 let ready = false;
 let connected = false;
 let stopConnection = null;
+let stopMatches=[];
+const pendingRemote=new Map();
 let authGeneration = 0;
 let connectionVersion=0;
 let reconnectPending=false;
@@ -120,6 +122,7 @@ function setBusy(value) {
   busy = value;
   refreshLock();
   if(!busy&&reconnectPending)queueMicrotask(recoverLatest);
+  if(!busy&&pendingRemote.size)queueMicrotask(flushRemote);
 }
 
 document.querySelectorAll("dialog").forEach(d => {
@@ -215,6 +218,7 @@ onAuthStateChanged(auth, async user => {
   const generation = ++authGeneration;
 
   stopConnection?.();
+  stopMatches.forEach(stop=>stop());stopMatches=[];pendingRemote.clear();
 
   ready = false;
   connected = false;
@@ -265,6 +269,10 @@ onAuthStateChanged(auth, async user => {
     if (generation !== authGeneration) return;
 
     Object.assign(matches, loaded);
+    stopMatches=["A","B"].map(table=>subscribeMatch(table,value=>{
+      if(generation!==authGeneration)return;
+      pendingRemote.set(table,value);if(!busy)queueMicrotask(flushRemote);
+    },()=>{if(generation===authGeneration){reconnectPending=true;if(!busy)queueMicrotask(recoverLatest);}}));
 
     ready = connected && !reconnectPending;
     if(!connected)reconnectPending=true;
@@ -2294,6 +2302,17 @@ markRehearsal();
 if(REHEARSAL){document.getElementById("rehearsal-link").hidden=true;document.getElementById("production-link").hidden=false;}
 
 // After a disconnect, lock scoring until a fresh read of both tables succeeds.
+function equalRevision(a,b){return !a||!b?a===b:a.matchId===b.matchId&&a.startedAt===b.startedAt&&(a.revision||a.updatedAt||null)===(b.revision||b.updatedAt||null);}
+function flushRemote(){
+ if(busy||!ready||!connected||!auth.currentUser)return;
+ let currentChanged=false;
+ for(const [table,value] of pendingRemote){
+   if(equalRevision(matches[table],value))continue;
+   if(table===currentTable)currentChanged=true;else matches[table]=value;
+ }
+ pendingRemote.clear();
+ if(currentChanged){reconnectPending=true;void recoverLatest();}
+}
 async function recoverLatest(){
  if(!reconnectPending||!connected||busy||!auth.currentUser)return;
  const generation=authGeneration,version=connectionVersion;
@@ -2318,7 +2337,7 @@ $("refresh-matches-btn").onclick=()=>{
  reconnectPending=true;void recoverLatest();
 };
 $("export-backup-btn").onclick=async()=>{let locked=false;try{requireReady();setBusy(true);locked=true;const backup=await exportMatchBackup();const u=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=u;a.download="HOM-"+backup.mode+"-"+backup.exportedAt.slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);status("試合データのバックアップを保存しました","success");}catch(e){status(e.message,"error")}finally{if(locked)setBusy(false)}};
-$("recover-lock-btn").onclick=async()=>{let locked=false;try{requireReady();setBusy(true);locked=true;const done=await recoverOperationLock();status(done?"操作ロックを解除しました。最新状態を取得します":"操作ロックは変更されていません");reconnectPending=true;}catch(e){status(e.message,"error")}finally{if(locked)setBusy(false)}};
+$("recover-lock-btn").onclick=async()=>{let locked=false;try{requireReady();setBusy(true);locked=true;const done=await recoverOperationLock(currentTable);status(done?"操作ロックを解除しました。最新状態を取得します":"操作ロックは変更されていません");reconnectPending=true;}catch(e){status(e.message,"error")}finally{if(locked)setBusy(false)}};
 $("reset-rehearsal-btn").hidden=!REHEARSAL;
 $("reset-rehearsal-btn").onclick=async()=>{
  if(!REHEARSAL)return;
