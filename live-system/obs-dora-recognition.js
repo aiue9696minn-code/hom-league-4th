@@ -9,8 +9,8 @@ function recognitionDora(id){return indicatorToDora(RED_TILES.has(id)?"5"+id[1]:
 function recognitionTile(id){
  if(id==="back")return e("span","coverage-back","裏");
  if(!RED_TILES.has(id))return createTile(id,30);
- const wrapper=e("span","coverage-red");const img=createTile("5"+id[1],30);
- img.alt=names.get(id);img.title=names.get(id);wrapper.append(img,e("span","red-mark","赤"));return wrapper;
+ const files={"0m":"Man5-Dora.png","0p":"Pin5-Dora.png","0s":"Sou5-Dora.png"};
+ const img=e("img","mahjong-tile");img.src="./tiles-v2/"+files[id];img.alt=names.get(id);img.title=names.get(id);img.draggable=false;return img;
 }
 const storageKey="hom-tile-calibration-v2";
 const FEATURE_SIZE=192;
