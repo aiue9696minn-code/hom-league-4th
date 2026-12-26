@@ -1,23 +1,64 @@
-import {TILES,indicatorToDora} from "./mahjong-tiles.js";
+import {TILES,indicatorToDora,createTile} from "./mahjong-tiles.js";
 const $=id=>document.getElementById(id);
 const INITIAL_SAMPLES=[{"id":"9m","family":"dora","f":[-115,-18,101,-75,113,130,100,68,-4,-52,141,-37,128,-73,-15,-140,52,83,5,63,-66,136,-22,70,-21,-46,7,64,22,115,-70,160,-52,-13,19,-38,-78,34,93,-112,-10,70,113,-21,-143,28,-7,112,-32,-33,-78,59,101,98,5,167,107,-103,-17,72,-56,20,66,-81,-44,-38,48,147,-122,-17,-110,96,-65,41,19,61,-86,-251,11,-18,-7,-46,2,49,-164,148,63,-2,-51,10,-88,-57,-13,-56,132,54,-60,-13,55,-8,-44,-62,53,8,33,-27,-10,-68,-34,-87,42,-101,75,-9,92,-51,151,-62,32,-61,52,73,138,59,11,-71,-5,68,-9,108,115,135,26,-120,-70,120,-82,-151,-39,-91,79,-129,47,-13,32,64,20,6,36,2,77,-98,227,19,41,-24,55,-85,92,19,-48,25,-119,72,85,-5,-171,160,108,-14,-49,8,54,87,-23,139,59,42,-36,37,-67,8,182,-122,-1,25,-41,-8,-85,-45,-24,29]},{"id":"back","family":"dora","f":[66,-43,-90,6,88,-14,-9,6,-22,-61,-91,-7,-60,107,-38,17,-26,-26,45,27,56,-8,-14,-24,35,82,32,32,103,43,-60,11,-95,-61,59,-36,-10,-20,23,-18,16,-44,-14,-45,30,50,12,0,59,35,19,114,-69,-23,-80,-111,96,45,28,25,-24,-108,-36,-48,3,40,148,-49,49,17,-16,-14,-19,21,-14,43,-114,84,90,-34,-25,-2,-22,105,140,-22,-6,25,-89,-23,27,-78,63,15,-3,19,44,56,-28,15,34,48,25,110,85,18,-7,-41,-53,10,17,24,3,29,-27,-50,49,-3,-52,30,-4,-56,-78,3,10,-81,-46,-26,5,-11,1,-48,45,103,45,-32,113,-70,37,4,41,59,-16,-74,-32,-39,52,-38,60,-3,-14,-29,-100,2,-16,8,-40,112,-9,-83,-32,44,54,125,-68,-7,18,-97,-52,-15,60,-52,29,61,15,-30,-43,27,-3,17,-38,-29,-94,-34,8,19,-41,-9,-24,-4,-39,62]},{"id":"8p","family":"dora","f":[-114,-25,41,-14,105,-56,28,83,-64,-11,42,-50,-27,-35,-101,-89,66,114,1,2,-97,4,-15,73,14,28,-53,38,7,95,-13,162,4,-24,35,38,-50,65,86,-101,-70,92,102,-1,-134,-28,-51,78,86,-65,-51,62,-27,57,-7,166,15,-66,-96,-10,-50,13,-9,-38,-82,-62,-54,5,-11,-1,-77,-26,-36,-35,10,-33,-10,-118,-107,15,68,-33,17,-36,-73,40,71,21,-6,36,-25,0,-69,-109,20,46,-37,71,18,30,19,-90,78,-38,-55,-50,-3,0,-84,-33,10,-87,98,0,51,-6,32,-58,-19,-121,77,-37,35,74,93,-41,-22,-14,-92,83,75,101,7,-76,-34,22,-97,1,-117,-18,123,-93,38,-69,70,48,15,-80,34,-5,127,9,97,-11,53,71,54,-48,50,71,-65,33,-39,55,93,-41,-76,48,-35,-51,50,-60,67,22,-38,103,36,7,-36,47,-79,16,156,-47,-2,12,-93,-29,52,17,34,15]},{"id":"7z","family":"dora","f":[-40,-7,117,2,118,136,72,57,-14,11,192,1,19,-116,31,-151,-32,130,-92,11,-120,152,32,35,-44,-104,16,18,-26,49,64,236,-102,-15,43,-39,33,45,31,-109,-16,91,130,-2,-202,-4,-24,86,-81,108,-42,115,98,1,2,151,67,1,-134,15,12,71,50,-55,-57,-44,45,84,-11,-6,-59,6,-27,61,93,-29,-118,-238,-85,1,14,-16,48,-52,-186,159,80,4,-103,-82,-129,-30,52,-66,79,52,-153,-2,79,-21,-44,-88,108,34,37,27,35,7,-48,-11,45,-132,73,30,-2,-9,10,-96,93,-71,25,11,21,1,47,-19,64,3,45,95,97,130,119,-80,-207,124,-115,-90,-121,-27,38,-10,31,-79,12,126,34,-63,-5,-70,85,-97,183,-8,89,6,-11,-147,102,-10,-56,8,-25,19,112,31,-119,33,7,-43,-155,-7,-26,71,9,107,51,16,21,-81,-33,9,215,-65,17,40,-25,-47,-15,-20,77,1]},{"id":"back","family":"dora","f":[68,-44,-82,8,84,-17,-14,7,-25,-59,-92,-10,-64,99,-33,10,-31,-24,46,24,43,-17,-22,-20,33,83,28,34,95,36,-57,15,-96,-64,55,-34,-9,-16,24,-11,16,-53,-16,-50,28,40,20,1,59,33,22,109,-70,-18,-75,-106,98,44,34,25,-16,-108,-41,-55,1,29,153,-41,45,20,-16,-17,-19,25,-22,54,-117,89,97,-42,-30,-4,-25,102,144,-23,-8,31,-85,-30,25,-80,58,20,-10,21,41,62,-30,18,33,46,24,110,83,23,-20,-34,-55,13,27,29,1,22,-28,-49,43,1,-59,34,-2,-68,-80,1,6,-81,-56,-20,15,-7,10,-45,33,107,42,-34,112,-65,45,2,36,58,-12,-77,-36,-41,52,-36,68,4,-19,-31,-101,4,-15,9,-37,103,-18,-88,-37,49,54,130,-63,-7,22,-91,-46,-16,56,-54,21,59,22,-28,-39,18,-5,14,-43,-26,-94,-30,7,18,-34,-15,-32,-1,-46,70]}];
 const names=new Map([...TILES.map(t=>[t.id,t.name]),["back","裏面"]]);
 const storageKey="hom-tile-calibration-v2";
 const FEATURE_SIZE=192;
+const MAX_SAMPLES=2000;
 const family=()=> $("zone").value.startsWith("wait")?"wait":$("zone").value;
 const presets={obs:[18.44,2.87,10.05,5.09],raw:[3.15,4.16,11.94,7.37],"wait-top":[68.70,6.75,2.25,2.75],"wait-bottom":[43.22,45.48,1.12,3.05],"wait-right":[91.89,30.10,1.12,2.90],"wait-custom":[43.22,45.48,1.12,3.05],meld:[79.95,61.0,3.45,5.25]};
 let source=null,stream=null,timer=null,objectURL=null,selected=0,features=[],samples=[],stable=[],drag=null,slots=[];
 const preview=$("preview"),ctx=preview.getContext("2d"),video=$("video");
 const featureCanvas=document.createElement("canvas");featureCanvas.width=24;featureCanvas.height=32;
 const fc=featureCanvas.getContext("2d",{willReadFrequently:true});
-try{const data=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(data))samples=data.filter(x=>names.has(x.id)&&Array.isArray(x.f)&&["dora","wait","meld"].includes(x.family)&&x.f.length===FEATURE_SIZE&&x.f.every(v=>Number.isFinite(v)&&Math.abs(v)<2000)).slice(0,300);}catch{}
+try{const data=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(data))samples=data.filter(x=>names.has(x.id)&&Array.isArray(x.f)&&["dora","wait","meld"].includes(x.family)&&x.f.length===FEATURE_SIZE&&x.f.every(v=>Number.isFinite(v)&&Math.abs(v)<2000)).slice(0,MAX_SAMPLES);}catch{}
 for(const [id,label] of names){const o=document.createElement("option");o.value=id;o.textContent=label;$("label").append(o)}
 $("label").value="7z";
 function makeSlots(count){$("slots").replaceChildren();slots=Array.from({length:count},(_,i)=>{const b=document.createElement("button");b.className="slot";b.type="button";const title=document.createElement("strong");title.textContent="牌 "+(i+1);const canvas=document.createElement("canvas");canvas.width=60;canvas.height=80;const status=document.createElement("small");status.textContent="未確認";b.append(title,canvas,status);b.onclick=()=>{selected=i;slots.forEach((s,j)=>s.b.classList.toggle("active",i===j));$("learn").disabled=!features[i]};$("slots").append(b);return {b,canvas,title,status}});
 selected=0;slots[0].b.classList.add("active");features=[];stable=[];}
 makeSlots(5);
-function save(){try{localStorage.setItem(storageKey,JSON.stringify(samples))}catch{$("samples").textContent="保存できませんでした。特徴データを保存して保管してください。"}}
-function counts(){const count=new Map();for(const s of [...INITIAL_SAMPLES,...samples])count.set(s.id,(count.get(s.id)||0)+1);$("samples").textContent="見本 "+(INITIAL_SAMPLES.length+samples.length)+" 件（初期 "+INITIAL_SAMPLES.length+" 件） / "+count.size+" 種："+[...count].map(([id,n])=>names.get(id)+" "+n+"件").join("、")}
+function save(){try{localStorage.setItem(storageKey,JSON.stringify(samples));$("storage-status").textContent=""}catch{$("storage-status").textContent="端末への保存に失敗しました。再読み込み前に特徴データを保存してください。"}}
+const COVERAGE_FAMILIES=[["dora","ドラ"],["wait","待ち牌"],["meld","副露牌"]];
+const GROUPS=[["萬子","m"],["筒子","p"],["索子","s"],["字牌","z"],["裏面","back"]];
+const applicable=(id,f)=>id!=="back"||f!=="wait";
+function countMap(){
+ const map=new Map();
+ for(const s of [...INITIAL_SAMPLES,...samples]){const key=s.family+"|"+s.id;map.set(key,(map.get(key)||0)+1)}
+ return map;
+}
+const e=(tag,cls,content)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(content!=null)node.textContent=content;return node};
+function counts(){
+ $("samples").textContent="見本 "+(INITIAL_SAMPLES.length+samples.length)+" 件（初期 "+INITIAL_SAMPLES.length+" 件、追加 "+samples.length+" 件）";
+ renderCoverage();
+}
+function renderCoverage(){
+ const map=countMap(),ids=[...names.keys()],filter=$("coverage-family").value||"all",missing=$("coverage-missing").checked;
+ const families=filter==="all"?COVERAGE_FAMILIES:COVERAGE_FAMILIES.filter(([f])=>f===filter);
+ const focus=$("coverage-summary");focus.replaceChildren();
+ for(const [f,label] of COVERAGE_FAMILIES){
+   const relevant=ids.filter(id=>applicable(id,f)),nums=relevant.map(id=>map.get(f+"|"+id)||0);
+   const item=e("div","coverage-overview");item.append(e("strong",null,label),e("b",null,nums.filter(n=>n>0).length+" / "+relevant.length),e("small",null,"登録済み種類 ｜ "+nums.reduce((s,n)=>s+n,0)+"件 ／ 5件以上 "+nums.filter(n=>n>=5).length+"種"));focus.append(item);
+ }
+ const groups=$("coverage-groups");groups.replaceChildren();
+ for(const [label,suit] of GROUPS){
+   const group=e("div","coverage-group"),grid=e("div","coverage-grid");
+   const list=ids.filter(id=>suit==="back"?id==="back":id.endsWith(suit));
+   for(const id of list){
+     const valid=families.filter(([f])=>applicable(id,f));
+     if(!valid.length||missing&&!valid.some(([f])=>!map.get(f+"|"+id)))continue;
+     const item=e("button","coverage-tile");item.type="button";item.title=names.get(id)+"を見本登録欄で選択";item.classList.toggle("selected",$("label").value===id);
+     item.append(id==="back"?e("span","coverage-back","裏"):createTile(id,30));
+     const numbers=e("span","coverage-numbers");
+     for(const [f,label] of valid){const n=map.get(f+"|"+id)||0;const row=e("span","coverage-count "+(n===0?"zero":n<5?"some":"ready"));row.append(e("span",null,label==="待ち牌"?"待ち":label==="副露牌"?"副露":label),e("b",null,String(n)));row.setAttribute("aria-label",label+" "+n+"件");numbers.append(row)}
+     item.append(numbers);item.onclick=()=>{$("label").value=id;renderCoverage()};grid.append(item);
+   }
+   if(grid.childElementCount){group.append(e("h3",null,label),grid);groups.append(group)}
+ }
+ if(!groups.childElementCount)groups.append(e("p","coverage-empty","該当する未登録牌はありません。"));
+}
+$("coverage-family").onchange=renderCoverage;
+$("coverage-missing").onchange=renderCoverage;
+$("label").onchange=renderCoverage;
 function setRect(r){["x","y","w","h"].forEach((id,i)=>$(id).value=Number(r[i]).toFixed(2));stable=[]}
 function rect(){const [x,y,w,h]=["x","y","w","h"].map(id=>Number($(id).value)/100);if([x,y,w,h].some(v=>!Number.isFinite(v))||x<0||y<0||w<=0||h<=0||x+w>1||y+h>1)return null;return {x,y,w,h}}
 function dims(){return source===video?[video.videoWidth,video.videoHeight]:[source?.naturalWidth||0,source?.naturalHeight||0]}
@@ -81,7 +122,7 @@ preview.onpointerdown=e=>{if(!source)return;const p=point(e);drag={...p,endX:p.x
 preview.onpointermove=e=>{if(!drag)return;const p=point(e);drag.endX=p.x;drag.endY=p.y;render()};
 preview.onpointerup=e=>{if(!drag)return;const p=point(e),x=Math.min(drag.x,p.x),y=Math.min(drag.y,p.y),w=Math.abs(drag.x-p.x),h=Math.abs(drag.y-p.y);drag=null;if(w>.008&&h>.008)setRect([x*100,y*100,w*100,h*100]);render()};
 preview.onpointercancel=()=>{drag=null;render()};
-$("learn").onclick=()=>{const f=features[selected],id=$("label").value;if(!f||!names.has(id))return;if(samples.length>=300){$("samples").textContent="見本の上限は300件です。特徴データを保存してから整理してください。";return}if(samples.some(s=>s.id===id&&s.family===family()&&distance(s.f,f)<.002)){$("samples").textContent="同じ見本は登録済みです。別の画像を使用してください。";return}samples.push({id,family:family(),f:[...f]});save();counts();stable=[];render()};
+$("learn").onclick=()=>{const f=features[selected],id=$("label").value;if(!f||!names.has(id))return;if(samples.length>=MAX_SAMPLES){$("samples").textContent="見本の上限は"+MAX_SAMPLES+"件です。特徴データを保存してから整理してください。";return}if(samples.some(s=>s.id===id&&s.family===family()&&distance(s.f,f)<.002)){$("samples").textContent="同じ見本は登録済みです。別の画像を使用してください。";return}samples.push({id,family:family(),f:[...f]});save();counts();stable=[];render()};
 $("export").onclick=()=>{const blob=new Blob([JSON.stringify({version:2,zone:$("zone").value,rect:rect(),samples})],{type:"application/json"});const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="HOM-tile-samples.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 $("reset").onclick=()=>{if(confirm("このブラウザ内で追加した見本を削除しますか？（初期見本は残ります）")){samples=[];save();counts();stable=[];render()}};
 window.addEventListener("pagehide",release);setRect(presets.obs);counts();
