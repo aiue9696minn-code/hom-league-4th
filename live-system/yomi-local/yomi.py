@@ -283,6 +283,47 @@ def hand(tb, k):
             break
     return out
 
+def recover_top_hand(tb, groups):
+    # For a closed top hand, an early low-confidence tile must not hide the
+    # rest of the row. Only retry a short, non-empty hand with no detected melds.
+    idx = next((i for i, (place, _) in enumerate(groups) if place == '対面の手牌'), None)
+    if idx is None or not 0 < len(groups[idx][1]) < 13:
+        return
+    if any(g for place, g in groups if place in ('対面の鳴き', '対面の北')):
+        return
+    f = HAND[2]
+    right, down = direction(f, (1, 0, 0)), direction(f, (0, 0, -1))
+
+    def look(i):
+        at = world(f, (TW * i * 1.01, (TT - TH) / 2, (TH + TT) / 2))
+        q = np.asarray(tb.face(at, right, down))
+        opts = [q + np.array([dx, dy]) * tb.s
+                for dx in (0, -2, 2) for dy in (0, -3, 3, -6, 6)]
+        found = [(t, p, moved) for t, p, moved in fit(tb.im, opts) if t != 'none']
+        if not found:
+            return (None, 0.0, q)
+        return max(found, key=lambda r: r[1])
+
+    got = [look(i) for i in range(13)]
+    # Require a nearly complete row and at least ten confident tile faces.
+    # Low-confidence slots remain unknown; don't invent missing tile values.
+    if sum(p >= .6 for _, p, _ in got) < 12 or sum(p >= SURE for _, p, _ in got) < 10:
+        return
+    earlier = groups[idx][1]
+    # Keep the original reliable recognitions; reject inconsistent retry results.
+    for i, (t, p, q) in enumerate(earlier):
+        if p >= SURE:
+            if got[i][1] >= SURE and got[i][0] != t:
+                return
+            got[i] = (t, p, q)
+    # A drawn tile may be separated by a gap. Include even an uncertain
+    # candidate so downstream wait calculation doesn't treat 14 as 13.
+    extra = max((look(13), look(13.5)), key=lambda r: r[1])
+    if extra[1] >= .6:
+        got.append(extra)
+    groups[idx] = (groups[idx][0], got)
+
+
 def melds(tb, frame):
     right, down = (direction(frame, (-1, 0, 0)), direction(frame, (0, 0, -1)))
     x, out, m = (0.0, [], 1.02)
@@ -398,6 +439,7 @@ def read_table(im):
             if sure(again) > sure(groups) or not sure(groups):
                 tb, groups, s = (other, again, other.s)
             own = [(t, p, box_quad(*b)) for b, t, p in boxes]
+    recover_top_hand(tb, groups)
     out = [('自分の手牌', t if p >= SURE else None, p, q) for t, p, q in own]
     left, right = (max(0.0, tb.cx - 1280 * s), min(im.width, tb.cx + 1280 * s))
     dora = max((flat(tb, left, left + 460 * s, y + 46 * s, 54, 79, 56) for y in {tb.top, max(0.0, tb.top) and 0.0}), key=lambda g: sum((p for _, p, _ in g)))
