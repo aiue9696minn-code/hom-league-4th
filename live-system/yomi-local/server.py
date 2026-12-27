@@ -1,18 +1,23 @@
 """Local-only HOM.LEAGUE spectator recognition service. No images are stored."""
 import os
-os.environ.setdefault("OPENBLAS_NUM_THREADS","1")
-os.environ.setdefault("OMP_NUM_THREADS","1")
+# Small repeated CNN batches are usually faster with one BLAS worker;
+# do not let an inherited thread setting oversubscribe OBS's CPU.
+for variable in ("OPENBLAS_NUM_THREADS","OMP_NUM_THREADS","MKL_NUM_THREADS","BLIS_NUM_THREADS"):
+    os.environ[variable]="1"
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json, threading, time, webbrowser, argparse, hashlib, copy
 from urllib.parse import urlsplit, parse_qs
 import recognition
 import samples
+import yomi
 
 HERE=Path(__file__).resolve().parent
 MAX_UPLOAD=12*1024*1024
 LOCK=threading.Lock()
 LAST_DIGEST=None
+LAST_CONTENT=None
+LAST_GEOMETRY=None
 LAST_RESULT=None
 LAST_CROPS=[]
 SAMPLE_PATH=HERE/"tile-samples.json"
@@ -106,7 +111,7 @@ class Handler(BaseHTTPRequestHandler):
                     MOCK_SESSIONS.pop(table,None)
                     MOCK_STATES.pop(table,None)
     def do_POST(self):
-        global LAST_DIGEST, LAST_RESULT, LAST_CROPS, SAMPLE_BANK
+        global LAST_DIGEST, LAST_RESULT, LAST_CROPS, SAMPLE_BANK, LAST_CONTENT, LAST_GEOMETRY
         if not self.allowed_host() or self.headers.get("Origin") not in {f"http://127.0.0.1:{self.server.server_port}",f"http://localhost:{self.server.server_port}"}:
             return self.json(403,{"error":"Only the local recognition page may submit images"})
         if self.path=="/api/correct":return self.correct()
@@ -123,14 +128,28 @@ class Handler(BaseHTTPRequestHandler):
             start=time.perf_counter()
             digest=hashlib.sha256(data).digest()
             if SAMPLE_BANK is None:SAMPLE_BANK=samples.load(SAMPLE_PATH)
-            cached=digest==LAST_DIGEST
-            if cached:
+            cache_kind=None
+            if digest==LAST_DIGEST:
                 result=LAST_RESULT
+                cache_kind="image"
             else:
-                result=recognition.read(data)
-                crops=samples.fingerprints(data,result)
+                # Decode once; retain only hashes, geometry and recognition results,
+                # not full frames. Different outer bars do not invalidate exact
+                # identical gameplay pixels with identical coordinate mapping.
+                im,full=yomi.prepare(data)
+                content,offset=yomi.window_content(im)
+                geometry=(full,im.width,im.height,offset,content.width,content.height)
+                signature=hashlib.sha256(content.tobytes()).digest()
+                if signature==LAST_CONTENT and geometry==LAST_GEOMETRY:
+                    result=LAST_RESULT
+                    cache_kind="playfield"
+                else:
+                    result=recognition.read_prepared(im,full,content,offset)
+                crops=samples.fingerprints_prepared(im,full,result)
                 LAST_DIGEST,LAST_RESULT,LAST_CROPS=digest,result,crops
-            self.json(200,{"tiles":samples.apply(result,LAST_CROPS,SAMPLE_BANK),"elapsedMs":round((time.perf_counter()-start)*1000),"cached":cached,"frameId":digest.hex(),"sampleCount":len(SAMPLE_BANK)})
+                LAST_CONTENT,LAST_GEOMETRY=signature,geometry
+            self.json(200,{"tiles":samples.apply(result,LAST_CROPS,SAMPLE_BANK),"elapsedMs":round((time.perf_counter()-start)*1000),"cached":bool(cache_kind),"cacheKind":cache_kind,"frameId":digest.hex(),"sampleCount":len(SAMPLE_BANK)})
+
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:
@@ -175,11 +194,11 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8771)
+    parser.add_argument("--port",type=int,default=8772)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.9 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.10 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()

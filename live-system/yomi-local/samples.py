@@ -3,16 +3,15 @@ import copy, hashlib, json, os
 from collections import defaultdict
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageOps
-from io import BytesIO
 import yomi
 LIMIT=20000
 VALID={str(x) for x in range(1,10)}
 TILES={n+s for n in VALID for s in 'mps'}|{'0'+s for s in 'mps'}|{str(x)+'z' for x in range(1,8)}
 def fingerprints(data,rows):
-    im=yomi.load(data)
-    with Image.open(BytesIO(data)) as original:
-        scale=im.width/ImageOps.exif_transpose(original).width
+    im,full=yomi.prepare(data)
+    return fingerprints_prepared(im,full,rows)
+def fingerprints_prepared(im,full,rows):
+    scale=im.width/full
     out=[]
     for r in rows:
         try:

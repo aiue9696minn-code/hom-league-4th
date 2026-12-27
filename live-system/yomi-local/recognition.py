@@ -1,19 +1,19 @@
 """Conservative recheck of borderline detections using the fitted quadrilateral."""
 from collections import Counter
-from io import BytesIO
-from PIL import Image, ImageOps
 import yomi
 
 def base(tile):
     return "5"+tile[1] if tile and tile[0]=="0" else tile
 
 def read(data):
-    rows=yomi.tiles(data)
+    im,full=yomi.prepare(data)
+    return read_prepared(im,full)
+
+def read_prepared(im,full,content=None,offset=None):
+    rows=yomi.tiles_prepared(im,full,content,offset)
     pending=[r for r in rows if r["tile"] is None and .65<=r["p"]<yomi.SURE]
     if not pending:return rows
-    im=yomi.load(data)
-    with Image.open(BytesIO(data)) as original:
-        scale=im.width/ImageOps.exif_transpose(original).width
+    scale=im.width/full
     # Do not reclassify rows suppressed by the original count check (p >= SURE).
     physical=[r for r in rows if not r["place"].endswith("待ち") and r["tile"]]
     counts=Counter(base(r["tile"]) for r in physical)

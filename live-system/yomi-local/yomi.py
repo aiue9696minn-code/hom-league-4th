@@ -407,15 +407,35 @@ def recover_small_hands(tb, groups):
         groups[idx]=(groups[idx][0],got)
 
 def window_content(im):
-    # Windows/scrcpy title bars are light, nearly neutral bands spanning the
-    # image. Ignore them for table projection while retaining output coordinates.
+    # Remove a uniform Windows/scrcpy title bar without changing x coordinates.
     a=np.asarray(im)[:max(1,min(100,round(im.height*.16))),im.width//8:im.width*7//8]
     bright=((a.min(2)>205)&((a.max(2)-a.min(2))<30)).mean(1)
-    if len(bright)<8 or bright[0:3].mean()<.65:return im,0
-    cut_at=next((i for i in range(3,len(bright)-3) if max(bright[i:i+3])<.35),0)
-    if cut_at<max(8,im.height*.025) or cut_at>im.height*.14:return im,0
-    if bright[:cut_at].mean()<.70:return im,0
-    return im.crop((0,cut_at,im.width,im.height)),cut_at
+    offset=0
+    if len(bright)>=8 and bright[:3].mean()>=.65:
+        cut_at=next((i for i in range(3,len(bright)-3) if max(bright[i:i+3])<.35),0)
+        if max(8,im.height*.025)<=cut_at<=im.height*.14 and bright[:cut_at].mean()>=.70:
+            im=im.crop((0,cut_at,im.width,im.height))
+            offset=cut_at
+    # Scrcpy may add matching, nearly uniform dark letterbox bars. Detect both
+    # ends independently; never trim a single dark band from actual gameplay.
+    # The small extra tolerance accommodates screenshot/video compression.
+    edge=max(6,round(im.height*.16))
+    pix=np.asarray(im)
+    x0,x1=im.width//8,im.width*7//8
+    def bar(rows):
+        flat=rows[:,x0:x1].reshape(len(rows),-1).astype(np.float32)
+        mean=flat.mean(1)
+        sd=flat.std(1)
+        if mean[0]>60 or sd[0]>6:return 0
+        good=(mean<=60)&(sd<=6)&(np.abs(mean-mean[0])<=9)
+        n=next((i for i,v in enumerate(good) if not v),len(good))
+        return n if 4<=n<len(good) else 0
+    top=bar(pix[:edge])
+    bottom=bar(pix[-edge:][::-1])
+    if top and bottom and abs(top-bottom)<=max(5,.35*max(top,bottom)):
+        im=im.crop((0,top,im.width,im.height-bottom))
+        offset+=top
+    return im,offset
 
 def melds(tb, frame):
     right, down = (direction(frame, (-1, 0, 0)), direction(frame, (0, 0, -1)))
@@ -549,17 +569,25 @@ def read_table(im):
         out += [(place, t if p >= SURE else None, p, q) for t, p, q in got]
     return four(out)
 
-def tiles(data):
+def prepare(data):
     if isinstance(data, Image.Image):
-        full, im = (data.width, data.convert('RGB'))
-        im.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
+        im=ImageOps.exif_transpose(data).convert('RGB')
     else:
-        with Image.open(io.BytesIO(data)) as one:
-            full = ImageOps.exif_transpose(one).width
-        im = load(data)
-    k = full / im.width
-    im,offset=window_content(im)
-    return [{'place': place, 'tile': t, 'name': name(t) if t else None, 'p': round(float(p), 3), 'quad': ((np.array(q)+np.array([0,offset])) * k).round(1).tolist()} for place, t, p, q in read_table(im)]
+        with Image.open(io.BytesIO(data)) as original:
+            if original.width*original.height>MAX_PIXELS:raise ValueError('too large')
+            im=ImageOps.exif_transpose(original).convert('RGB')
+    full=im.width
+    im.thumbnail((MAX_SIDE,MAX_SIDE),Image.LANCZOS)
+    return im,full
+
+def tiles_prepared(im,full,content=None,offset=None):
+    if content is None:content,offset=window_content(im)
+    k=full/im.width
+    return [{'place': place, 'tile': t, 'name': name(t) if t else None, 'p': round(float(p), 3), 'quad': ((np.array(q)+np.array([0,offset])) * k).round(1).tolist()} for place,t,p,q in read_table(content)]
+
+def tiles(data):
+    im,full=prepare(data)
+    return tiles_prepared(im,full)
 if __name__ == '__main__':
     for path in sys.argv[1:]:
         with open(path, 'rb') as f:
