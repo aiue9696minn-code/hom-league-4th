@@ -242,6 +242,7 @@ class Table:
         self.im = im
         self.s, self.cx, self.top = (scale, cx, top)
         self.moves = []
+        self.meld_metadata = {}
         self.f = 540 / math.tan(FOV / 2)
 
     def screen(self, p):
@@ -450,10 +451,14 @@ def melds(tb, frame):
         up = tb.face(world(frame, (x + TW * m / 2, 0, 0)), right, down)
         side = tb.face(world(frame, (x + TH * m / 2, 0, -(TH - TW) / 2)), -down, right)
         if orange_back(tb.im,up):
-            return (1.0,0,'back',np.asarray(up,float))
-        return tb.best([(0, up), (1, side)])
+            return (1.0,0,'back',np.asarray(up,float),False)
+        choices=tb.read([up,side])
+        # Preserve exactly the former best-confidence classifier choice.
+        idx=max(range(2),key=lambda i:choices[i][1])
+        t,p,q=choices[idx]
+        return p,idx,t,q,bool(idx==1 and p>=.90 and p-choices[0][1]>=.12)
     while len(out) < 20:
-        p, turned, t, q = look(x)
+        p, turned, t, q, confirmed_turn = look(x)
         if p < 0.6:
             step = next((n for n in (1, 2) if look(x + n * TW * m)[0] >= 0.8), None)
             if step is None:
@@ -461,11 +466,17 @@ def melds(tb, frame):
             x += step * TW * m
             continue
         out.append((t, 0.0 if t=='back' else p, q))
+        if confirmed_turn:tb.meld_metadata[id(q)]={'calledSideways':True}
         if turned:
+            lower=t
             at = world(frame, (x + TH * m / 2, 0, -(TH - TW) / 2 * m + TW * m))
             t, p, q = tb.read([tb.face(at, -down, right)])[0]
             if p >= 0.8:
                 out.append((t, p, q))
+                base=lambda t:'5'+t[1] if t and t.startswith('0') else t
+                # A matching tile above a reliably sideways base is an added-kan candidate.
+                if confirmed_turn and p>=.90 and base(t)==base(lower):
+                    tb.meld_metadata[id(q)]={'calledSideways':True,'stackedCalled':True}
         x += (TH if turned else TW) * m
     return out
 
@@ -586,7 +597,7 @@ def read_table(im):
                     i+=4
                     continue
             t,p,q=got[i]
-            out.append((place,t if t!='back' and p>=SURE else None,p,q,{'concealedBack':True} if t=='back' else {}))
+            out.append((place,t if t!='back' and p>=SURE else None,p,q,{'concealedBack':True} if t=='back' else tb.meld_metadata.get(id(q),{}) if place.endswith('鳴き') else {}))
             i+=1
     return four(out)
 

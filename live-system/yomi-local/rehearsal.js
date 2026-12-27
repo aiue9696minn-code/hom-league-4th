@@ -1,5 +1,5 @@
 // Four-player replay-only display. Counts are *unseen* copies, not live wall tiles.
-import {inferSeat,SEATS,nextDora} from "./analysis.js";
+import {inferSeat,SEATS} from "./analysis.js";
 import {TILE_TYPES,baseTile} from "./observed-tiles.js";
 const valid=r=>TILE_TYPES.includes(baseTile(r.tile))&&Number(r.p)>=.8;
 export function buildRehearsal(result,width=0){
@@ -10,11 +10,105 @@ export function buildRehearsal(result,width=0){
  const count=new Map(TILE_TYPES.map(t=>[t,0]));
  for(const r of physical)if(valid(r))count.set(baseTile(r.tile),count.get(baseTile(r.tile))+1);
  const ready=width>=900&&dora.length>=1&&dora.length<=5&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0)&&data.every(d=>["ready","drawn"].includes(d.state))&&data.filter(d=>d.state==="drawn").length<=1&&physical.every(valid)&&[...count.values()].every(n=>n<=4)&&!result.meta?.roundFinished&&!result.meta?.waitsHold;
- return {countsReady:ready,dora:dora.filter(valid).map(r=>r.tile),players:data.map((d,i)=>{
+ return {countsReady:ready,riverSizes:data.map(d=>d.river.length),active:fourSeats&&width>=900&&data.every(d=>["ready","drawn"].includes(d.state)),dora:dora.filter(valid).map(r=>r.tile),players:data.map((d,i)=>{
   const state=!fourSeats||width<750||result.meta?.roundFinished||result.meta?.waitsHold?"hold":d.state;
   return {name:result.meta?.players[SEATS[i]]?.name??["下側選手","右側選手","上側選手","左側選手"][i],
    score:result.meta?.players[SEATS[i]]?.score??null,state,
    waits:state==="ready"?d.waits.map(id=>({id,count:ready?4-count.get(id):null})):[],
-   melds:state!=="hold"?d.melds.map(g=>({type:g.type,uncertain:g.type==="daiminkan"&&!result.explicitMelds?.[SEATS[i]],tiles:(g.observedRows??g.tiles.map((tile,j)=>({tile,concealedBack:g.type==="ankan"&&(j===0||j===g.tiles.length-1)}))).map(r=>({id:r.tile,back:!!r.concealedBack}))})):[]};
+   melds:state!=="hold"?d.melds.map(g=>displayMeld(g,!!result.explicitMelds?.[SEATS[i]])):[]};
  })};
+}
+
+// Detector walks from the player's right to left. Keep actual observed order,
+// not the sorted tile IDs used for the hand-shape calculation.
+function displayMeld(g,explicit){
+ const rows=g.observedRows??g.tiles.map((tile,j)=>({tile,concealedBack:g.type==="ankan"&&(j===0||j===g.tiles.length-1)}));
+ const baseSide=rows.filter(r=>r.calledSideways&&!r.stackedCalled);
+ const stack=rows.filter(r=>r.stackedCalled);
+ const good=g.type!=="ankan"&&baseSide.length===1&&stack.length<=1&&(!stack.length||(rows.length===4&&baseTile(stack[0].tile)===baseTile(baseSide[0].tile)&&rows.indexOf(stack[0])===rows.indexOf(baseSide[0])+1));
+ const type=good&&stack.length===1?"kakan":g.type;
+ const ordered=g.observedRows?[...rows].reverse():rows;
+ return {type,uncertain:type==="daiminkan"&&!explicit,tiles:ordered.map(r=>({id:r.tile,back:!!r.concealedBack,turned:good&&!!r.calledSideways,stacked:good&&!!r.stackedCalled}))};
+}
+
+const sig=JSON.stringify;
+const groupKey=g=>g.tiles.map(t=>baseTile(t.id)).sort().join(",");
+const isUpgrade=(a,b)=>a.type==="pon"&&b.tiles.length===4&&a.tiles.every(t=>baseTile(t.id)===baseTile(b.tiles[0].id))&&b.tiles.every(t=>baseTile(t.id)===baseTile(b.tiles[0].id));
+const hasTurn=g=>g.tiles.some(t=>t.turned);
+const sameWait=(a,b)=>sig(a.map(w=>w.id))===sig(b.map(w=>w.id));
+
+// Each replay tab owns this state. Reset for a new round, a rewind, or a
+// manual sample correction. Never infer a new meld from incomplete frames.
+export function createRehearsalStabilizer(){
+ let previous=null,rivers=null,resetCandidate=0,epoch=0;
+ let waitsPending=[],meldPending=[],countsPending=new Map(),floors=new Map();
+ function reset(){previous=null;rivers=null;resetCandidate=0;waitsPending=[];meldPending=[];countsPending.clear();floors.clear();epoch++;}
+ function confirm(pending,i,value){
+  const key=sig(value),p=pending[i];pending[i]={key,n:p?.key===key?p.n+1:1};return pending[i].n>=2;
+ }
+ function merge(old,fresh){
+  if(fresh.length<old.length)return null;
+  const remaining=[...fresh],out=[];
+  for(const prior of old){
+   const i=remaining.findIndex(g=>groupKey(g)===groupKey(prior)||isUpgrade(prior,g));
+   if(i<0)return null;
+   const g=remaining.splice(i,1)[0];
+   if(isUpgrade(prior,g))out.push(g);
+   else if(!hasTurn(prior)&&hasTurn(g))out.push(g);
+   else out.push(prior);
+  }
+  return [...out,...remaining];
+ }
+ function push(raw){
+  if(!raw)return null;
+  if(raw.active&&rivers){
+   const drops=raw.riverSizes.map((n,i)=>rivers[i]-n);
+   // Called discards may remove one river tile; a large multi-seat drop
+   // may be a new round or a replay seek. Clear conservatively on repetition.
+   const suspected=drops.filter(n=>n>=2).length>=2&&drops.reduce((a,b)=>a+b,0)>=5;
+   resetCandidate=suspected?resetCandidate+1:0;
+   if(resetCandidate>=2)reset();
+   else if(suspected&&previous)return {...previous,countsReady:false,countsHeld:true,players:previous.players.map(p=>({...p,held:true,state:"hold"}))};
+  }
+  if(raw.active)rivers=rivers?raw.riverSizes.map((n,i)=>Math.max(n,rivers[i]-1)):raw.riverSizes.slice();
+  const old=previous;
+  let heldCounts=!raw.countsReady;
+  // Apply one common count per tile per round, so repeated waits agree.
+  const candidates=new Map();
+  if(raw.countsReady)for(const p of raw.players)for(const w of p.waits)if(w.count!==null)candidates.set(w.id,w.count);
+  for(const [id,n] of candidates){
+   const last=floors.get(id);
+   if(last===undefined){floors.set(id,n);continue;}
+   if(n===last){countsPending.delete(id);continue;}
+   if(n>last){countsPending.delete(id);heldCounts=true;continue;}
+   const prev=countsPending.get(id),streak=prev?.n===n?prev.streak+1:1;
+   countsPending.set(id,{n,streak});
+   if(streak>=2){floors.set(id,n);countsPending.delete(id);}else heldCounts=true;
+  }
+  for(const id of countsPending.keys())if(!candidates.has(id))countsPending.delete(id);
+  const players=raw.players.map((p,i)=>{
+   const prior=old?.players[i];
+   let held=false,waits=p.waits,melds=p.melds;
+   if(prior){
+    if(p.state!=="ready"){waits=prior.waits;held=waits.length>0;waitsPending[i]=null;}
+    else if(!sameWait(prior.waits,p.waits)){
+     if(!confirm(waitsPending,i,p.waits.map(w=>w.id))){waits=prior.waits;held=true;}
+     else waitsPending[i]=null;
+    }else waitsPending[i]=null;
+    if(p.state==="hold"){melds=prior.melds;held=held||melds.length>0;meldPending[i]=null;}
+    else{
+     const merged=merge(prior.melds,p.melds);
+     if(!merged){melds=prior.melds;held=true;meldPending[i]=null;}
+     else if(sig(merged)!==sig(prior.melds)&&!confirm(meldPending,i,merged)){melds=prior.melds;held=true;}
+     else{melds=merged;meldPending[i]=null;}
+    }
+   }
+   waits=waits.map(w=>({id:w.id,count:floors.get(w.id)??null}));
+   if(held&&waits.length)heldCounts=true;
+   return {...p,waits,melds,held};
+  });
+  const out={epoch,countsReady:raw.countsReady&&!heldCounts,countsHeld:heldCounts,dora:raw.dora.length?raw.dora:old?.dora??[],players};
+  previous=out;return out;
+ }
+ return {reset,push};
 }

@@ -1,4 +1,4 @@
-import {buildRehearsal} from "./rehearsal.js";
+import {buildRehearsal,createRehearsalStabilizer} from "./rehearsal.js";
 import {inferSeat,POSITIONS,SEATS,nextDora} from "./analysis.js";
 import {importObserverData} from "./observer-data.js";
 import {convertKansen} from "./kansen-data.js";
@@ -6,24 +6,27 @@ import {MELD_LABELS,MELD_TILE_TYPES} from "./observed-tiles.js";
 const $=id=>document.getElementById(id),canvas=$("canvas"),ctx=canvas.getContext("2d"),video=$("video");
 let stream=null,generation=0,timer=null,controller=null,lastFrame=null,lastResult=null,feed=null;
 let rehearsal=null,rehearsalSeq=0,rehearsalData=null;
+const stabilizer=createRehearsalStabilizer();
 function sendRehearsal(data,session=rehearsal){
  if(!session)return;
  fetch("/api/rehearsal?table="+session.table+"&session="+session.id,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seq:++rehearsalSeq,data}),keepalive:true}).then(r=>{if(!r.ok&&r.status!==409&&rehearsal===session)$("rehearsalStatus").textContent="模擬連携が保留中"}).catch(()=>{if(rehearsal===session)$("rehearsalStatus").textContent="模擬連携が切断されました"});
 }
 function updateRehearsal(result){
  if(!rehearsal)return;
- try{rehearsalData=result?.frameId&&lastFrame&&!result.meta?buildRehearsal(result,lastFrame.width):null;}catch{rehearsalData=null;}
+ try{if(result?.frameId&&lastFrame&&!result.meta)rehearsalData=stabilizer.push(buildRehearsal(result,lastFrame.width));else{stabilizer.reset();rehearsalData=null;}}catch{stabilizer.reset();rehearsalData=null;}
  sendRehearsal(rehearsalData);
+ if(rehearsalData)$("rehearsalStatus").textContent=rehearsal.table+"卓・牌譜専用の自動反映中";
 }
 $("rehearsalStart").onclick=()=>{
- if(rehearsal){sendRehearsal(null);rehearsal=null;rehearsalData=null;$("rehearsalStart").textContent="牌譜を模擬画面に反映";$("rehearsalLink").hidden=true;$("rehearsalStatus").textContent="自動反映停止";return;}
+ if(rehearsal){sendRehearsal(null);rehearsal=null;rehearsalData=null;stabilizer.reset();$("rehearsalReset").disabled=true;$("rehearsalStart").textContent="牌譜を模擬画面に反映";$("rehearsalLink").hidden=true;$("rehearsalStatus").textContent="自動反映停止";return;}
  if(!confirm("観戦者専用の牌譜再生で検証します。対局者・本番配信には反映しません。続けますか？"))return;
- rehearsal={table:$("kansenTable").value,id:crypto.randomUUID()};
+ stabilizer.reset();rehearsal={table:$("kansenTable").value,id:crypto.randomUUID()};$("rehearsalReset").disabled=false;
  const link=$("rehearsalLink");link.href="/obs-rehearsal?table="+rehearsal.table+"&session="+rehearsal.id;link.hidden=false;
  $("rehearsalStart").textContent="模擬反映を停止";$("rehearsalStatus").textContent=rehearsal.table+"卓・牌譜専用の自動反映中";
  updateRehearsal(lastResult);
  link.click();
 };
+$("rehearsalReset").onclick=()=>{if(!rehearsal)return;stabilizer.reset();rehearsalData=null;sendRehearsal(null);$("rehearsalStatus").textContent=rehearsal.table+"卓・局をリセット（次の認識待ち）";};
 setInterval(()=>{if(rehearsal&&rehearsalData)sendRehearsal(rehearsalData)},5000);
 const label=id=>id?(/z$/.test(id)?"東南西北白發中"[Number(id[0])-1]:(id[0]==="0"?"赤五":"一二三四五六七八九"[Number(id[0])-1])+({m:"萬",p:"筒",s:"索"}[id[1]]||"")):"?";
 function tile(id,p,manual=false,back=false){const n=document.createElement("span");n.className="tile"+(!id?" unknown":id[0]==="0"?" red":"");if(back){n.className+=" back";n.textContent=id?"裏":"?";n.title=id?"暗槓の裏面："+label(id)+"（表牌から推定）":"裏面・判定保留";return n;}n.textContent=label(id);if(manual)n.title="登録見本と一致";else if(p!=null)n.title="信頼度 "+(p*100).toFixed(1)+"%";return n}
@@ -90,7 +93,7 @@ async function correctSample(remove){
   const response=await fetch("/api/correct",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({frameId:result.frameId,index,tile:remove?null:sampleTile.value})});
   const data=await response.json();if(!response.ok)throw Error(data.error);
   if(token!==generation||lastResult!==result)return;
-  show(data,0);say(remove?"見本を解除しました":"見本登録しました（完全一致の画像のみ適用）");
+  stabilizer.reset();show(data,0);say(remove?"見本を解除しました":"見本登録しました（完全一致の画像のみ適用）");
  }catch(e){say(e.message,true)}finally{sampleSelection()}
 }
 sampleSelect.onchange=sampleSelection;

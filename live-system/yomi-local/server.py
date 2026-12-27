@@ -38,25 +38,25 @@ def rehearsal_key(params):
     return (table,session) if table in ("A","B") and SESSION_RE.fullmatch(session) else None
 def valid_snapshot(data):
     if data is None:return True
-    if not isinstance(data,dict) or type(data.get("countsReady")) is not bool:return False
+    if not isinstance(data,dict) or type(data.get("countsReady")) is not bool or type(data.get("countsHeld")) is not bool or type(data.get("epoch")) is not int:return False
     def tile(t):return isinstance(t,str) and TILE_RE.fullmatch(t) is not None
     dora=data.get("dora");players=data.get("players")
     if not isinstance(dora,list) or len(dora)>5 or not all(map(tile,dora)):return False
     if not isinstance(players,list) or len(players)!=4:return False
     for p in players:
-        if not isinstance(p,dict) or p.get("state") not in ("ready","drawn","hold"):return False
+        if not isinstance(p,dict) or p.get("state") not in ("ready","drawn","hold") or type(p.get("held")) is not bool:return False
         if not isinstance(p.get("name"),str) or len(p["name"])>80 or p.get("score") is not None:return False
         waits=p.get("waits");melds=p.get("melds")
         if not isinstance(waits,list) or len(waits)>13 or not isinstance(melds,list) or len(melds)>4:return False
         for w in waits:
             if not isinstance(w,dict) or not tile(w.get("id")) or w["id"].startswith("0"):return False
             n=w.get("count")
-            if n is not None and (not data["countsReady"] or type(n) is not int or not 0<=n<=4):return False
+            if n is not None and (not (data["countsReady"] or data["countsHeld"]) or type(n) is not int or not 0<=n<=4):return False
         for g in melds:
             if not isinstance(g,dict) or g.get("type") not in ("chi","pon","ankan","kakan","daiminkan") or type(g.get("uncertain")) is not bool:return False
             ts=g.get("tiles")
             if not isinstance(ts,list) or len(ts) not in (3,4):return False
-            if any(not isinstance(t,dict) or not tile(t.get("id")) or type(t.get("back")) is not bool for t in ts):return False
+            if any(not isinstance(t,dict) or not tile(t.get("id")) or type(t.get("back")) is not bool or type(t.get("turned")) is not bool or type(t.get("stacked")) is not bool for t in ts):return False
     return True
 def expire_rehearsals():
     now=time.monotonic()
@@ -255,11 +255,11 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs","/api/rehearsal"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8775)
+    parser.add_argument("--port",type=int,default=8776)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.13 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.14 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()
