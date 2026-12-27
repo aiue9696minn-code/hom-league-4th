@@ -4,13 +4,15 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS","1")
 os.environ.setdefault("OMP_NUM_THREADS","1")
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import json, threading, time, webbrowser, argparse
+import json, threading, time, webbrowser, argparse, hashlib
 from urllib.parse import urlsplit
 import recognition
 
 HERE=Path(__file__).resolve().parent
 MAX_UPLOAD=12*1024*1024
 LOCK=threading.Lock()
+LAST_DIGEST=None
+LAST_RESULT=None
 ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/analysis.js":("analysis.js","text/javascript; charset=utf-8"),"/observed-tiles.js":("observed-tiles.js","text/javascript; charset=utf-8")}
 class Handler(BaseHTTPRequestHandler):
     def allowed_host(self):
@@ -32,6 +34,7 @@ class Handler(BaseHTTPRequestHandler):
         if not entry: return self.json(404,{"error":"Not found"})
         self.reply(200,(HERE/entry[0]).read_bytes(),entry[1])
     def do_POST(self):
+        global LAST_DIGEST, LAST_RESULT
         if not self.allowed_host() or self.headers.get("Origin") not in {f"http://127.0.0.1:{self.server.server_port}",f"http://localhost:{self.server.server_port}"}:
             return self.json(403,{"error":"Only the local recognition page may submit images"})
         if self.path!="/api/recognize":return self.json(404,{"error":"Not found"})
@@ -45,8 +48,16 @@ class Handler(BaseHTTPRequestHandler):
             data=self.rfile.read(length)
             if len(data)!=length: raise ValueError("Incomplete image")
             start=time.perf_counter()
-            result=recognition.read(data)
-            self.json(200,{"tiles":result,"elapsedMs":round((time.perf_counter()-start)*1000)})
+            digest=hashlib.sha256(data).digest()
+            cached=digest==LAST_DIGEST
+            if cached:
+                result=LAST_RESULT
+            else:
+                result=recognition.read(data)
+                LAST_DIGEST,LAST_RESULT=digest,result
+            self.json(200,{"tiles":result,"elapsedMs":round((time.perf_counter()-start)*1000),"cached":cached})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
         except Exception as exc:
             print("Recognition error:",type(exc).__name__,flush=True)
             self.json(422,{"error":"画像を認識できませんでした。画像形式・サイズを確認してください。"})
