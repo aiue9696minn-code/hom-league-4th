@@ -295,17 +295,21 @@ def river(tb, k, n_max=30):
 def hand(tb, k):
     f, out = (HAND[k], [])
     right, down = (direction(f, (1, 0, 0)), direction(f, (0, 0, -1)))
-    for i in range(14):
-        for gap in (0, 0.5):
-            at = world(f, (TW * (i + gap) * 1.01, (TT - TH) / 2, (TH + TT) / 2))
-            t, p, q = tb.read([tb.face(at, right, down)])[0]
-            if p >= 0.6:
-                out.append((t, p, q))
-                break
-        else:
-            break
-        if gap:
-            break
+    # Batch the normal positions, but only retain the positions the original
+    # walk would visit. This reduces many single-tile CNN calls.
+    quads = [tb.face(world(f, (TW * i * 1.01, (TT - TH) / 2, (TH + TT) / 2)), right, down) for i in range(14)]
+    normal = fit(tb.im, quads)
+    for i, (t, p, q) in enumerate(normal):
+        if t != 'none' and p >= .9:
+            tb.moves.append((np.mean(np.array(quads[i]), 0), q.mean(0)))
+        if t != 'none' and p >= .6:
+            out.append((t, p, q))
+            continue
+        at = world(f, (TW * (i + .5) * 1.01, (TT - TH) / 2, (TH + TT) / 2))
+        t, p, q = tb.read([tb.face(at, right, down)])[0]
+        if p >= .6:
+            out.append((t, p, q))
+        break
     return out
 
 def recover_top_hand(tb, groups):
@@ -437,7 +441,7 @@ def table_groups(tb):
         if HAND[k]:
             groups.append((SEAT[k] + 'の手牌', hand(tb, k)))
         groups.append((SEAT[k] + 'の鳴き', melds(tb, MELD[k])))
-        groups.append((SEAT[k] + 'の北', [g for g in melds(tb, NORTH[k]) if g[0] == '4z']))
+        # Four-player spectator mode: no three-player north extraction.
     return groups
 
 def sure(groups):
@@ -446,9 +450,15 @@ def sure(groups):
 def four(tiles):
     out = list(tiles)
     seen = [i for i, t in enumerate(out) if t[1] and (not t[0].endswith('待ち'))]
-    for tile in {out[i][1] for i in seen}:
-        same = sorted((i for i in seen if out[i][1] == tile), key=lambda i: -out[i][2])
-        for i in same[1 if tile[0] == '0' else 4:]:
+    base = lambda t: '5' + t[1] if t[0] == '0' else t
+    for red in ('0m','0p','0s'):
+        same = sorted((i for i in seen if out[i][1] == red), key=lambda i: -out[i][2])
+        for i in same[1:]:
+            out[i] = (out[i][0], None, *out[i][2:])
+    seen = [i for i in seen if out[i][1]]
+    for tile in {base(out[i][1]) for i in seen}:
+        same = sorted((i for i in seen if base(out[i][1]) == tile), key=lambda i: -out[i][2])
+        for i in same[4:]:
             out[i] = (out[i][0], None, *out[i][2:])
     return out
 
@@ -473,8 +483,7 @@ def read_table(im):
     left, right = (max(0.0, tb.cx - 1280 * s), min(im.width, tb.cx + 1280 * s))
     dora = max((flat(tb, left, left + 460 * s, y + 46 * s, 54, 79, 56) for y in {tb.top, max(0.0, tb.top) and 0.0}), key=lambda g: sum((p for _, p, _ in g)))
     groups.append(('ドラ表示', dora))
-    for k, x0, x1, y, z in ((0, tb.cx - 407 * s, tb.cx + 60 * s, 713, 1.0), (1, right - 330 * s, right - 27 * s, 470.5, 0.9), (2, tb.cx + 100 * s, tb.cx + 334 * s, 106.5, 0.9), (3, left, left + 330 * s, 469.5, 0.9)):
-        groups.append((SEAT[k] + 'の待ち', flat(tb, x0, x1, tb.top + y * s, 28.5 * z, 43.5 * z, 33.8 * z)))
+    # Waits are calculated from recognized hands, not the truncated game label.
     for place, got in groups:
         out += [(place, t if p >= SURE else None, p, q) for t, p, q in got]
     return four(out)
