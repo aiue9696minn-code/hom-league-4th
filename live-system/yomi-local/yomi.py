@@ -357,6 +357,66 @@ def recover_top_hand(tb, groups):
     groups[idx] = (groups[idx][0], got)
 
 
+def recover_small_hands(tb, groups):
+    if tb.s > .50:
+        return
+    for k in (1,2,3):
+        idx=next((i for i,(place,_) in enumerate(groups) if place==SEAT[k]+'の手牌'),None)
+        if idx is None:continue
+        earlier=groups[idx][1]
+        if len(earlier)>=13:continue
+        f=HAND[k]
+        right,down=direction(f,(1,0,0)),direction(f,(0,0,-1))
+        quads=[np.asarray(tb.face(world(f,(TW*i*1.01,(TT-TH)/2,(TH+TT)/2)),right,down))
+               for i in range(14)]
+        # A face is pale even if a highlighted/red tile's symbol is unreadable.
+        # Use the central region of the expected quadrilateral, not CNN confidence.
+        def face_present(q):
+            a=cut(tb.im,q)[4:28,3:21]
+            low,high=a.min(2),a.max(2)
+            return ((high>155)&(low/np.maximum(high,1)>.55)).mean()>=.42
+        present=[face_present(q) for q in quads]
+        n=next((i for i,v in enumerate(present) if not v),14)
+        # Require continuous row with at least seven faces and legal concealed count,
+        # and a dark gap after the row. Uncertain short meld hands are not guessed.
+        if n not in (7,8,10,11,13,14) or n<=len(earlier):continue
+        if any(present[n+1:]):continue
+        groups_meld=next((g for place,g in groups if place==SEAT[k]+'の鳴き'),[])
+        if n in (7,8,10,11) and len(groups_meld)<3:continue
+        # Fit several consistent whole-row offsets; use only the best global fit.
+        candidates=[]
+        for dx,dy in ((0,0),(-1,0),(1,0),(0,-1),(0,1),(-1,-1),(1,1)):
+            shifted=[q+np.array([dx,dy])*max(.7,tb.s*3) for q in quads[:n]]
+            got=fit(tb.im,shifted)
+            score=sum(p for t,p,_ in got if t!='none' and p>=SURE)
+            candidates.append((score,got))
+        got=max(candidates,key=lambda v:v[0])[1]
+        # Only publish labels supported by several distinct offsets.
+        # If there is no classification corroboration, retain unknown slots only
+        # when a separate detected meld corroborates the shortened hand length.
+        strong=sum(t!='none' and p>=SURE for t,p,_ in got)
+        if strong<max(3,n//3) and not (n in (10,11) and len(groups_meld)==3):continue
+        for i,(t,p,q) in enumerate(got):
+            votes=sum(rs[i][0]==t and rs[i][1]>=SURE for _,rs in candidates)
+            if t=='none' or p<SURE or votes<4:got[i]=(None,min(p,.64),q)
+        # Strong original identifications stay unchanged; never replace them with guesses.
+        for i,(t,p,q) in enumerate(earlier):
+            if p>=SURE and t:
+                got[i]=(t,p,q)
+        got=[(t if t and t!='none' and p>=SURE else None,p if t and t!='none' else 0.0,q) for t,p,q in got]
+        groups[idx]=(groups[idx][0],got)
+
+def window_content(im):
+    # Windows/scrcpy title bars are light, nearly neutral bands spanning the
+    # image. Ignore them for table projection while retaining output coordinates.
+    a=np.asarray(im)[:max(1,min(100,round(im.height*.16))),im.width//8:im.width*7//8]
+    bright=((a.min(2)>205)&((a.max(2)-a.min(2))<30)).mean(1)
+    if len(bright)<8 or bright[0:3].mean()<.65:return im,0
+    cut_at=next((i for i in range(3,len(bright)-3) if max(bright[i:i+3])<.35),0)
+    if cut_at<max(8,im.height*.025) or cut_at>im.height*.14:return im,0
+    if bright[:cut_at].mean()<.70:return im,0
+    return im.crop((0,cut_at,im.width,im.height)),cut_at
+
 def melds(tb, frame):
     right, down = (direction(frame, (-1, 0, 0)), direction(frame, (0, 0, -1)))
     x, out, m = (0.0, [], 1.02)
@@ -479,6 +539,7 @@ def read_table(im):
                 tb, groups, s = (other, again, other.s)
             own = [(t, p, box_quad(*b)) for b, t, p in boxes]
     recover_top_hand(tb, groups)
+    recover_small_hands(tb, groups)
     out = [('自分の手牌', t if p >= SURE else None, p, q) for t, p, q in own]
     left, right = (max(0.0, tb.cx - 1280 * s), min(im.width, tb.cx + 1280 * s))
     dora = max((flat(tb, left, left + 460 * s, y + 46 * s, 54, 79, 56) for y in {tb.top, max(0.0, tb.top) and 0.0}), key=lambda g: sum((p for _, p, _ in g)))
@@ -497,7 +558,8 @@ def tiles(data):
             full = ImageOps.exif_transpose(one).width
         im = load(data)
     k = full / im.width
-    return [{'place': place, 'tile': t, 'name': name(t) if t else None, 'p': round(float(p), 3), 'quad': (np.array(q) * k).round(1).tolist()} for place, t, p, q in read_table(im)]
+    im,offset=window_content(im)
+    return [{'place': place, 'tile': t, 'name': name(t) if t else None, 'p': round(float(p), 3), 'quad': ((np.array(q)+np.array([0,offset])) * k).round(1).tolist()} for place, t, p, q in read_table(im)]
 if __name__ == '__main__':
     for path in sys.argv[1:]:
         with open(path, 'rb') as f:
