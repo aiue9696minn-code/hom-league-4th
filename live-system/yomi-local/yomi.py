@@ -1,0 +1,424 @@
+"""雀魂の画面から牌を読む。pip install numpy pillow
+tiles(画像のbytes か PIL.Image) -> [{"place": "自分の手牌", "tile": "5p", "name": "五筒", "p": 自信, "quad": 四隅}, ...]
+赤五は 0m 0p 0s、字牌は 1z-7z(東南西北白發中)、読めない牌は None。画面は切り抜かずに渡す。1枚1-3秒。"""
+import io, json, math, os, sys
+import numpy as np
+from PIL import Image, ImageOps
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SURE = 0.8
+MAX_SIDE = 2400
+MAX_PIXELS = 40000000
+NUM, HONOR = ('赤一二三四五六七八九', '東南西北白發中')
+_net = None
+
+def name(tile: str) -> str:
+    if tile[1] == 'z':
+        return HONOR[int(tile[0]) - 1]
+    return ('赤五' if tile[0] == '0' else NUM[int(tile[0])]) + {'m': '萬', 'p': '筒', 's': '索'}[tile[1]]
+
+def net():
+    global _net
+    if _net is None:
+        with np.load(os.path.join(HERE, 'net.npz')) as d:
+            _net = {k: d[k] for k in d.files}
+    return _net
+
+def _conv(x, w, b, stride=1):
+    k = w.shape[2]
+    x = np.pad(x, ((0, 0), (0, 0), (k // 2,) * 2, (k // 2,) * 2))
+    v = np.lib.stride_tricks.sliding_window_view(x, (k, k), axis=(2, 3))[:, :, ::stride, ::stride]
+    n, c, h, m = v.shape[:4]
+    v = v.transpose(0, 2, 3, 1, 4, 5).reshape(n * h * m, -1)
+    return np.maximum(v @ w.reshape(len(w), -1).T + b, 0).reshape(n, h, m, -1).transpose(0, 3, 1, 2)
+
+def _pool(x):
+    n, c, h, w = x.shape
+    return x.reshape(n, c, h // 2, 2, w // 2, 2).max((3, 5))
+
+def _look(crops):
+    n = net()
+    x = np.asarray(crops, np.float32).transpose(0, 3, 1, 2) / 127.5 - 1
+    x = _pool(_conv(_conv(x, n['c1w'], n['c1b'], 2), n['c2w'], n['c2b']))
+    x = _pool(_conv(x, n['c3w'], n['c3b'])).reshape(len(x), -1)
+    z = x @ n['fw'].T + n['fb']
+    p = np.exp(z - z.max(1, keepdims=True))
+    p /= p.sum(1, keepdims=True)
+    return (p.argmax(1), p.max(1), x @ n['ow'].T + n['ob'])
+
+def cut(im, quad):
+    w, h, m = (48, 64, 0.1)
+    a, b = (w * m / (1 + 2 * m), h * m / (1 + 2 * m))
+    A, B = ([], [])
+    for (x, y), (u, v) in zip(((a, b), (w - a, b), (w - a, h - b), (a, h - b)), quad):
+        A += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]
+        B += [u, v]
+    c = np.linalg.solve(np.array(A, float), np.array(B, float))
+    q = np.asarray(im.transform((w, h), Image.PERSPECTIVE, tuple(c), Image.BILINEAR), np.uint8)
+    return q.reshape(32, 2, 24, 2, 3).mean((1, 3))
+
+def shift(q, du, dv):
+    q, o = (np.asarray(q, float), [])
+    for u, v in ((du, dv), (1 + du, dv), (1 + du, 1 + dv), (du, 1 + dv)):
+        o.append((q[0] * (1 - u) + q[1] * u) * (1 - v) + (q[3] * (1 - u) + q[2] * u) * v)
+    return np.array(o)
+
+def fit(im, quads):
+    names, quads = (net()['labels'], [np.asarray(q, float) for q in quads])
+    if not quads:
+        return []
+    k, p, off = _look([cut(im, q) for q in quads])
+    out = [(str(names[a]), float(b), q) for a, b, q in zip(k, p, quads)]
+    near = [i for i, t in enumerate(out) if t[0] != 'none' and t[1] > 0.25]
+    if near:
+        moved = [shift(quads[i], *-np.clip(off[i], -0.4, 0.4)) for i in near]
+        k, p, off = _look([cut(im, q) for q in moved])
+        for i, a, b, q, d in zip(near, k, p, moved, off):
+            out[i] = (str(names[a]), float(b), shift(q, *-np.clip(d, -0.15, 0.15)))
+    return out
+
+def box_face(x, y, w, h):
+    return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+
+def box_quad(x, y, w, h):
+    return box_face(x, y + h * 0.185, w, h * 0.815)
+
+def classify(im, boxes):
+    return [(t, p) for t, p, _ in fit(im, [box_quad(*b) for b in boxes])]
+
+def _runs(line, gap):
+    at = np.flatnonzero(line)
+    if not len(at):
+        return []
+    cut = np.flatnonzero(np.diff(at) > gap + 1)
+    return list(zip(at[np.r_[0, cut + 1]], at[np.r_[cut, len(at) - 1]] + 1))
+
+def find_hand(im):
+    a = np.asarray(im).astype(np.int16)
+    low, high = (a.min(2), a.max(2))
+    white = (low > 175) & (high - low < 30)
+    lit = (high >= 165) & (high - low >= 30) & (low >= 0.58 * high)
+    red = a[..., 0] > a[..., 2]
+
+    def sure(boxes):
+        return sum((p if t != 'none' and p >= SURE else -1 for t, p in classify(im, boxes))) if boxes else 0
+    row = find_row(im, white)
+    if len(row) == 14:
+        return row
+    hands = [(row, grow(im, row))]
+    for more in (lit & red, lit & ~red):
+        if more[len(more) // 2:].mean() > 0.001:
+            row = find_row(im, white | more)
+            hands.append((row, grow(im, row)))
+    return max(hands, key=lambda h: (round(sure(h[1])), len(h[0])))[1]
+
+def find_row(im, white):
+    H, W = white.shape
+    gap = max(3, W // 300)
+    runs = [(y, int(x0), int(x1)) for y in range(H // 2, H, 2) for x0, x1 in _runs(white[y], gap) if x1 - x0 > W * 0.035]
+    rows = []
+    for y, x0, x1 in runs:
+        same = next((r for r in rows if abs(r[0] - x0) <= gap and abs(r[1] - x1) <= gap), None)
+        if same:
+            same[2].append(y)
+        else:
+            rows.append([x0, x1, [y]])
+    best, best_score = ([], 0)
+    for x0, x1, ys in sorted(rows, key=lambda r: r[0] - r[1])[:12]:
+        near = [y for y, a0, _ in runs if abs(a0 - x0) <= gap]
+        y = ys[-1]
+        for n in range(14, 0, -1):
+            w = (x1 - x0) / n
+            if not W * 0.015 < w < W * 0.11:
+                continue
+            face = [v for v in near if abs(v - y) < w * 1.6]
+            low = max(face) + 2
+            if not w * 1.1 < low - min(face) < w * 1.75:
+                continue
+            for h in (w * 1.59, w * 1.5):
+                for end in (low, low + h * 0.03):
+                    above = round(end - h * 1.06)
+                    if above < 0 or white[above, x0:x1].mean() > 0.3:
+                        continue
+                    boxes = [(x0 + i * w, end - h, w, h) for i in range(n)]
+                    right = [r for r in _runs(white[y], gap) if x1 + w * 0.15 < r[0] < x1 + w * 0.7 and 0.8 < (r[1] - r[0]) / w < 1.2]
+                    if right:
+                        boxes.append((right[0][0], end - h, w, h))
+                    got = classify(im, boxes)
+                    score = sum((p if t != 'none' and p >= SURE else -1 for t, p in got))
+                    if score > best_score:
+                        best, best_score = (boxes, score)
+    return best
+
+def grow(im, boxes):
+    boxes = list(boxes)
+    if not boxes:
+        return boxes
+
+    def ok(x, sure=0.9):
+        if x < -w * 0.05 or x + w > im.width + w * 0.05:
+            return False
+        t, p = classify(im, [(x, y, w, h)])[0]
+        if t == 'none' or p < sure:
+            return False
+        x0, x1 = (round(max(0, x + w * 0.2)), round(x + w * 0.8))
+        over = np.asarray(im.crop((x0, round(y - h * 0.09), x1, round(y - h * 0.05)))).min(2).mean()
+        return t != '5z' or over < 150
+    _, y, w, h = boxes[-1]
+    drawn = [boxes.pop()] if len(boxes) > 1 and boxes[-1][0] - boxes[-2][0] > w * 1.1 else []
+    while len(boxes) < 13 and ok(boxes[0][0] - w):
+        boxes.insert(0, (boxes[0][0] - w, y, w, h))
+    while not drawn and len(boxes) < 13 and ok(boxes[-1][0] + w):
+        boxes.append((boxes[-1][0] + w, y, w, h))
+    if not drawn and len(boxes) % 3 == 1:
+        x = boxes[-1][0]
+        drawn = next(([(x + w * (1 + gap), y, w, h)] for gap in (0.33, 0.25, 0.42, 0.5) if ok(x + w * (1 + gap))), [])
+    return boxes + drawn
+
+def load(data: bytes):
+    im = Image.open(io.BytesIO(data))
+    if im.width * im.height > MAX_PIXELS:
+        raise ValueError('too large')
+    im = ImageOps.exif_transpose(im).convert('RGB')
+    im.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
+    return im
+
+def read(im):
+    boxes = find_hand(im)
+    if not boxes:
+        return []
+    return [(b, t if t != 'none' and p >= SURE else None, p) for b, (t, p) in zip(boxes, classify(im, boxes))]
+TW, TH, TT = (0.0308085, 0.0406315, 0.0209855)
+FW, FH = (0.0298, 0.0394)
+CAM_Y, CAM_Z, CAM_A, FOV = (0.846, 0.882, math.radians(47), math.radians(28))
+S = 0.7071068
+RIVER = (((0.0834, 0.011, 0.133), (1, 0, 0, 0)), ((-0.124, 0.011, 0.0884), (S, 0, S, 0)), ((-0.0808, 0.012, -0.112), (0, 0, 1, 0)), ((0.128, 0.011, -0.074), (S, 0, -S, 0)))
+HAND = (None, ((-0.388, 0.02, 0.2594), (0, S, 0, S)), ((-0.2358, 0.02, -0.344), (0, 0, 0, 1)), ((0.388, 0.02, -0.246), (0, -S, 0, S)))
+MELD = (((-0.375, 0.011, 0.377), (1, 0, 0, 0)), ((-0.3817, 0.011, -0.3424), (S, 0, S, 0)), ((0.3732, 0.011, -0.33), (0, 0, 1, 0)), ((0.379, 0.011, 0.3583), (S, 0, -S, 0)))
+NORTH = (((-0.2357, 0.011, 0.277), (1, 0, 0, 0)), ((-0.2832, 0.011, -0.163), (S, 0, S, 0)), ((0.275, 0.011, -0.258), (0, 0, 1, 0)), ((0.2951, 0.011, 0.256), (S, 0, -S, 0)))
+SEAT = ('自分', '下家', '対面', '上家')
+
+def rotate(q, v):
+    u, w, v = (np.array(q[:3], float), q[3], np.array(v, float))
+    t = 2 * np.cross(u, v)
+    return v + w * t + np.cross(u, t)
+
+def world(frame, v):
+    p = rotate(frame[1], v) + np.array(frame[0])
+    return np.array([-p[0], p[1], p[2]])
+
+def direction(frame, v):
+    p = rotate(frame[1], v)
+    return np.array([-p[0], p[1], p[2]])
+
+class Table:
+
+    def __init__(self, im, scale, cx, top):
+        self.im = im
+        self.s, self.cx, self.top = (scale, cx, top)
+        self.moves = []
+        self.f = 540 / math.tan(FOV / 2)
+
+    def screen(self, p):
+        x, y, z = (p[0], p[1] - CAM_Y, p[2] - CAM_Z)
+        c, s = (math.cos(CAM_A), math.sin(CAM_A))
+        up, back = (y * c - z * s, y * s + z * c)
+        return (self.cx + x / -back * self.f * self.s, self.top + (540 - up / -back * self.f) * self.s)
+
+    def face(self, centre, right, down):
+        c = np.array(centre, float)
+        c[1] += TT / 2
+        r, d = (np.array(right) * FW / 2, np.array(down) * FH / 2)
+        return [self.screen(c + a * r + b * d) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+
+    def read(self, quads):
+        out = []
+        for before, (t, p, q) in zip(quads, fit(self.im, quads)):
+            out.append((None, 0.0, np.asarray(before, float)) if t == 'none' else (t, p, q))
+            if t != 'none' and p >= 0.9:
+                self.moves.append((np.mean(np.array(before), 0), q.mean(0)))
+        return out
+
+    def best(self, options):
+        got = self.read([q for _, q in options])
+        return max(((p, tag, t, q) for (tag, _), (t, p, q) in zip(options, got)), key=lambda r: r[0])
+
+def river(tb, k, n_max=30):
+    f, out, x, y = (RIVER[k], [], 0.0, 0.0)
+    right, down = (direction(f, (-1, 0, 0)), direction(f, (0, 0, -1)))
+
+    def look(x, y):
+        up = tb.face(world(f, (-x, 0, -y)), right, down)
+        side = tb.face(world(f, (-(x + (TH - TW) / 2), 0, -y)), -down, right)
+        p, turned, t, q = tb.best([(0, up), (1, side)])
+        way = np.array(tb.screen(world(f, (-x - TW, 0, -y)))) - tb.screen(world(f, (-x, 0, -y)))
+        moved = np.mean(np.array(q) - (side if turned else up), 0) @ way / (way @ way) * TW
+        return (p, turned, t, q, moved)
+    while len(out) < n_max:
+        p, turned, t, q, moved = look(x, y)
+        if p < 0.5:
+            last = len(out) % 6 == 5 and len(out) < 12
+            if (look(0.0, y + TH * 1.05) if last else look(x + TW * 1.02, y))[0] < 0.8:
+                break
+            t, moved, turned = (None, 0.0, 0)
+        out.append((t, p, q))
+        x += moved + (TH if turned else TW) + 0.012 * TW
+        if len(out) % 6 == 0 and len(out) <= 12:
+            x, y = (0.0, y + TH * 1.05)
+    return out
+
+def hand(tb, k):
+    f, out = (HAND[k], [])
+    right, down = (direction(f, (1, 0, 0)), direction(f, (0, 0, -1)))
+    for i in range(14):
+        for gap in (0, 0.5):
+            at = world(f, (TW * (i + gap) * 1.01, (TT - TH) / 2, (TH + TT) / 2))
+            t, p, q = tb.read([tb.face(at, right, down)])[0]
+            if p >= 0.6:
+                out.append((t, p, q))
+                break
+        else:
+            break
+        if gap:
+            break
+    return out
+
+def melds(tb, frame):
+    right, down = (direction(frame, (-1, 0, 0)), direction(frame, (0, 0, -1)))
+    x, out, m = (0.0, [], 1.02)
+
+    def look(x):
+        up = tb.face(world(frame, (x + TW * m / 2, 0, 0)), right, down)
+        side = tb.face(world(frame, (x + TH * m / 2, 0, -(TH - TW) / 2)), -down, right)
+        return tb.best([(0, up), (1, side)])
+    while len(out) < 20:
+        p, turned, t, q = look(x)
+        if p < 0.6:
+            step = next((n for n in (1, 2) if look(x + n * TW * m)[0] >= 0.8), None)
+            if step is None:
+                break
+            x += step * TW * m
+            continue
+        out.append((t, p, q))
+        if turned:
+            at = world(frame, (x + TH * m / 2, 0, -(TH - TW) / 2 * m + TW * m))
+            t, p, q = tb.read([tb.face(at, -down, right)])[0]
+            if p >= 0.8:
+                out.append((t, p, q))
+        x += (TH if turned else TW) * m
+    return out
+
+def flat(tb, x0, x1, y, w, h, step):
+
+    def quad(x):
+        return box_face(x, y, w * tb.s, h * tb.s)
+    found = []
+    for t, p, q in tb.read([quad(x) for x in np.arange(x0, x1 + 1, w * 0.45 * tb.s)]):
+        x = q[:, 0].mean()
+        if t and p >= 0.6 and (abs(q[:, 1].mean() - y - h * tb.s / 2) < h * 0.3 * tb.s):
+            same = next((i for i, f in enumerate(found) if abs(f[2][:, 0].mean() - x) < w * 0.5 * tb.s), None)
+            if same is None:
+                found.append((t, p, q))
+            elif p > found[same][1]:
+                found[same] = (t, p, q)
+    found.sort(key=lambda f: f[2][:, 0].mean())
+    rows = []
+    for f in found:
+        if rows and abs((f[2][:, 0].mean() - rows[-1][-1][2][:, 0].mean()) / tb.s / step - 1) < 0.12:
+            rows[-1].append(f)
+        else:
+            rows.append([f])
+    rows = [r for r in rows if any((p >= SURE for _, p, _ in r))]
+    return max(rows, key=lambda r: sum((p for _, p, _ in r)), default=[])
+
+def own_hand(tb):
+
+    def at(x):
+        return box_quad(tb.cx + x * tb.s, tb.top + 921 * tb.s, 94.5 * tb.s, 151 * tb.s)
+    row = tb.read([at(-738.4 + 94.86 * i) for i in range(14)])
+    ok = [t is not None and p >= 0.6 for t, p, _ in row]
+    n = next((i for i in range(14) if not ok[i] and (not any(ok[i + 1:i + 2]))), 14)
+    if not n:
+        return []
+    drawn = tb.read([at(-738.4 + 94.86 * n + 29.8)])[0] if n % 3 == 1 else (None, 0.0, None)
+    return row[:n] + ([drawn] if drawn[1] >= 0.6 else [])
+
+def settle(im, s, cx, top):
+    for _ in range(2):
+        tb = Table(im, s, cx, top)
+        for k in range(4):
+            river(tb, k, 6)
+            if HAND[k]:
+                hand(tb, k)
+        if len(tb.moves) < 2:
+            break
+        a, b = (np.array([m[0] for m in tb.moves]), np.array([m[1] for m in tb.moves]))
+        ca, cb = (a.mean(0), b.mean(0))
+        spread = ((a - ca) ** 2).sum()
+        k = ((a - ca) * (b - cb)).sum() / spread if spread > (200 * s) ** 2 else 1.0
+        k = min(max(k, 0.97), 1.03)
+        cx, top, s = (cb[0] + k * (cx - ca[0]), cb[1] + k * (top - ca[1]), s * k)
+    return (s, cx, top)
+
+def table_groups(tb):
+    groups = []
+    for k in range(4):
+        groups.append((SEAT[k] + 'の河', river(tb, k)))
+        if HAND[k]:
+            groups.append((SEAT[k] + 'の手牌', hand(tb, k)))
+        groups.append((SEAT[k] + 'の鳴き', melds(tb, MELD[k])))
+        groups.append((SEAT[k] + 'の北', [g for g in melds(tb, NORTH[k]) if g[0] == '4z']))
+    return groups
+
+def sure(groups):
+    return sum((p for _, g in groups for t, p, _ in g if t and p >= SURE))
+
+def four(tiles):
+    out = list(tiles)
+    seen = [i for i, t in enumerate(out) if t[1] and (not t[0].endswith('待ち'))]
+    for tile in {out[i][1] for i in seen}:
+        same = sorted((i for i in seen if out[i][1] == tile), key=lambda i: -out[i][2])
+        for i in same[1 if tile[0] == '0' else 4:]:
+            out[i] = (out[i][0], None, *out[i][2:])
+    return out
+
+def read_table(im):
+    s = min(im.height / 1080, im.width / 1920)
+    tb = Table(im, s, im.width / 2, (im.height - 1080 * s) / 2)
+    own, groups = (own_hand(tb), table_groups(tb))
+    if sum((p >= SURE for _, p, _ in own)) < max(1, len(own) - 1):
+        boxes = read(im)
+        if boxes:
+            x, y, w, h = boxes[0][0]
+            row = [b for b, _, _ in boxes]
+            row = row[:-1] if len(row) % 3 == 2 else row
+            z = (row[-1][0] + row[-1][2] - x) / len(row) / 94.6
+            other = Table(im, *settle(im, z, x + 737 * z, y + h - 1072 * z))
+            again = table_groups(other)
+            if sure(again) > sure(groups) or not sure(groups):
+                tb, groups, s = (other, again, other.s)
+            own = [(t, p, box_quad(*b)) for b, t, p in boxes]
+    out = [('自分の手牌', t if p >= SURE else None, p, q) for t, p, q in own]
+    left, right = (max(0.0, tb.cx - 1280 * s), min(im.width, tb.cx + 1280 * s))
+    dora = max((flat(tb, left, left + 460 * s, y + 46 * s, 54, 79, 56) for y in {tb.top, max(0.0, tb.top) and 0.0}), key=lambda g: sum((p for _, p, _ in g)))
+    groups.append(('ドラ表示', dora))
+    for k, x0, x1, y, z in ((0, tb.cx - 407 * s, tb.cx + 60 * s, 713, 1.0), (1, right - 330 * s, right - 27 * s, 470.5, 0.9), (2, tb.cx + 100 * s, tb.cx + 334 * s, 106.5, 0.9), (3, left, left + 330 * s, 469.5, 0.9)):
+        groups.append((SEAT[k] + 'の待ち', flat(tb, x0, x1, tb.top + y * s, 28.5 * z, 43.5 * z, 33.8 * z)))
+    for place, got in groups:
+        out += [(place, t if p >= SURE else None, p, q) for t, p, q in got]
+    return four(out)
+
+def tiles(data):
+    if isinstance(data, Image.Image):
+        full, im = (data.width, data.convert('RGB'))
+        im.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
+    else:
+        with Image.open(io.BytesIO(data)) as one:
+            full = ImageOps.exif_transpose(one).width
+        im = load(data)
+    k = full / im.width
+    return [{'place': place, 'tile': t, 'name': name(t) if t else None, 'p': round(float(p), 3), 'quad': (np.array(q) * k).round(1).tolist()} for place, t, p, q in read_table(im)]
+if __name__ == '__main__':
+    for path in sys.argv[1:]:
+        with open(path, 'rb') as f:
+            print(json.dumps(tiles(f.read()), ensure_ascii=False))

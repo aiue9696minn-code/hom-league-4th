@@ -1,0 +1,67 @@
+"""Local-only HOM.LEAGUE spectator recognition service. No images are stored."""
+import os
+os.environ.setdefault("OPENBLAS_NUM_THREADS","1")
+os.environ.setdefault("OMP_NUM_THREADS","1")
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import json, threading, time, webbrowser, argparse
+from urllib.parse import urlsplit
+import recognition
+
+HERE=Path(__file__).resolve().parent
+MAX_UPLOAD=12*1024*1024
+LOCK=threading.Lock()
+ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/analysis.js":("analysis.js","text/javascript; charset=utf-8"),"/observed-tiles.js":("observed-tiles.js","text/javascript; charset=utf-8")}
+class Handler(BaseHTTPRequestHandler):
+    def allowed_host(self):
+        return self.headers.get("Host","") in {f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}"}
+    def reply(self,status,body,ctype="application/json; charset=utf-8"):
+        self.send_response(status)
+        self.send_header("Content-Type",ctype)
+        self.send_header("Content-Length",str(len(body)))
+        self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Content-Security-Policy","default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+    def json(self,status,data):
+        self.reply(status,json.dumps(data,ensure_ascii=False,allow_nan=False).encode("utf-8"))
+    def do_GET(self):
+        if not self.allowed_host(): return self.json(403,{"error":"Local host only"})
+        entry=ASSETS.get(urlsplit(self.path).path)
+        if not entry: return self.json(404,{"error":"Not found"})
+        self.reply(200,(HERE/entry[0]).read_bytes(),entry[1])
+    def do_POST(self):
+        if not self.allowed_host() or self.headers.get("Origin") not in {f"http://127.0.0.1:{self.server.server_port}",f"http://localhost:{self.server.server_port}"}:
+            return self.json(403,{"error":"Only the local recognition page may submit images"})
+        if self.path!="/api/recognize":return self.json(404,{"error":"Not found"})
+        if self.headers.get("Content-Type","").split(";")[0] not in {"image/jpeg","image/png","image/webp"}:return self.json(415,{"error":"JPEG・PNG・WEBPのみ対応"})
+        try: length=int(self.headers.get("Content-Length","0"))
+        except ValueError: return self.json(400,{"error":"Invalid length"})
+        if length<1 or length>MAX_UPLOAD:return self.json(413,{"error":"画像は12MB以下にしてください"})
+        if not LOCK.acquire(blocking=False):return self.json(429,{"error":"認識処理中です"})
+        try:
+            self.connection.settimeout(15)
+            data=self.rfile.read(length)
+            if len(data)!=length: raise ValueError("Incomplete image")
+            start=time.perf_counter()
+            result=recognition.read(data)
+            self.json(200,{"tiles":result,"elapsedMs":round((time.perf_counter()-start)*1000)})
+        except Exception as exc:
+            print("Recognition error:",type(exc).__name__,flush=True)
+            self.json(422,{"error":"画像を認識できませんでした。画像形式・サイズを確認してください。"})
+        finally: LOCK.release()
+    def log_message(self,fmt,*args):
+        if self.command!="POST" or self.path!="/api/recognize": super().log_message(fmt,*args)
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--port",type=int,default=8765)
+    parser.add_argument("--no-browser",action="store_true")
+    args=parser.parse_args()
+    with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
+        print(f"HOM.LEAGUE 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
+        if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
+        try:server.serve_forever()
+        except KeyboardInterrupt:pass
+if __name__=="__main__":main()
