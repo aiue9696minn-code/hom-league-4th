@@ -305,9 +305,13 @@ def recover_top_hand(tb, groups):
         return max(found, key=lambda r: r[1])
 
     got = [look(i) for i in range(13)]
-    # Require a nearly complete row and at least ten confident tile faces.
-    # Low-confidence slots remain unknown; don't invent missing tile values.
-    if sum(p >= .6 for _, p, _ in got) < 12 or sum(p >= SURE for _, p, _ in got) < 10:
+    # In small captures the face pattern may be unreadable even though the
+    # physical row is clearly visible. Keep those slots unknown rather than
+    # discarding the entire recovered row. Require evidence of all 13 faces.
+    strong = sum(p >= SURE for _, p, _ in got)
+    likely = sum(p >= .6 for _, p, _ in got)
+    bright = sum((cut(tb.im, q).min(2) > 140).mean() >= .40 for _, _, q in got)
+    if not (likely >= 12 and strong >= 10) and not (bright == 13 and likely >= 10 and strong >= 8):
         return
     earlier = groups[idx][1]
     # Keep the original reliable recognitions; reject inconsistent retry results.
