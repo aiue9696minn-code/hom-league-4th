@@ -41,7 +41,7 @@ function startFeed(mock){
  $("previewTitle").textContent=name;$("previewHint").textContent="画像認識を使用せず、許可済みのJSONデータを表示します。";
  $("stop").disabled=false;$("mockFeed").disabled=true;$("liveFeed").disabled=true;
  say(name+"に接続中…");
- const source=new EventSource(mock?"/api/mock-kansen":"http://127.0.0.1:8766/");
+ const source=new EventSource(mock?"/api/mock-kansen?table="+encodeURIComponent(table):"http://127.0.0.1:8766/");
  feed=source;
  source.onopen=()=>{if(token===generation)say("接続しました。観戦データを待っています…")};
  source.onmessage=e=>{

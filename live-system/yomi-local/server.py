@@ -5,7 +5,7 @@ os.environ.setdefault("OMP_NUM_THREADS","1")
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json, threading, time, webbrowser, argparse, hashlib, copy
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 import recognition
 
 HERE=Path(__file__).resolve().parent
@@ -13,7 +13,11 @@ MAX_UPLOAD=12*1024*1024
 LOCK=threading.Lock()
 LAST_DIGEST=None
 LAST_RESULT=None
+MOCK_LOCK=threading.Lock()
+MOCK_STATES={}
+MOCK_SESSIONS={}
 ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/analysis.js":("analysis.js","text/javascript; charset=utf-8"),"/observed-tiles.js":("observed-tiles.js","text/javascript; charset=utf-8"),"/observer-data.js":("observer-data.js","text/javascript; charset=utf-8"),"/kansen-data.js":("kansen-data.js","text/javascript; charset=utf-8")}
+ASSETS.update({"/obs-mock":("obs-mock.html","text/html; charset=utf-8"),"/obs-mock.js":("obs-mock.js","text/javascript; charset=utf-8")})
 class Handler(BaseHTTPRequestHandler):
     def allowed_host(self):
         return self.headers.get("Host","") in {f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}"}
@@ -30,13 +34,28 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(status,json.dumps(data,ensure_ascii=False,allow_nan=False).encode("utf-8"))
     def do_GET(self):
         if not self.allowed_host(): return self.json(403,{"error":"Local host only"})
-        if self.path=="/api/mock-kansen":return self.mock_feed()
+        url=urlsplit(self.path)
+        params=parse_qs(url.query)
+        if url.path in {"/api/mock-kansen","/api/mock-obs"}:
+            table=params.get("table",["A"])[0]
+            if table not in ("A","B"):return self.json(400,{"error":"Invalid table"})
+            if url.path=="/api/mock-obs":
+                with MOCK_LOCK:
+                    state=MOCK_STATES.get(table)
+                    if state and time.monotonic()-state["updated"]>6:state=None
+                    data=state["data"] if state else None
+                return self.json(200,{"mock":True,"data":data})
+            return self.mock_feed(table)
         entry=ASSETS.get(urlsplit(self.path).path)
         if not entry: return self.json(404,{"error":"Not found"})
         self.reply(200,(HERE/entry[0]).read_bytes(),entry[1])
-    def mock_feed(self):
+    def mock_feed(self,table):
         # Synthetic four-seat data only; never fetch external services.
         sample=json.loads((HERE/"kansen-example.json").read_text(encoding="utf-8"))["state"]
+        session=object()
+        with MOCK_LOCK:
+            MOCK_SESSIONS[table]=session
+            MOCK_STATES.pop(table,None)
         self.send_response(200)
         self.send_header("Content-Type","text/event-stream; charset=utf-8")
         self.send_header("Cache-Control","no-store")
@@ -45,12 +64,23 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.close_connection=True
         def emit(kind,state):
-            msg={"event":kind,"state":state,"mock":True}
+            msg={"event":kind,"state":copy.deepcopy(state),"mock":True}
+            with MOCK_LOCK:
+                if MOCK_SESSIONS.get(table) is not session:raise ConnectionAbortedError()
+                MOCK_STATES[table]={"updated":time.monotonic(),"data":msg}
             self.wfile.write(("data: "+json.dumps(msg,ensure_ascii=False)+"\n\n").encode("utf-8"))
             self.wfile.flush()
         try:
             emit("start",sample)
-            for _ in range(3):
+            for i in range(3):
+                if i==2:
+                    sample["round"]="E2"
+                    sample["oya"]=1
+                    sample["scores"]=[27000,23000,25000,25000]
+                    sample["dora"]=["6p"]
+                    sample["left"]=58
+                    emit("start",sample)
+                    time.sleep(2)
                 time.sleep(1.5)
                 s=copy.deepcopy(sample)
                 s["seats"][0]["hand"].append("9m")
@@ -66,6 +96,11 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(2)
         except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):
             pass
+        finally:
+            with MOCK_LOCK:
+                if MOCK_SESSIONS.get(table) is session:
+                    MOCK_SESSIONS.pop(table,None)
+                    MOCK_STATES.pop(table,None)
     def do_POST(self):
         global LAST_DIGEST, LAST_RESULT
         if not self.allowed_host() or self.headers.get("Origin") not in {f"http://127.0.0.1:{self.server.server_port}",f"http://localhost:{self.server.server_port}"}:
@@ -96,14 +131,14 @@ class Handler(BaseHTTPRequestHandler):
             self.json(422,{"error":"画像を認識できませんでした。画像形式・サイズを確認してください。"})
         finally: LOCK.release()
     def log_message(self,fmt,*args):
-        if self.command!="POST" or self.path!="/api/recognize": super().log_message(fmt,*args)
+        if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8768)
+    parser.add_argument("--port",type=int,default=8769)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.6 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.7 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()
