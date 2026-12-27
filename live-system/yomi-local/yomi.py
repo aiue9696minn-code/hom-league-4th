@@ -437,6 +437,11 @@ def window_content(im):
         offset+=top
     return im,offset
 
+def orange_back(im,quad):
+    a=cut(im,quad)[4:28,3:21]
+    r,g,b=a.transpose(2,0,1)
+    return ((r>190)&(g>80)&(g<200)&(b<110)&(r-g>45)&(g-b>40)).mean()>=.78
+
 def melds(tb, frame):
     right, down = (direction(frame, (-1, 0, 0)), direction(frame, (0, 0, -1)))
     x, out, m = (0.0, [], 1.02)
@@ -444,6 +449,8 @@ def melds(tb, frame):
     def look(x):
         up = tb.face(world(frame, (x + TW * m / 2, 0, 0)), right, down)
         side = tb.face(world(frame, (x + TH * m / 2, 0, -(TH - TW) / 2)), -down, right)
+        if orange_back(tb.im,up):
+            return (1.0,0,'back',np.asarray(up,float))
         return tb.best([(0, up), (1, side)])
     while len(out) < 20:
         p, turned, t, q = look(x)
@@ -453,7 +460,7 @@ def melds(tb, frame):
                 break
             x += step * TW * m
             continue
-        out.append((t, p, q))
+        out.append((t, 0.0 if t=='back' else p, q))
         if turned:
             at = world(frame, (x + TH * m / 2, 0, -(TH - TW) / 2 * m + TW * m))
             t, p, q = tb.read([tb.face(at, -down, right)])[0]
@@ -560,13 +567,27 @@ def read_table(im):
             own = [(t, p, box_quad(*b)) for b, t, p in boxes]
     recover_top_hand(tb, groups)
     recover_small_hands(tb, groups)
-    out = [('自分の手牌', t if p >= SURE else None, p, q) for t, p, q in own]
+    out = [('自分の手牌', t if p >= SURE else None, p, q, {}) for t, p, q in own]
     left, right = (max(0.0, tb.cx - 1280 * s), min(im.width, tb.cx + 1280 * s))
     dora = max((flat(tb, left, left + 460 * s, y + 46 * s, 54, 79, 56) for y in {tb.top, max(0.0, tb.top) and 0.0}), key=lambda g: sum((p for _, p, _ in g)))
     groups.append(('ドラ表示', dora))
     # Waits are calculated from recognized hands, not the truncated game label.
     for place, got in groups:
-        out += [(place, t if p >= SURE else None, p, q) for t, p, q in got]
+        i=0
+        while i<len(got):
+            if place.endswith('鳴き') and i+4<=len(got):
+                a,b,c,d=got[i:i+4]
+                base=lambda t:'5'+t[1] if t and t.startswith('0') else t
+                if a[0]=='back' and d[0]=='back' and b[0] and c[0] and b[0]!='back' and base(b[0])==base(c[0]) and min(b[1],c[1])>=.9:
+                    tag=place+':'+str(i)
+                    for j,(t,p,q) in enumerate((a,b,c,d)):
+                        hidden=j in (0,3)
+                        out.append((place,base(b[0]) if hidden else t,min(b[1],c[1]) if hidden else p,q,{'kanGroup':tag,'concealedBack':hidden,'inferred':hidden}))
+                    i+=4
+                    continue
+            t,p,q=got[i]
+            out.append((place,t if t!='back' and p>=SURE else None,p,q,{'concealedBack':True} if t=='back' else {}))
+            i+=1
     return four(out)
 
 def prepare(data):
@@ -583,7 +604,7 @@ def prepare(data):
 def tiles_prepared(im,full,content=None,offset=None):
     if content is None:content,offset=window_content(im)
     k=full/im.width
-    return [{'place': place, 'tile': t, 'name': name(t) if t else None, 'p': round(float(p), 3), 'quad': ((np.array(q)+np.array([0,offset])) * k).round(1).tolist()} for place,t,p,q in read_table(content)]
+    return [{'place': place, 'tile': t, 'name': name(t) if t else None, 'p': round(float(p), 3), 'quad': ((np.array(q)+np.array([0,offset])) * k).round(1).tolist(), **meta} for place,t,p,q,meta in read_table(content)]
 
 def tiles(data):
     im,full=prepare(data)

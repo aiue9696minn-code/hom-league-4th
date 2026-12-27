@@ -14,6 +14,7 @@ def fingerprints_prepared(im,full,rows):
     scale=im.width/full
     out=[]
     for r in rows:
+        if r.get("concealedBack"):out.append(None);continue
         try:
             q=np.asarray(r["quad"],float)*scale
             c=yomi.cut(im,q)
