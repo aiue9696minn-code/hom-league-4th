@@ -4,7 +4,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS","1")
 os.environ.setdefault("OMP_NUM_THREADS","1")
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import json, threading, time, webbrowser, argparse, hashlib
+import json, threading, time, webbrowser, argparse, hashlib, copy
 from urllib.parse import urlsplit
 import recognition
 
@@ -23,16 +23,49 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length",str(len(body)))
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
-        self.send_header("Content-Security-Policy","default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy","default-src 'self'; connect-src 'self' http://127.0.0.1:8766; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(body)
     def json(self,status,data):
         self.reply(status,json.dumps(data,ensure_ascii=False,allow_nan=False).encode("utf-8"))
     def do_GET(self):
         if not self.allowed_host(): return self.json(403,{"error":"Local host only"})
+        if self.path=="/api/mock-kansen":return self.mock_feed()
         entry=ASSETS.get(urlsplit(self.path).path)
         if not entry: return self.json(404,{"error":"Not found"})
         self.reply(200,(HERE/entry[0]).read_bytes(),entry[1])
+    def mock_feed(self):
+        # Synthetic four-seat data only; never fetch external services.
+        sample=json.loads((HERE/"kansen-example.json").read_text(encoding="utf-8"))["state"]
+        self.send_response(200)
+        self.send_header("Content-Type","text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control","no-store")
+        self.send_header("Connection","close")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.end_headers()
+        self.close_connection=True
+        def emit(kind,state):
+            msg={"event":kind,"state":state,"mock":True}
+            self.wfile.write(("data: "+json.dumps(msg,ensure_ascii=False)+"\n\n").encode("utf-8"))
+            self.wfile.flush()
+        try:
+            emit("start",sample)
+            for _ in range(3):
+                time.sleep(1.5)
+                s=copy.deepcopy(sample)
+                s["seats"][0]["hand"].append("9m")
+                s["seats"][0]["drawn"]="9m"
+                emit("deal",s)
+                time.sleep(1.5)
+                sample["seats"][0]["river"].append({"tile":"9m","called":False,"riichi":False,"tsumogiri":True})
+                sample["left"]-=1
+                emit("discard",sample)
+            time.sleep(1.5)
+            emit("draw",sample)
+            # Allow finite test sessions to show the terminal state briefly.
+            time.sleep(2)
+        except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):
+            pass
     def do_POST(self):
         global LAST_DIGEST, LAST_RESULT
         if not self.allowed_host() or self.headers.get("Origin") not in {f"http://127.0.0.1:{self.server.server_port}",f"http://localhost:{self.server.server_port}"}:
@@ -66,11 +99,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.command!="POST" or self.path!="/api/recognize": super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8765)
+    parser.add_argument("--port",type=int,default=8768)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.6 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()

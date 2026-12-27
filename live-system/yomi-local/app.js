@@ -3,7 +3,7 @@ import {importObserverData} from "./observer-data.js";
 import {convertKansen} from "./kansen-data.js";
 import {MELD_LABELS} from "./observed-tiles.js";
 const $=id=>document.getElementById(id),canvas=$("canvas"),ctx=canvas.getContext("2d"),video=$("video");
-let stream=null,generation=0,timer=null,controller=null,lastFrame=null,lastResult=null;
+let stream=null,generation=0,timer=null,controller=null,lastFrame=null,lastResult=null,feed=null;
 const label=id=>id?(/z$/.test(id)?"東南西北白發中"[Number(id[0])-1]:(id[0]==="0"?"赤五":"一二三四五六七八九"[Number(id[0])-1])+({m:"萬",p:"筒",s:"索"}[id[1]]||"")):"?";
 function tile(id,p){const n=document.createElement("span");n.className="tile"+(!id?" unknown":id[0]==="0"?" red":"");n.textContent=label(id);if(p!=null)n.title="信頼度 "+(p*100).toFixed(1)+"%";return n}
 function row(parent,title,entries){const h=document.createElement("h3");h.textContent=title;const d=document.createElement("div");d.className="row";for(const item of entries)d.append(tile(typeof item==="string"?item:item.tile,typeof item==="string"?null:item.p));parent.append(h,d);return d}
@@ -18,15 +18,61 @@ function updatePreview(){
 function draw(){if(canvas.hidden||!lastFrame)return;canvas.width=lastFrame.width;canvas.height=lastFrame.height;ctx.drawImage(lastFrame,0,0);if(!lastResult)return;const size=Math.max(11,Math.round(canvas.width/118));ctx.font="bold "+size+"px sans-serif";ctx.lineWidth=Math.max(1,canvas.width/1100);
  for(const r of lastResult.tiles){if(!r.quad?.length)continue;const p=r.quad[0];ctx.beginPath();for(const [i,q] of r.quad.entries())i?ctx.lineTo(...q):ctx.moveTo(...q);ctx.closePath();ctx.strokeStyle=r.tile?"#f5d27c":"#ff9292";ctx.stroke();const t=r.tile?label(r.tile):"? "+Math.round(r.p*100)+"%";const w=ctx.measureText(t).width+6;const x=Math.min(canvas.width-w,Math.max(0,p[0])),y=Math.max(size+4,p[1]);ctx.fillStyle="#07111fe8";ctx.fillRect(x,y-size-4,w,size+5);ctx.fillStyle=r.tile?"#f5d27c":"#ff9292";ctx.fillText(t,x+3,y-2);}
 }
-function show(result,totalMs){lastResult=result;$("saveFrame").disabled=!lastFrame;draw();const rows=result.tiles,known=rows.filter(r=>r.tile).length;$("matchData").textContent=result.meta?result.meta.table+"卓 ｜ "+result.meta.round+" "+result.meta.honba+"本場 ｜ 供託"+result.meta.riichiSticks+"本"+(result.meta.left!==null&&result.meta.left!==undefined?" ｜ 残り"+result.meta.left+"枚":""):"";$("metrics").textContent=result.source==="kansen-json"?"観戦JSON（ねぐBot形式 / ファイル読込・本番未反映）":result.source==="authorized-json"?"データ連携テスト（JSON / 雀魂API未接続）":"認識 "+known+" / "+rows.length+" 件 ｜ "+lastFrame.width+"×"+lastFrame.height+" ｜ AI "+(result.elapsedMs/1000).toFixed(2)+"秒 ｜ 画像取得から結果まで "+(totalMs/1000).toFixed(2)+"秒"+(result.cached?"（同一画像）":"");$("dora").replaceChildren(...rows.filter(r=>r.place==="ドラ表示").map(r=>tile(r.tile,r.p)));const frag=document.createDocumentFragment();
- SEATS.forEach((seat,i)=>{const data=inferSeat(rows,seat,result.explicitMelds?.[seat]??null),card=document.createElement("article");card.className="player";const title=document.createElement("strong");title.textContent=POSITIONS[i]+"選手"+(result.meta?.players[seat]?" ｜ "+result.meta.players[seat].name+" "+result.meta.players[seat].score.toLocaleString()+"点":"");card.append(title);row(card,"手牌 "+data.hand.length+"枚",data.hand);if(result.explicitMelds?.[seat]){for(const g of result.explicitMelds[seat])row(card,MELD_LABELS[g.type],g.tiles);if(!result.explicitMelds[seat].length)row(card,"副露 0組",[])}else row(card,"副露候補 "+data.melds.length+"組",data.rawMeld);if(result.meta?.roundFinished){const p=document.createElement("p");p.className="hold";p.textContent="局終了（待ち表示なし）";card.append(p)}else if(data.state==="ready"){const status=document.createElement("p");status.className="ok";status.textContent=data.waits.length?"形の待ち "+data.waits.length+"種":"形の待ちなし";card.append(status);if(data.waits.length)row(card,"手牌から計算",data.waits);if(data.furiten==="discard"){const f=document.createElement("p");f.className="hold";f.textContent="フリテン候補（自分の河に待ち牌あり）";card.append(f)}}else{const p=document.createElement("p");p.className="hold";p.textContent=data.reason;card.append(p)}row(card,"河 "+data.river.length+"枚",data.river);frag.append(card)});$("players").replaceChildren(frag);
+function show(result,totalMs){lastResult=result;$("saveFrame").disabled=!lastFrame;draw();const rows=result.tiles,known=rows.filter(r=>r.tile).length;$("matchData").textContent=result.meta?result.meta.table+"卓 ｜ "+result.meta.round+" "+result.meta.honba+"本場 ｜ 供託"+result.meta.riichiSticks+"本"+(result.meta.left!==null&&result.meta.left!==undefined?" ｜ 残り"+result.meta.left+"枚":""):"";$("metrics").textContent=result.source==="kansen-stream"?result.meta.feedLabel+" ｜ 受信 "+result.meta.received+"（本番未反映）":result.source==="kansen-json"?"観戦JSON（ねぐBot形式 / ファイル読込・本番未反映）":result.source==="authorized-json"?"データ連携テスト（JSON / 雀魂API未接続）":"認識 "+known+" / "+rows.length+" 件 ｜ "+lastFrame.width+"×"+lastFrame.height+" ｜ AI "+(result.elapsedMs/1000).toFixed(2)+"秒 ｜ 画像取得から結果まで "+(totalMs/1000).toFixed(2)+"秒"+(result.cached?"（同一画像）":"");$("dora").replaceChildren(...rows.filter(r=>r.place==="ドラ表示").map(r=>tile(r.tile,r.p)));const frag=document.createDocumentFragment();
+ SEATS.forEach((seat,i)=>{const data=inferSeat(rows,seat,result.explicitMelds?.[seat]??null),card=document.createElement("article");card.className="player";const title=document.createElement("strong");title.textContent=POSITIONS[i]+"選手"+(result.meta?.players[seat]?" ｜ "+result.meta.players[seat].name+" "+result.meta.players[seat].score.toLocaleString()+"点":"");card.append(title);row(card,"手牌 "+data.hand.length+"枚",data.hand);if(result.explicitMelds?.[seat]){for(const g of result.explicitMelds[seat])row(card,MELD_LABELS[g.type],g.tiles);if(!result.explicitMelds[seat].length)row(card,"副露 0組",[])}else row(card,"副露候補 "+data.melds.length+"組",data.rawMeld);if(result.meta?.waitsHold){const p=document.createElement("p");p.className="hold";p.textContent=result.meta.waitsHold;card.append(p)}else if(result.meta?.roundFinished){const p=document.createElement("p");p.className="hold";p.textContent="局終了（待ち表示なし）";card.append(p)}else if(data.state==="ready"){const status=document.createElement("p");status.className="ok";status.textContent=data.waits.length?"形の待ち "+data.waits.length+"種":"形の待ちなし";card.append(status);if(data.waits.length)row(card,"手牌から計算",data.waits);if(data.furiten==="discard"){const f=document.createElement("p");f.className="hold";f.textContent="フリテン候補（自分の河に待ち牌あり）";card.append(f)}}else{const p=document.createElement("p");p.className="hold";p.textContent=data.reason;card.append(p)}row(card,"河 "+data.river.length+"枚",data.river);frag.append(card)});$("players").replaceChildren(frag);
 }
-function stop(){generation++;clearTimeout(timer);timer=null;controller?.abort();controller=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;updatePreview();$("share").disabled=false;$("stop").disabled=true;}
+function stop(){generation++;clearTimeout(timer);timer=null;controller?.abort();controller=null;if(feed){feed.close();feed=null;}if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;updatePreview();$("share").disabled=false;$("mockFeed").disabled=false;$("liveFeed").disabled=false;$("stop").disabled=true;}
 function capture(source,width,height){const frame=document.createElement("canvas");const s=Math.min(1,2048/Math.max(width,height));frame.width=Math.max(1,Math.round(width*s));frame.height=Math.max(1,Math.round(height*s));frame.getContext("2d").drawImage(source,0,0,frame.width,frame.height);return frame;}
 async function recognize(frame,token){if(token!==generation)return;controller=new AbortController();const active=controller;const started=performance.now();try{const blob=await new Promise(resolve=>frame.toBlob(resolve,"image/png"));if(token!==generation||!blob)return;const response=await fetch("/api/recognize",{method:"POST",headers:{"Content-Type":"image/png"},body:blob,signal:active.signal});const result=await response.json();if(token!==generation)return;if(response.status===429){say("前の認識が完了するまで待機中…");return;}if(!response.ok)throw Error(result.error||"認識失敗");lastFrame=frame;show(result,performance.now()-started);say(stream&&$("paused").checked?"AI認識を一時停止中（映像は継続）":stream?"観戦画面を連続認識中（本番未反映）":"画像の認識が完了しました（本番未反映）");}catch(e){if(token===generation){lastFrame=frame;lastResult=null;draw();$("players").replaceChildren();$("dora").replaceChildren();$("metrics").textContent="";say(e.message,true);}}finally{if(controller===active)controller=null;}}
 async function loop(token){if(token!==generation||!stream)return;if($("paused").checked){say("AI認識を一時停止中（映像は継続）");timer=setTimeout(()=>loop(token),300);return;}if(video.videoWidth&&video.videoHeight)await recognize(capture(video,video.videoWidth,video.videoHeight),token);if(token===generation&&stream)timer=setTimeout(()=>loop(token),Math.max(1,Math.min(10,Number($("interval").value)||3))*1000);}
 $("share").onclick=async()=>{stop();const token=generation;try{if(!navigator.mediaDevices?.getDisplayMedia)throw Error("画面共有はChrome・Edgeの通常タブで開いてください。");const s=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:12,max:15}},audio:false});if(token!==generation){s.getTracks().forEach(t=>t.stop());return;}stream=s;video.srcObject=s;lastFrame=null;lastResult=null;$("saveFrame").disabled=true;ctx.clearRect(0,0,canvas.width,canvas.height);$("players").replaceChildren();$("dora").replaceChildren();$("metrics").textContent="";$("matchData").textContent="";$("paused").checked=false;$("boxes").checked=false;updatePreview();await video.play();if(token!==generation)return;s.getVideoTracks()[0].addEventListener("ended",()=>{if(stream===s){stop();say("共有終了");}},{once:true});$("share").disabled=true;$("stop").disabled=false;say("認識中…");loop(token);}catch(e){if(token===generation){stop();say(e.message,true);}}};
-$("stop").onclick=()=>{stop();say("停止しました（最後の結果を表示）")};
+function clearResults(){
+ lastFrame=null;lastResult=null;ctx.clearRect(0,0,canvas.width,canvas.height);
+ $("players").replaceChildren();$("dora").replaceChildren();$("metrics").textContent="";
+ $("matchData").textContent="";$("saveFrame").disabled=true;
+}
+function startFeed(mock){
+ if(!mock&&!window.confirm("雀魂運営の利用条件に従って許可を受けた観戦データのみを接続してください。対局者への情報提供や観戦遅延の回避は行いません。続けますか？"))return;
+ stop();clearResults();
+ const token=generation;
+ const name=mock?"模擬連続受信":"ローカル観戦データ";
+ const table=$("kansenTable").value,bottom=Number($("kansenBottom").value);
+ let count=0,phase="unknown",invalid=false;
+ $("previewTitle").textContent=name;$("previewHint").textContent="画像認識を使用せず、許可済みのJSONデータを表示します。";
+ $("stop").disabled=false;$("mockFeed").disabled=true;$("liveFeed").disabled=true;
+ say(name+"に接続中…");
+ const source=new EventSource(mock?"/api/mock-kansen":"http://127.0.0.1:8766/");
+ feed=source;
+ source.onopen=()=>{if(token===generation)say("接続しました。観戦データを待っています…")};
+ source.onmessage=e=>{
+  if(token!==generation||feed!==source)return;
+  try{
+   if(e.data.length>1024*1024)throw Error("観戦データが大きすぎます");
+   const raw=JSON.parse(e.data);
+   if(raw.event==="error"){invalid=true;phase="unknown";clearResults();say("観戦データにエラー。次の正常な局開始を待ちます。",true);return}
+   if(raw.event==="start"){invalid=false;phase="active"}
+   else if(invalid){say("次の正常な局開始を待っています。",true);return}
+   else if(["win","draw","abort"].includes(raw.event))phase="finished";
+   else if(["open","now"].includes(raw.event))phase="unknown";
+   else if(["deal","discard","chi","pon","kan","ankan","kakan","kita"].includes(raw.event)&&phase!=="finished")phase="active";
+   if(!raw.state?.round){clearResults();say("対局の開始を待っています…");return}
+   const result=convertKansen(raw,{table,bottom});
+   result.source="kansen-stream";result.meta.feedLabel=name;result.meta.received=++count;
+   result.meta.roundFinished=phase==="finished";
+   if(phase==="unknown")result.meta.waitsHold="局の進行状態を確認中";
+   show(result,0);
+   say(name+"：受信 "+count+"件（本番未反映）");
+  }catch(err){invalid=true;phase="unknown";clearResults();say("受信データ保留："+err.message+"。次の正常な局開始を待ちます。",true)}
+ };
+ source.onerror=()=>{if(token!==generation||feed!==source)return;source.close();feed=null;generation++;
+  $("stop").disabled=true;$("mockFeed").disabled=false;$("liveFeed").disabled=false;
+  if(mock&&phase==="finished"){say("模擬連続受信が完了しました（本番未反映）");return}
+  clearResults();say("接続が切れました。観戦結果を非表示にしました。再接続してください。",true);
+ };
+}
+$("mockFeed").onclick=()=>startFeed(true);
+$("liveFeed").onclick=()=>startFeed(false);
+$("stop").onclick=()=>{const wasFeed=!!feed;stop();if(wasFeed)clearResults();say(wasFeed?"連続受信を停止しました":"停止しました（最後の結果を表示）")};
 $("file").onchange=async()=>{const f=$("file").files[0];if(!f)return;stop();const token=generation;try{const bitmap=await createImageBitmap(f);if(token!==generation){bitmap.close();return;}const frame=capture(bitmap,bitmap.width,bitmap.height);bitmap.close();say("画像を認識中…");await recognize(frame,token)}catch(e){if(token===generation)say("画像を読み込めませんでした。",true)}finally{$("file").value="";}};
 $("dataFile").onchange=async()=>{
  const file=$("dataFile").files[0];if(!file)return;
