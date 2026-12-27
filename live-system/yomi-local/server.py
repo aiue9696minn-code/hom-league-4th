@@ -6,7 +6,7 @@ for variable in ("OPENBLAS_NUM_THREADS","OMP_NUM_THREADS","MKL_NUM_THREADS","BLI
     os.environ[variable]="1"
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import json, threading, time, webbrowser, argparse, hashlib, copy
+import json, threading, time, webbrowser, argparse, hashlib, copy, re
 from urllib.parse import urlsplit, parse_qs
 import recognition
 import samples
@@ -23,10 +23,45 @@ LAST_CROPS=[]
 SAMPLE_PATH=HERE/"tile-samples.json"
 SAMPLE_BANK=None
 MOCK_LOCK=threading.Lock()
+REHEARSAL_LOCK=threading.Lock()
+REHEARSAL_STATES={}
 MOCK_STATES={}
 MOCK_SESSIONS={}
 ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/analysis.js":("analysis.js","text/javascript; charset=utf-8"),"/observed-tiles.js":("observed-tiles.js","text/javascript; charset=utf-8"),"/observer-data.js":("observer-data.js","text/javascript; charset=utf-8"),"/kansen-data.js":("kansen-data.js","text/javascript; charset=utf-8")}
 ASSETS.update({"/obs-mock":("obs-mock.html","text/html; charset=utf-8"),"/obs-mock.js":("obs-mock.js","text/javascript; charset=utf-8")})
+ASSETS.update({"/obs-rehearsal":("obs-rehearsal.html","text/html; charset=utf-8"),"/obs-rehearsal.js":("obs-rehearsal.js","text/javascript; charset=utf-8"),"/rehearsal.js":("rehearsal.js","text/javascript; charset=utf-8"),"/tile-art.js":("tile-art.js","text/javascript; charset=utf-8")})
+TILE_RE=re.compile(r"(?:[0-9][mps]|[1-7]z)")
+SESSION_RE=re.compile(r"[0-9a-f-]{36}")
+def rehearsal_key(params):
+    table=params.get("table",[""])[0]
+    session=params.get("session",[""])[0]
+    return (table,session) if table in ("A","B") and SESSION_RE.fullmatch(session) else None
+def valid_snapshot(data):
+    if data is None:return True
+    if not isinstance(data,dict) or type(data.get("countsReady")) is not bool:return False
+    def tile(t):return isinstance(t,str) and TILE_RE.fullmatch(t) is not None
+    dora=data.get("dora");players=data.get("players")
+    if not isinstance(dora,list) or len(dora)>5 or not all(map(tile,dora)):return False
+    if not isinstance(players,list) or len(players)!=4:return False
+    for p in players:
+        if not isinstance(p,dict) or p.get("state") not in ("ready","drawn","hold"):return False
+        if not isinstance(p.get("name"),str) or len(p["name"])>80 or p.get("score") is not None:return False
+        waits=p.get("waits");melds=p.get("melds")
+        if not isinstance(waits,list) or len(waits)>13 or not isinstance(melds,list) or len(melds)>4:return False
+        for w in waits:
+            if not isinstance(w,dict) or not tile(w.get("id")) or w["id"].startswith("0"):return False
+            n=w.get("count")
+            if n is not None and (not data["countsReady"] or type(n) is not int or not 0<=n<=4):return False
+        for g in melds:
+            if not isinstance(g,dict) or g.get("type") not in ("chi","pon","ankan","kakan","daiminkan") or type(g.get("uncertain")) is not bool:return False
+            ts=g.get("tiles")
+            if not isinstance(ts,list) or len(ts) not in (3,4):return False
+            if any(not isinstance(t,dict) or not tile(t.get("id")) or type(t.get("back")) is not bool for t in ts):return False
+    return True
+def expire_rehearsals():
+    now=time.monotonic()
+    for k,v in list(REHEARSAL_STATES.items()):
+        if now-v["at"]>30:REHEARSAL_STATES.pop(k,None)
 class Handler(BaseHTTPRequestHandler):
     def allowed_host(self):
         return self.headers.get("Host","") in {f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}"}
@@ -36,7 +71,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length",str(len(body)))
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
-        self.send_header("Content-Security-Policy","default-src 'self'; connect-src 'self' http://127.0.0.1:8766; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy","default-src 'self'; connect-src 'self' http://127.0.0.1:8766 https://aiue9696minn-code.github.io; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(body)
     def json(self,status,data):
@@ -45,6 +80,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed_host(): return self.json(403,{"error":"Local host only"})
         url=urlsplit(self.path)
         params=parse_qs(url.query)
+        if url.path=="/api/rehearsal":
+            key=rehearsal_key(params)
+            if not key:return self.json(400,{"error":"Invalid rehearsal session"})
+            with REHEARSAL_LOCK:
+                expire_rehearsals()
+                data=REHEARSAL_STATES.get(key,{}).get("data")
+            return self.json(200,{"data":data,"rehearsal":True})
         if url.path in {"/api/mock-kansen","/api/mock-obs"}:
             table=params.get("table",["A"])[0]
             if table not in ("A","B"):return self.json(400,{"error":"Invalid table"})
@@ -114,6 +156,7 @@ class Handler(BaseHTTPRequestHandler):
         global LAST_DIGEST, LAST_RESULT, LAST_CROPS, SAMPLE_BANK, LAST_CONTENT, LAST_GEOMETRY
         if not self.allowed_host() or self.headers.get("Origin") not in {f"http://127.0.0.1:{self.server.server_port}",f"http://localhost:{self.server.server_port}"}:
             return self.json(403,{"error":"Only the local recognition page may submit images"})
+        if urlsplit(self.path).path=="/api/rehearsal":return self.rehearsal_post()
         if self.path=="/api/correct":return self.correct()
         if self.path!="/api/recognize":return self.json(404,{"error":"Not found"})
         if self.headers.get("Content-Type","").split(";")[0] not in {"image/jpeg","image/png","image/webp"}:return self.json(415,{"error":"JPEG・PNG・WEBPのみ対応"})
@@ -156,6 +199,24 @@ class Handler(BaseHTTPRequestHandler):
             print("Recognition error:",type(exc).__name__,flush=True)
             self.json(422,{"error":"画像を認識できませんでした。画像形式・サイズを確認してください。"})
         finally: LOCK.release()
+    def rehearsal_post(self):
+        key=rehearsal_key(parse_qs(urlsplit(self.path).query))
+        if not key:return self.json(400,{"error":"Invalid rehearsal session"})
+        if self.headers.get("Content-Type","").split(";")[0]!="application/json":return self.json(415,{"error":"JSON required"})
+        try:
+            self.connection.settimeout(5)
+            length=int(self.headers.get("Content-Length","0"))
+            if not 0<length<=20000:return self.json(413,{"error":"Invalid length"})
+            obj=json.loads(self.rfile.read(length))
+            if not isinstance(obj,dict) or type(obj.get("seq")) is not int or not 0<=obj["seq"]<2**53 or not valid_snapshot(obj.get("data")):raise ValueError()
+            with REHEARSAL_LOCK:
+                expire_rehearsals()
+                old=REHEARSAL_STATES.get(key)
+                if old and old["seq"]>=obj["seq"]:return self.json(409,{"error":"Old snapshot"})
+                if not old and len(REHEARSAL_STATES)>=16:return self.json(429,{"error":"Too many rehearsal sessions"})
+                REHEARSAL_STATES[key]={"seq":obj["seq"],"data":obj.get("data"),"at":time.monotonic()}
+            return self.json(200,{"ok":True})
+        except (ValueError,TypeError,OSError):return self.json(400,{"error":"Invalid rehearsal snapshot"})
     def correct(self):
         global SAMPLE_BANK
         if self.headers.get("Content-Type","").split(";")[0]!="application/json":
@@ -191,14 +252,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(422,{"error":"見本を保存できませんでした"})
         finally:LOCK.release()
     def log_message(self,fmt,*args):
-        if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs"}: super().log_message(fmt,*args)
+        if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs","/api/rehearsal"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8774)
+    parser.add_argument("--port",type=int,default=8775)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.12 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.13 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()
