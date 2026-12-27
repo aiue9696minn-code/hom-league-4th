@@ -23,14 +23,21 @@ def read_prepared(im,full,content=None,offset=None):
         quad=[[x*scale,y*scale] for x,y in r["quad"]]
         t,p,_=yomi.fit(im,[quad])[0]
         blank=False
-        if t=="5z" and p>=.5 and r["place"].endswith("河"):
+        if t=="5z" and p>=.5 and (r["place"].endswith("河") or r["place"].endswith("手牌")):
             a=yomi.cut(im,quad)[4:28,3:21]
             med=np.median(a,axis=(0,1))
             uniform=(np.max(np.abs(a-med),axis=2)<25).mean()
             dark=(a.min(2)<110).mean()
             pink=med[0]>175 and min(med[1:])>125 and 18<med[0]-med[1]<95 and abs(med[1]-med[2])<25
             white=med.min()>175 and med.max()-med.min()<30
-            blank=(pink and uniform>=.90 and dark<.04) or (white and uniform>=.78 and dark<.08)
+            # Drawn/hand slots are corrected only if they were already
+            # detected, and the face is almost completely blank. No new
+            # tile positions are invented. Keep the stricter threshold
+            # than the discard rule (which tolerates a cursor).
+            if r["place"].endswith("手牌"):
+                blank=(pink or white) and uniform>=.93 and dark<.04
+            else:
+                blank=(pink and uniform>=.90 and dark<.04) or (white and uniform>=.78 and dark<.08)
         if t=="none" or (p<.9 and not blank):continue
         if r["p"]<.65 and not blank:continue
         if blank:p=max(.90,p)
