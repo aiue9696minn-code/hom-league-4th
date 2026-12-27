@@ -13,7 +13,7 @@ MAX_UPLOAD=12*1024*1024
 LOCK=threading.Lock()
 LAST_DIGEST=None
 LAST_RESULT=None
-ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/analysis.js":("analysis.js","text/javascript; charset=utf-8"),"/observed-tiles.js":("observed-tiles.js","text/javascript; charset=utf-8")}
+ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/analysis.js":("analysis.js","text/javascript; charset=utf-8"),"/observed-tiles.js":("observed-tiles.js","text/javascript; charset=utf-8"),"/observer-data.js":("observer-data.js","text/javascript; charset=utf-8")}
 class Handler(BaseHTTPRequestHandler):
     def allowed_host(self):
         return self.headers.get("Host","") in {f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}"}

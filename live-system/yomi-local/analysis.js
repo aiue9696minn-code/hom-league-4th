@@ -17,7 +17,7 @@ export function splitMelds(tiles,wanted){
  rec(0,[]);
  return solutions.length===1?solutions[0]:null;
 }
-export function inferSeat(rows,seat){
+export function inferSeat(rows,seat,explicitMelds=null){
  const hand=rows.filter(r=>r.place===seat+"の手牌"),rawMeld=rows.filter(r=>r.place===seat+"の鳴き"),river=rows.filter(r=>r.place===seat+"の河");
  const reported=rows.filter(r=>r.place===seat+"の待ち"&&valid(r));
  const res={hand,rawMeld,river,reported,waits:[],melds:[],state:"hold",reason:"",furiten:"unknown"};
@@ -27,7 +27,7 @@ export function inferSeat(rows,seat){
  for(let n=0;n<=4;n++){
   const expected=13-3*n,drawn=hand.length===expected+1;
   if(hand.length!==expected&&!drawn)continue;
-  const groups=splitMelds(ids(rawMeld),n);
+  const groups=explicitMelds===null?splitMelds(ids(rawMeld),n):explicitMelds.length===n?explicitMelds:null;
   if(groups)choices.push({groups,drawn});
  }
  if(choices.length!==1){res.reason="手牌枚数・副露の組み合わせが未確定";return res}

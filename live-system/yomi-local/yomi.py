@@ -1,7 +1,8 @@
 """雀魂の画面から牌を読む。pip install numpy pillow
 tiles(画像のbytes か PIL.Image) -> [{"place": "自分の手牌", "tile": "5p", "name": "五筒", "p": 自信, "quad": 四隅}, ...]
 赤五は 0m 0p 0s、字牌は 1z-7z(東南西北白發中)、読めない牌は None。画面は切り抜かずに渡す。1枚1-3秒。"""
-import io, json, math, os, sys
+import io, json, math, os, sys, hashlib
+from collections import OrderedDict
 import numpy as np
 from PIL import Image, ImageOps
 
@@ -36,7 +37,7 @@ def _pool(x):
     n, c, h, w = x.shape
     return x.reshape(n, c, h // 2, 2, w // 2, 2).max((3, 5))
 
-def _look(crops):
+def _look_uncached(crops):
     n = net()
     x = np.asarray(crops, np.float32).transpose(0, 3, 1, 2) / 127.5 - 1
     x = _pool(_conv(_conv(x, n['c1w'], n['c1b'], 2), n['c2w'], n['c2b']))
@@ -45,6 +46,30 @@ def _look(crops):
     p = np.exp(z - z.max(1, keepdims=True))
     p /= p.sum(1, keepdims=True)
     return (p.argmax(1), p.max(1), x @ n['ow'].T + n['ob'])
+
+# Keep only bounded exact-input model results in RAM; no full image or
+# approximate image matches. Unchanged tile faces need not run the CNN again.
+_LOOK_CACHE = OrderedDict()
+_LOOK_CACHE_LIMIT = 4096
+
+def _look(crops):
+    keys = [hashlib.sha256(np.ascontiguousarray(c, dtype=np.float32)).digest() for c in crops]
+    missing = {}
+    for key, crop in zip(keys, crops):
+        if key not in _LOOK_CACHE and key not in missing:
+            missing[key] = crop
+    if missing:
+        a, p, off = _look_uncached(list(missing.values()))
+        for key, label, prob, shift in zip(missing, a, p, off):
+            _LOOK_CACHE[key] = (label, prob, shift.copy())
+    result = []
+    for key in keys:
+        result.append(_LOOK_CACHE[key])
+        _LOOK_CACHE.move_to_end(key)
+    while len(_LOOK_CACHE) > _LOOK_CACHE_LIMIT:
+        _LOOK_CACHE.popitem(last=False)
+    a, p, off = zip(*result)
+    return np.asarray(a), np.asarray(p), np.asarray(off)
 
 def cut(im, quad):
     w, h, m = (48, 64, 0.1)
