@@ -3,7 +3,7 @@ import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from 
 import {sortObsPlayers,matchCardPosition} from "./match-card-format.js?v=3";
 import {startPublicFeed} from "./public-stats-feed.js?v=4";
 import {SEASON3_TEAMS} from "./standings-engine.js?v=2";
-import {introStats,teamMembers} from "./obs-intro-data.js?v=1";
+import {introStats,teamMembers} from "./obs-intro-data.js?v=2";
 import {CUES} from "./obs-ranking-cues.js?v=2";
 const $=id=>document.getElementById(id),canvas=$("canvas"),q=new URLSearchParams(location.search);
 const demo=!REHEARSAL&&q.get("demo")==="1",lifecycle=window.homObsLifecycle,sceneMode=!!window.obsstudio&&q.get("trigger")!=="load"&&!!lifecycle;

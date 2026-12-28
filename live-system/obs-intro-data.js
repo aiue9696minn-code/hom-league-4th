@@ -46,7 +46,7 @@ export function introStats(match,records){
    const side=top<=bottom?"top":"bottom",rank=Math.min(top,bottom);
    // Only show extreme labels where there is a meaningful comparison.
    const tier=distinct&&n>=4&&rank<=3&&rank<=Math.ceil(n/2)?side:"";
-   choices.push({id,label,value:fmt(value),rank:distinct?rank:Infinity,total:n,side,tier,position:distinct?(side==="top"?top:n-bottom+1):null,extreme:tier?0:1});
+   choices.push({id,label,value:fmt(value),rank:distinct?rank:Infinity,total:n,side,tier,position:distinct?top:null,extreme:tier?0:1});
   }
   choices.sort((a,b)=>a.extreme-b.extreme||a.rank-b.rank||b.total-a.total);
   const picks=choices.slice(0,2).map(c=>({...c,note:c.position===null?"":c.total+"人中 "+c.position+"位"}));
