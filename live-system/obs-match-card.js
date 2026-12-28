@@ -3,10 +3,11 @@ import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from 
 import {sortObsPlayers,matchCardPosition} from "./match-card-format.js?v=3";
 import {startPublicFeed} from "./public-stats-feed.js?v=4";
 import {SEASON3_TEAMS} from "./standings-engine.js?v=2";
+import {introStats,teamMembers} from "./obs-intro-data.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
 const $=id=>document.getElementById(id),canvas=$("canvas"),q=new URLSearchParams(location.search);
 const demo=!REHEARSAL&&q.get("demo")==="1",lifecycle=window.homObsLifecycle,sceneMode=!!window.obsstudio&&q.get("trigger")!=="load"&&!!lifecycle;
-let onAir=!sceneMode||lifecycle.isOnAir(),current=null,played=false,timer,serial=0;
+let onAir=!sceneMode||lifecycle.isOnAir(),current=null,played=false,timer,stepTimer,serial=0,sequenceActive=false;
 const browserDemo=demo&&!window.obsstudio;
 const cue=new Audio(CUES.intro);cue.preload="auto";cue.muted=false;cue.volume=.72;
 const fmt=v=>Number.isFinite(v)?Math.round(v).toLocaleString("ja-JP"):"—";
@@ -18,8 +19,20 @@ const color=(p,i)=>/^#[0-9a-f]{6}$/i.test(p.teamColor||"")?p.teamColor:SEASON3_T
 function logo(p){if(p.teamLogo){try{const u=new URL(p.teamLogo,location.href);if(["http:","https:"].includes(u.protocol))return u.href}catch{}}const key=SEASON3_TEAMS[p.teamName]?.logo;return key?"https://homleague-3rd-season.kind-rook-9169.chatgpt.site/team-logos/"+key+".webp":null}
 function scale(){canvas.style.setProperty("--scale",Math.min(innerWidth/1920,innerHeight/1080))}
 addEventListener("resize",scale);scale();
-function stop(){++serial;clearTimeout(timer);canvas.classList.remove("intro");cue.pause();cue.currentTime=0;played=false}
-function visual(){void canvas.offsetWidth;canvas.classList.add("intro");window.homReleaseRankingStartup?.();timer=setTimeout(()=>canvas.classList.remove("intro"),2800)}
+function stop(){++serial;clearTimeout(timer);clearTimeout(stepTimer);sequenceActive=false;canvas.classList.remove("intro");cue.pause();cue.currentTime=0;played=false}
+function visual(){
+ if(!current)return;
+ const m=current,token=serial,list=sortObsPlayers(m.players),stats=introStats(m,results||[]);
+ const roster=list.map(p=>teamMembers(m,p,schedule||[],results||[]));
+ sequenceActive=true;let index=0;
+ showRoster(list[0],roster[0]);
+ void canvas.offsetWidth;canvas.classList.add("intro");window.homReleaseRankingStartup?.();
+ timer=setTimeout(()=>canvas.classList.remove("intro"),2800);
+ const next=(fn,ms)=>{stepTimer=setTimeout(()=>{if(token===serial&&onAir)fn()},ms)};
+ function featured(){showFeatured(list[index],stats.get(list[index].id));next(advance,4400)}
+ function advance(){index++;if(index===list.length){sequenceActive=false;show(m);return;}showRoster(list[index],roster[index]);next(featured,2600)}
+ next(featured,4350);
+}
 function intro(){
   if(!onAir||!current)return;
   stop();played=true;const token=serial;
@@ -61,6 +74,34 @@ function seasonText(n){return n+(n%100>=11&&n%100<=13?"th":({1:"st",2:"nd",3:"rd
 function portraitUrl(id){
   try{const u=new URL(portraits.get(id)||"");return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}
 }
+function theme(node,p){node.style.setProperty("--accent",color(p,0));if(p.teamName==="Mavericks")node.classList.add("light");return node;}
+function teamBrand(p){
+ const b=elem("div","intro-brand"),url=logo(p);
+ if(url){const img=elem("img","intro-team-logo");img.alt="";img.src=url;img.onerror=()=>img.remove();b.append(img);}
+ b.append(elem("span","intro-team-name",p.teamName));return b;
+}
+function introPortrait(p,cls){
+ const wrap=elem("div",cls);if(p?.id)wrap.dataset.playerId=p.id;
+ const photo=p?portraitUrl(p.id):"";
+ const placeholder=elem("div","intro-portrait-fallback",p?p.name.slice(0,2):"—");wrap.append(placeholder);if(photo)setIntroPhoto(wrap,photo);return wrap;
+}
+function setIntroPhoto(wrap,photo){
+ if(!photo||wrap.querySelector("img"))return;
+ const img=elem("img","intro-photo");img.alt="";img.referrerPolicy="no-referrer";img.onload=()=>wrap.classList.add("has-photo");img.onerror=()=>img.remove();img.src=photo;wrap.append(img);
+}
+function showRoster(p,members){
+ const panel=theme(elem("article","intro-panel team-reveal"),p),grid=elem("div","intro-roster");
+ for(let i=0;i<4;i++){const member=members[i],tile=elem("div","intro-member");tile.append(introPortrait(member,"intro-member-media"),elem("div","intro-member-name",member?.name||"未登録"));grid.append(tile);}
+ panel.append(grid,teamBrand(p));$("match-board").replaceChildren(panel);$("phase").textContent="TEAM INTRODUCTION";
+}
+function showFeatured(p,stats){
+ const panel=theme(elem("article","intro-panel player-reveal"),p),main=elem("div","intro-feature"),identity=elem("div","intro-feature-identity");
+ identity.append(teamBrand(p),elem("h2","intro-feature-name",p.name));
+ main.append(introPortrait(p,"intro-feature-media"),identity);
+ const bar=elem("div","intro-stats");
+ for(const stat of stats||[]){const cell=elem("div","intro-stat"+(stat.tier?" "+stat.tier:""));cell.append(elem("span","intro-stat-label",stat.label));const value=elem("div","intro-stat-value",stat.value);if(stat.unit)value.append(elem("small",null,stat.unit));cell.append(value);if(stat.note)cell.append(elem("div","intro-stat-rank",stat.note));bar.append(cell)}
+ panel.append(main,bar);$("match-board").replaceChildren(panel);$("phase").textContent="PLAYER INTRODUCTION";
+}
 function show(m){
  const board=$("match-board");if(!m){const msg=elem("p",null,"次の対戦カードを待っています");msg.id="empty";board.replaceChildren(msg);$("match-label").textContent="対戦カード";$("phase").textContent="待機中";return}
  $("season").textContent=$("intro-season").textContent=seasonText(m.season)+" ／ "+labels[m.stage];
@@ -90,20 +131,21 @@ function show(m){
 let schedule=null,results=null,portraits=new Map();
 function update(live){if(schedule===null||results===null)return;
  const m=select(schedule,results),changed=JSON.stringify(m)!==JSON.stringify(current);current=m;
- if(changed||!played)show(m);
+ if((changed||!played)&&!sequenceActive)show(m);
  $("status").textContent=demo?"テストデータ":live?"対戦カード ・ リアルタイム同期":"公式対戦カード";
- if(m&&onAir&&(changed||!played))intro();else if(!m){stop();if(onAir)window.homReleaseRankingStartup?.();}
+ if(m&&onAir&&(changed||!played))intro();else if(!m){stop();show(null);if(onAir)window.homReleaseRankingStartup?.();}
 }
 if(demo){
  $("demo-label").hidden=false;
  const teams=["ツキMAKURI","The Unstoppables","Mavericks","Resurge"];
- schedule=[{official:true,season:Number(q.get("season"))||4,stage:stages.includes(q.get("stage"))?q.get("stage"):"regular",matchNumber:1,table:q.get("table")==="B"?"B":"A",date:q.get("date")||today(),time:"20:00",players:teams.map((teamName,i)=>({name:"DEMO "+(i+1),teamName}))}];results=[];update(false);
+ schedule=[{official:true,season:Number(q.get("season"))||4,stage:stages.includes(q.get("stage"))?q.get("stage"):"regular",matchNumber:4,table:q.get("table")==="B"?"B":"A",date:q.get("date")||today(),time:"20:00",players:teams.map((teamName,i)=>({id:"d"+i,name:"DEMO "+(i+1),teamName,teamId:"t"+i})),introRoster:teams.flatMap((teamName,i)=>Array.from({length:4},(_,j)=>({id:j===0?"d"+i:"d"+i+"-"+j,name:j===0?"DEMO "+(i+1):"MEMBER "+(j+1),teamName,teamId:"t"+i})))}];results=[1,2,3].map(n=>({...schedule[0],matchId:"demo-"+n,matchNumber:n,players:schedule[0].players.map((p,i)=>({...p,rank:i+1,score:[41000,32000,18000,9000][i],points10:[610,120,-220,-510][i],rounds:10,wins:4-i,deals:i,riichiCount:4-i,openRounds:i+1,winPointsRecorded:(4-i)*[6400,5200,4000,3000][i],dealPoints:i*[0,2900,6000,8000][i]}))}));update(false);
 }else startPublicFeed({keys:["schedule","results","portraits"],onData(k,records,live){
   if(k==="portraits"){
     const next=new Map(records.filter(p=>typeof p?.id==="string"&&typeof p.url==="string").map(p=>[p.id,p.url]));
     const changed=current?.players.some(p=>next.get(p.id)!==portraits.get(p.id));
     portraits=next;
-    if(changed&&current)show(current);
+    if(sequenceActive)document.querySelectorAll("[data-player-id]").forEach(w=>setIntroPhoto(w,portraitUrl(w.dataset.playerId)));
+    else if(changed&&current)show(current);
     return;
   }
   if(k==="schedule")schedule=records;else results=records;update(live)

@@ -9,6 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
 import { OFFICIAL_STAGES,getCompetitionSettings,REHEARSAL_MATCH_LIMIT } from "./competition-config.js?v=5";
+import {loadMasterData} from "./master-sync.js?v=3";
 import {sortPublicPlayers} from "./match-card-format.js?v=1";
 
 export const SCHEDULE_PATH = statsPath("schedule");
@@ -115,12 +116,24 @@ async function saveScheduledMatchLocked(record,expected) {
     record, record.table, record.date, record.time, record.players
   );
   await checkCompetitionRecord(validated);
-  await update(ref(db), {
-    [`${SCHEDULE_PATH}/${validated.matchId}`]: {
-      ...validated,
-      updatedAt: serverTimestamp()
-    }
-  });
+  // Snapshot only display names/IDs from the selected teams, using the
+  // authenticated operator's existing master access. No master read from OBS.
+  let introRoster=[];
+  try{
+    const {players}=await loadMasterData(),teams=new Map(validated.players.map(p=>[p.teamId,p.teamName]));
+    introRoster=players.filter(p=>p.active!==false&&!p.deleted&&teams.has(p.teamId)&&p.id&&p.name).map(p=>({id:p.id,name:p.name,teamId:p.teamId,teamName:teams.get(p.teamId)}));
+  }catch(e){console.warn("Intro roster unavailable",e.message);}
+  const path=`${SCHEDULE_PATH}/${validated.matchId}`;
+  const base={...validated,updatedAt:serverTimestamp()};
+  try{await update(ref(db),{[path]:introRoster.length?{...base,introRoster}:base});}
+  catch(e){
+    // A deployment with a stricter legacy schema must still save the existing
+    // card; the presentation uses already-public season cards as a fallback.
+    if(!introRoster.length||!String(e.code||"").toLowerCase().includes("permission"))throw e;
+    await checkScheduleWrite(record.matchId,expected);
+    await update(ref(db),{[path]:base});
+    console.warn("Intro roster denied; saved legacy match card");
+  }
 }
 
 export async function removeScheduledMatch(matchId,expected){
@@ -149,3 +162,4 @@ export function subscribeScheduledMatches(callback, onError) {
     onError
   );
 }
+

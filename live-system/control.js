@@ -37,7 +37,7 @@ import {
   loadScheduledMatch,
   saveScheduledMatch,
   removeScheduledMatch
-} from "./schedule-sync.js?v=6";
+} from "./schedule-sync.js?v=7";
 
 import {
   signInWithEmailAndPassword,

@@ -33,3 +33,33 @@
 .lineup-card.light .lineup-logo-placeholder{color:#142238;opacity:1}
 
 @keyframes lineup-in{from{opacity:0;transform:translateY(46px)}to{opacity:1;transform:none}}
+
+/* Finite, composited reveals: no animated filters, blur or continuous motion. */
+.intro-panel{height:100%;display:grid;grid-template-rows:minmax(0,1fr) 126px;gap:15px;overflow:hidden;padding:20px 26px;border:2px solid color-mix(in srgb,var(--accent) 70%,#22364c);border-top:10px solid var(--accent);background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 38%,#0b1422),#0b1422 85%);color:#fff}
+.intro-roster{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;min-height:0}
+.intro-member{display:grid;grid-template-rows:minmax(0,1fr) 82px;min-width:0;overflow:hidden;border:1px solid #ffffff40;background:#08111f66}
+.intro-member-media,.intro-feature-media{position:relative;min-height:0;display:grid;place-items:center;overflow:hidden}
+.intro-portrait-fallback{font:900 70px/1.2 var(--number);color:#c6d3e4;text-align:center}
+.intro-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0}
+.has-photo>.intro-photo{opacity:1}.has-photo>.intro-portrait-fallback{visibility:hidden}
+.intro-member-name{display:grid;place-items:center;text-align:center;font:900 32px/1.2 var(--text);overflow-wrap:anywhere;background:#08111fcc;padding:8px 10px}
+.intro-brand{display:flex;align-items:center;justify-content:center;gap:22px;min-width:0;padding:8px 12px;border-top:2px solid var(--accent)}
+.intro-team-logo{width:110px;height:100px;object-fit:contain;flex:none}
+.intro-team-name{font:900 46px/1.2 var(--text);overflow-wrap:anywhere;text-align:center}
+.intro-feature{min-height:0;display:grid;grid-template-columns:46% minmax(0,1fr);align-items:stretch;gap:35px;padding:8px 38px}
+.intro-feature-identity{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;min-width:0;text-align:center}
+.intro-feature-identity .intro-brand{border-top:0;gap:18px}.intro-feature-identity .intro-team-name{font-size:34px}
+.intro-feature-name{font:900 clamp(50px,4vw,78px)/1.16 var(--text);overflow-wrap:anywhere;margin:0}
+.intro-panel.player-reveal{grid-template-rows:minmax(0,1fr) 188px}
+.intro-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.intro-stat{min-width:0;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;background:#08111fe8;border-top:3px solid var(--accent);padding:12px 5px}
+.intro-stat.top{border-top-color:#e9c66f}.intro-stat.bottom{border-top-color:#f18b94}
+.intro-stat-label{font:800 25px/1.15 var(--text);color:#d7dfed}
+.intro-stat-value{font:900 52px/1.05 var(--number);font-variant-numeric:tabular-nums;white-space:nowrap}
+.intro-stat-value small{font:800 22px/1 var(--text);margin-left:8px}.intro-stat-rank{font:700 20px var(--text);color:#b9c9dc}
+.intro-stat.top .intro-stat-rank,.intro-stat.top .intro-stat-value{color:#f6d382}.intro-stat.bottom .intro-stat-rank,.intro-stat.bottom .intro-stat-value{color:#f4a0a7}
+.team-reveal,.player-reveal,.match-lineup{animation:intro-fade .45s ease-out both}
+.player-reveal .intro-feature-media{animation:intro-select .58s ease-out both}
+@keyframes intro-fade{from{opacity:0}to{opacity:1}}
+@keyframes intro-select{from{opacity:0;transform:translateX(-35px) scale(.97)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.team-reveal,.player-reveal,.match-lineup,.player-reveal .intro-feature-media{animation:none}}

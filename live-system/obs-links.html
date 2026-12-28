@@ -11,8 +11,8 @@ const $=id=>document.getElementById(id);
 try{const s=JSON.parse(sessionStorage.getItem("homleague-stage-selection-v1")||"{}");if(Number.isInteger(s.season)&&s.season>0&&s.season<=99)$("season").value=s.season;if(["regular","semifinal","final"].includes(s.stage))$("stage").value=s.stage}catch{}
 if(REHEARSAL){$("season").value=4;$("season").readOnly=true;$("section").max=500000;$("stage").value=new URLSearchParams(location.search).get("stage")||"regular";$("test-link").hidden=true;$("official-link").hidden=false;markRehearsal();document.querySelector(".help-text").textContent="模擬対局専用URLです。本番とは独立して、実際に入力した模擬データを表示します。OBSは通常1920×1080、対局オーバーレイは配信用レイアウトに合わせてください。";}
 const sources=[
- {name:"トーク画面（自動カード）",detail:"次の対戦カード・開催日を自動表示／1920×1080",file:"obs-talk.html",table:true,talk:true},
- {name:"トーク画面（節・試合指定）",detail:"指定した節・試合のカード／終了後も表示",file:"obs-talk.html",table:true,talk:true,section:true},
+ {name:"トーク画面（自動カード）",detail:"出場チーム・試合進捗・開催日／1920×1080",file:"obs-talk.html",table:true,talk:true},
+ {name:"トーク画面（節・試合指定）",detail:"指定試合のチーム・試合進捗／終了後も表示",file:"obs-talk.html",table:true,talk:true,section:true},
  {name:"トーク画面（ロゴ中心）",detail:"雑談・休憩・締めのトーク",file:"obs-talk.html",table:true,talk:true,extra:{view:"logo"}},
  {name:"配信待機",detail:"配信開始前",file:"obs-stage.html",extra:{view:"waiting"}},
  {name:"試合開始演出",detail:"指定した節・試合",file:"obs-stage.html",extra:{view:"start"},section:true},
@@ -23,7 +23,7 @@ const sources=[
  {name:"ドラ表示牌",detail:"運営画面から同期",file:"overlay.html",table:true,extra:{part:"dora"}},
  {name:"和了・流局テロップ",detail:"役・点数移動",file:"overlay.html",table:true,extra:{part:"hand"}},
  {name:"対局オーバーレイ（全項目）",detail:"進行中の点数・局・ドラ・和了表示",file:"overlay.html",table:true},
- {name:"出場選手紹介",detail:"試合前・出場4選手の紹介",file:"obs-match-card.html",table:true},
+ {name:"出場選手紹介",detail:"チーム4人→出場選手と個人成績→4人集合",file:"obs-match-card.html",table:true},
  {name:"チームポイントランキング（試合前）",detail:"加算なし・現在順位",file:"obs-team-ranking.html",extra:{mode:"static"}},
  {name:"試合結果（4選手）",detail:"終局後の順位・最終持ち点・ポイント",file:"obs-match-stats.html",table:true,extra:{view:"result"}},
  {name:"試合スタッツ",detail:"最新確定試合",file:"obs-match-stats.html",table:true},
@@ -38,3 +38,4 @@ function el(tag,txt){const e=document.createElement(tag);if(txt)e.textContent=tx
 function render(){$("sources").replaceChildren(...sources.map(source=>{const row=el("article");row.className="obs-entry";const desc=el("div");desc.append(el("strong",source.name),el("small",source.detail));const test=el("a",REHEARSAL?"模擬表示":source.file.startsWith("overlay")?"表示確認":"演出テスト");test.href=url(source,true);test.target="_blank";test.rel="noopener";const copy=el("button",REHEARSAL?"模擬URLコピー":"本番URLコピー");copy.type="button";const input=el("input");input.readOnly=true;input.value=url(source,false);input.setAttribute("aria-label",source.name+(REHEARSAL?"の模擬URL":"の本番URL"));copy.onclick=async()=>{try{await navigator.clipboard.writeText(input.value);$("status").textContent=source.name+"のURLをコピーしました"}catch{input.focus();input.select();$("status").textContent="選択したURLをコピーしてください"}};row.append(desc,test,copy,input);return row}))}
 for(const id of ["season","stage","table","section","game","talk-date","talk-cast","talk-analyst","stats-motion"])$(id).addEventListener("input",render);render();
 </script></body></html>
+
