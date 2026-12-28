@@ -1,7 +1,7 @@
 import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {formatObsRound,renderObsRound} from "./obs-round-format.js?v=2";
 import {createTile} from "./mahjong-tiles.js?v=5";
-import {HAND_TIMING,handFrame,createHandGate,dealerChanged} from "./obs-hand-presentation.js?v=1";
+import {HAND_TIMING,handFrame,createHandGate,dealerChanged} from "./obs-hand-presentation.js?v=2";
 import {normalizeObserved,layoutMeld,SOURCE_NAMES,MELD_LABELS} from "./observed-tiles.js?v=3";
 // HOM.LEAGUE
 // OBS Bottom Engine v1.1
@@ -27,7 +27,7 @@ const WINDS = ["東", "南", "西", "北"];
 const SHOW_MS = 7000;
 const FADE_MS = 280;
 const SCORE_MS=850;
-const SCORE_STEP_MS=83;
+const SCORE_STEP_MS=33;
 const SHOW_TILES=new URLSearchParams(location.search).get("tiles")!=="0";
 $("players").classList.toggle("reserve-tiles",SHOW_TILES);
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -245,7 +245,7 @@ function flushScore(score){
   function tick(now){
     if(!scoreVisible()){st.frame=0;st.running=false;return;}
     const p=Math.min(1,(now-started)/SCORE_MS);
-    if(now-last>=SCORE_STEP_MS||p===1){last=now;st.shown=Math.round(start+diff*(1-Math.pow(1-p,3)));renderScoreValue(score,{score:st.shown},null);}
+    if(now-last>=25||p===1){last=now;st.shown=Math.round(start+diff*(1-Math.pow(1-p,3)));renderScoreValue(score,{score:st.shown},null);}
     if(p<1){st.frame=setTimeout(()=>tick(performance.now()),SCORE_STEP_MS);return;}
     st.frame=0;st.running=false;st.shown=goal;renderScoreValue(score,{score:goal},st.result);
     st.renderedFinal=!!st.result;st.finalSignature=JSON.stringify(st.result);
@@ -279,7 +279,7 @@ function renderObserved(card,p,playing){
     const name=document.createElement("span");name.textContent=label;name.className="observed-label";row.append(name);strip.append(row);return row;
   }
   if(info.waits.length){
-    const row=line(info.yakuStatus==="no"?(info.furiten==="yes"?"役なし・フリテン":"役なし"):(info.furiten==="yes"?"フリテン":"待ち"),"wait-line"+(info.furiten==="yes"?" furiten":"")+(info.yakuStatus==="no"?" no-yaku":""));
+    const row=line(info.furiten==="yes"?"フリテン":info.yakuStatus==="no"?"役なし":"待ち","wait-line"+(info.furiten==="yes"?" furiten":"")+(info.yakuStatus==="no"?" no-yaku":""));
     const tiles=document.createElement("span");tiles.className="observed-tiles wait-tiles";
     for(const id of info.waits)tiles.append(createTile(id,44));
     row.append(tiles);
@@ -692,7 +692,7 @@ function presentationStart(event,data){
        }
      }
    }
-   if(timestamp-lastPaint>=SCORE_STEP_MS||frame.progress===1){
+   if(timestamp-lastPaint>=25||frame.progress===1){
      lastPaint=timestamp;
      for(const {score,row} of rows){
        const value=frame.progress===1?row.to:Math.round(row.from+row.delta*(reduced?(frame.progress>0?1:0):frame.progress));
@@ -701,7 +701,10 @@ function presentationStart(event,data){
      }
    }
    if(frame.progress===1&&event.kind==="draw"){presentationFrame=0;return;}
-   presentationFrame=setTimeout(()=>paint(performance.now()),SCORE_STEP_MS);
+   const boundaries=[HAND_TIMING.gains,HAND_TIMING.losses,HAND_TIMING.count,HAND_TIMING.countEnd,HAND_TIMING.yaku];
+   const nextBoundary=boundaries.find(t=>t>frame.ms);
+   const delay=frame.ms>=HAND_TIMING.count&&frame.ms<HAND_TIMING.countEnd?Math.min(SCORE_STEP_MS,HAND_TIMING.countEnd-frame.ms):Math.max(1,(nextBoundary??frame.ms+1000)-frame.ms);
+   presentationFrame=setTimeout(()=>paint(performance.now()),Math.max(1,delay));
  }
  paint(performance.now());
 }

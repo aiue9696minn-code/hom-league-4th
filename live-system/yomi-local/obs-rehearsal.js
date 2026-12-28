@@ -1,4 +1,4 @@
-import {RESULT_TIMING,resultFrame} from "./presentation-timing.js";
+import {RESULT_TIMING,resultFrame,resultDelay} from "./presentation-timing.js";
 import {setWaitPage,advanceWaitPage,visibleWaitIds,PAGE_SIZE} from "./wait-pages.js";
 import {art,preloadTiles} from "./tile-art.js";
 import {nextDora} from "./analysis.js";
@@ -95,13 +95,14 @@ function renderRound(packet,refresh=false){
  if(refresh||key!==doraKey){$("actualDora").replaceChildren(...dora.map(nextDora).filter(Boolean).map(id=>art(id)));doraKey=key;}
 }
 function stopEvent(){
- if(eventTimer){clearInterval(eventTimer);eventTimer=0;}
+ if(eventTimer){clearTimeout(eventTimer);eventTimer=0;}
  activeEvent=null;showWin(false);
  for(const c of cards){clearTransfer(c);displayScore(c,c.previousScore);}
  renderRound(recentPacket);
 }
 function eventTick(){
  const e=activeEvent;if(!e)return;
+ if(eventTimer){clearTimeout(eventTimer);eventTimer=0;}
  const ms=Date.now()-e.start-350,frame=resultFrame(e.kind,ms);
  if(frame.done){stopEvent();return;}
  showWin(frame.showWin);
@@ -116,6 +117,7 @@ function eventTick(){
   if(show)setText(c.delta,(diff>0?"+":"")+fmt(diff));
   
  }
+ if(activeEvent)eventTimer=setTimeout(eventTick,resultDelay(e.kind,ms));
 }
 function receiveEvent(packet,delayed){
  const e=packet?.metadata?.event,match=packet?.metadata?.key||"",key=e?match+"|"+e.key:"";
@@ -133,7 +135,7 @@ function receiveEvent(packet,delayed){
   setText($("winRound"),e.round);setText($("winTeam"),e.team);setText($("winName"),e.name);setText($("winPoints"),fmt(e.base)+"点");setText($("winPayment"),e.payment);setText($("winTotal"),"本場・供託込み："+fmt(e.total)+"点");setText($("winValue"),e.value);
   $("winYaku").replaceChildren(...e.yaku.map(y=>node("span","yaku-tag",y)));$("winYaku").classList.toggle("many",e.yaku.length>10);$("winYaku").classList.toggle("dense",e.yaku.length>18);
  }
- eventTick();if(activeEvent)eventTimer=setInterval(eventTick,100);
+ eventTick();
 }
 function render(packet,{refresh=false,delayed=false}={}){
  const reset=packet?.epoch!==previousEpoch;
@@ -143,7 +145,7 @@ function render(packet,{refresh=false,delayed=false}={}){
  setText($("notice"),delayed?"受信遅延・再接続中":!packet?"認識結果を待機中":packet.stale?"認識更新待ち（前回値）":packet.roundPending?"局切り替え確認中":packet.metadataPending?"運営データ確認待ち":packet.doraHeld?"ドラ判定保留":packet.countsReady?"未確認枚数の目安（王牌を含む）":packet.countsHeld?"未確認枚数・一部前回値":"未確認枚数は判定保留");
  cards.forEach((c,i)=>{
   const p=packet?.players[i]??{name:names[i],score:null,state:"hold",waits:[],melds:[],held:false};
-  if(reset){c.waitNodes.clear();c.row.replaceChildren();c.pageState=null;c.groups=[];c.melds.replaceChildren();}
+  if(reset){c.waitVisual=null;c.waitNodes.clear();c.row.replaceChildren();c.pageState=null;c.groups=[];c.melds.replaceChildren();}
   setText(c.team,p.team||"チーム名");setText(c.seat,p.seat||"");setText(c.playerName,p.name);c.card.classList.toggle("dealer",p.seat==="東");
   const samePlayer=c.id!==null&&c.id===p.id;
   c.id=p.id??null;
@@ -159,11 +161,20 @@ function render(packet,{refresh=false,delayed=false}={}){
   c.previousFlag=flag;
   if(!activeEvent)displayScore(c,p.score);
   if(!activeEvent&&!reset&&!refresh&&c.previousScore!==null&&p.score!==null&&p.score!==c.previousScore&&samePlayer)animate(c.score,"score-tick");c.previousScore=p.score;
-  const furiten=p.waits.length>0&&p.furiten==="yes"&&!p.waitHeld&&!delayed&&!packet?.stale;
-  const rolesVisible=!p.waitHeld&&!delayed&&!packet?.stale;
-  const noYaku=p.waits.length>0&&rolesVisible&&(p.yakuStatus==="no"||p.waits.every(w=>w.role==="no"));
-  c.wait.classList.toggle("furiten",furiten);c.wait.classList.toggle("no-yaku",noYaku);
-  setText(c.label,p.waits.length?(furiten&&noYaku?"フリテン\n役なし":furiten?"フリテン":noYaku?"役なし":"待ち"):"");c.wait.classList.toggle("held",!!(p.waitHeld&&p.state==="hold"));
+  const validStatus=!delayed&&!packet?.stale&&!packet?.roundPending;
+  const key=sig([packet?.epoch,packet?.metadata?.key,packet?.metadata?.round,packet?.metadata?.honba,p.id??i,p.waits.map(w=>w.id),p.melds]);
+  const canReuse=validStatus&&p.waitHeld&&c.waitVisual?.key===key;
+  const visual=canReuse?c.waitVisual:{key,furiten:validStatus&&!p.waitHeld&&p.waits.length>0&&p.furiten==="yes",
+   gray:validStatus&&!p.waitHeld?p.waits.filter(w=>p.yakuStatus==="no"||w.role==="no").map(w=>w.id):[]};
+  if(!validStatus||!p.waits.length)c.waitVisual=null;
+  else if(!p.waitHeld)c.waitVisual=visual;
+  const furiten=visual.furiten,noYaku=p.waits.length>0&&visual.gray.length===p.waits.length;
+  c.wait.classList.toggle("furiten",furiten);
+  // The background/label has one state only; individual tiles carry their
+  // independent gray status, so both cannot compete for the same label.
+  c.wait.classList.toggle("no-yaku",noYaku&&!furiten);
+  setText(c.label,p.waits.length?(furiten?"フリテン":noYaku?"役なし":"待ち"):"");
+  c.wait.classList.toggle("held",!!p.waitHeld);
   c.card.classList.toggle("stale",delayed||!!packet?.stale);
   c.wait.title=furiten&&p.missedRiichi?"立直後の見逃しフリテン（牌譜の進行から推定）":p.waitHeld?"前回の待ち表示":packet?.countsHeld?"枚数は一部前回値":"未確認枚数の目安";
   fitWait(c,p.waits.length);fitMelds(c,p.melds);
@@ -176,8 +187,8 @@ function render(packet,{refresh=false,delayed=false}={}){
     el.dataset.tileId=w.id;el.append(tile,n);entry={el,n,tile,count:undefined};c.waitNodes.set(w.id,entry);
     
    }else if(refresh){const tile=art(w.id);entry.tile.replaceWith(tile);entry.tile=tile;}
-   entry.el.classList.toggle("no-yaku",rolesVisible&&(noYaku||w.role==="no"));
-   entry.el.title=rolesVisible&&w.role==="no"?"通常役なし（偶然役は未判定）":"";
+   entry.el.classList.toggle("no-yaku",visual.gray.includes(w.id));
+   entry.el.title=visual.gray.includes(w.id)?"通常役なし（偶然役は未判定）":"";
    // Keep the original tile DOM; only mutate the number that changed.
    if(entry.count!==w.count){
     const changed=entry.count!==undefined&&entry.count!==null&&w.count!==null&&w.count!==entry.count;

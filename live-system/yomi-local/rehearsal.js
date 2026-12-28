@@ -274,13 +274,13 @@ export function createRehearsalStabilizer(){
    if(roleMatch){
     const key=[p.concealedIds.slice().sort(),p.melds.map(groupKey).sort(),p.roleEvidence];
     const stable=confirm(rolePending,i,key);
-    if(p.strongHand||stable)autoRoles=p.roleEvidence;
+    if(p.strongHand||stable){autoRoles=p.roleEvidence;if(p.strongHand)rolePending[i].n=Math.max(2,rolePending[i].n);}
     else updatePending=true;
    }else rolePending[i]=null;
    let furiten="unknown";
    if(!waitHeld&&p.state==="ready"&&sameWait(waits,p.waits)&&p.furitenCandidate?.length){
     const repeat=confirm(furitenPending,i,[p.waits.map(w=>w.id),p.furitenCandidate]);
-    if(p.furiten==="yes"||repeat)furiten="yes";else updatePending=true;
+    if(p.furiten==="yes"||repeat){furiten="yes";if(p.furiten==="yes")furitenPending[i].n=Math.max(2,furitenPending[i].n);}else updatePending=true;
    }else furitenPending[i]=null;
    const {strongHand,confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,concealedIds,ankanPending,openPending,roleEvidence,furitenCandidate,...display}=p;const missedRiichi=!waitHeld&&p.state==="ready"&&sameWait(waits,p.waits)&&missed[i];
    return {...display,autoRoles,furiten:missedRiichi?"yes":furiten,missedRiichi,waits,melds,held,waitHeld};

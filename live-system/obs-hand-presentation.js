@@ -1,6 +1,6 @@
 // Shared absolute timeline for the two OBS browser sources.
 // Firebase's server timestamp is stable across subsequent edits to a hand.
-export const HAND_TIMING=Object.freeze({lead:350,gains:0,losses:1100,count:2200,countEnd:3200,yaku:3500,winEnd:9000,drawEnd:3500});
+export const HAND_TIMING=Object.freeze({lead:350,gains:0,losses:2000,count:4000,countEnd:5000,yaku:5300,winEnd:10800,drawEnd:5300});
 const list=x=>Array.isArray(x)?x:Object.values(x||{});
 const num=x=>x!=null&&Number.isFinite(Number(x))?Number(x):null;
 export function handIdentity(data){
@@ -25,7 +25,7 @@ export function handFrame(event,now){
  const ms=now-event.start;
  const t=HAND_TIMING;
  const p=Math.min(1,Math.max(0,(ms-t.count)/(t.countEnd-t.count)));
- return {ms,gains:ms>=t.gains,losses:ms>=t.losses,progress:1-(1-p)**3,yaku:event.kind==="win"&&ms>=t.yaku,done:now>=event.end};
+ return {ms,gains:ms>=t.gains,losses:ms>=t.losses,progress:p*p*(3-2*p),yaku:event.kind==="win"&&ms>=t.yaku,done:now>=event.end};
 }
 export function dealerChanged(hand,data){
  if(!data||data.status==="finished")return false;
