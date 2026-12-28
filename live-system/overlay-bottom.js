@@ -27,6 +27,7 @@ const WINDS = ["東", "南", "西", "北"];
 const SHOW_MS = 7000;
 const FADE_MS = 280;
 const SCORE_MS=850;
+const SCORE_STEP_MS=83;
 const SHOW_TILES=new URLSearchParams(location.search).get("tiles")!=="0";
 $("players").classList.toggle("reserve-tiles",SHOW_TILES);
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -166,7 +167,8 @@ function renderScoreValue(score, player, result) {
 
   if (!validFinal) {
 
-    score.textContent = fmt(player.score);
+    const text=fmt(player.score);
+    if(score.textContent!==text||score.children.length)score.textContent=text;
 
     score.classList.toggle(
       "negative",
@@ -225,7 +227,7 @@ function renderScoreValue(score, player, result) {
 // ====================
 const scoreStates=new Map();
 function scoreVisible(){return target==="score"&&$("score-view").classList.contains("active")}
-function stopCount(st){if(st.frame)cancelAnimationFrame(st.frame);st.frame=0;st.running=false;clearTimeout(st.hideTimer);}
+function stopCount(st){if(st.frame)clearTimeout(st.frame);st.frame=0;st.running=false;clearTimeout(st.hideTimer);}
 function flushScore(score){
   const st=scoreStates.get(score);if(!st||!scoreVisible())return;
   const delta=score.parentElement.querySelector(".score-delta");
@@ -243,13 +245,13 @@ function flushScore(score){
   function tick(now){
     if(!scoreVisible()){st.frame=0;st.running=false;return;}
     const p=Math.min(1,(now-started)/SCORE_MS);
-    if(now-last>=30||p===1){last=now;st.shown=Math.round(start+diff*(1-Math.pow(1-p,3)));renderScoreValue(score,{score:st.shown},null);}
-    if(p<1){st.frame=requestAnimationFrame(tick);return;}
+    if(now-last>=SCORE_STEP_MS||p===1){last=now;st.shown=Math.round(start+diff*(1-Math.pow(1-p,3)));renderScoreValue(score,{score:st.shown},null);}
+    if(p<1){st.frame=setTimeout(()=>tick(performance.now()),SCORE_STEP_MS);return;}
     st.frame=0;st.running=false;st.shown=goal;renderScoreValue(score,{score:goal},st.result);
     st.renderedFinal=!!st.result;st.finalSignature=JSON.stringify(st.result);
     st.hideTimer=setTimeout(()=>{delta.hidden=true},850);
   }
-  st.frame=requestAnimationFrame(tick);
+  st.frame=setTimeout(()=>tick(performance.now()),SCORE_STEP_MS);
 }
 function renderScore(score,player,result,matchId,instant=false){
   const id=String(matchId)+"|"+String(player.id??"");
@@ -649,7 +651,7 @@ function updateStatus() {
 // (riichi/corrections) retain the existing shorter score-count animation.
 let presentationFrame=0,resetAfterCancel=false;
 function clearPresentation(){
- if(presentationFrame)cancelAnimationFrame(presentationFrame);
+ if(presentationFrame)clearTimeout(presentationFrame);
  presentationFrame=0;
  for(const card of cards){card.classList.remove("hand-transfer","transfer-gain","transfer-loss","dealer-enter");card.querySelector(".score-delta").hidden=true;}
 }
@@ -690,7 +692,7 @@ function presentationStart(event,data){
        }
      }
    }
-   if(timestamp-lastPaint>=30||frame.progress===1){
+   if(timestamp-lastPaint>=SCORE_STEP_MS||frame.progress===1){
      lastPaint=timestamp;
      for(const {score,row} of rows){
        const value=frame.progress===1?row.to:Math.round(row.from+row.delta*(reduced?(frame.progress>0?1:0):frame.progress));
@@ -699,7 +701,7 @@ function presentationStart(event,data){
      }
    }
    if(frame.progress===1&&event.kind==="draw"){presentationFrame=0;return;}
-   presentationFrame=requestAnimationFrame(paint);
+   presentationFrame=setTimeout(()=>paint(performance.now()),SCORE_STEP_MS);
  }
  paint(performance.now());
 }

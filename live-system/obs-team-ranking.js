@@ -39,7 +39,7 @@ const cuePlayers=new Map(Object.entries(CUES).map(([name,src])=>{
   const audio=new Audio();audio.preload="auto";audio.src=src;audio.load();return [name,audio];
 }));
 let cuePlayer=null;
-const lightweight=kind==="team"&&query.get("quality")!=="full"&&!!window.obsstudio;
+const lightweight=query.get("quality")!=="full";
 if(lightweight)$("canvas").classList.add("obs-lightweight");
 let audioBlocked=false,playSerial=0,introPrimed=false,demoStarting=false,demoStarted=false;
 function playCue(name){
@@ -90,10 +90,11 @@ function blend(color,strength){
 function setNumber(container,value){
   const n=container.firstElementChild,u=container.lastElementChild;
   const valid=Number.isFinite(value);
-  n.textContent=valid?(value>0?"+":value<0?"−":"")+(Math.abs(value)/10).toFixed(1):"—";
-  container.classList.remove("positive","negative","zero","muted");
-  container.classList.add(!valid?"muted":value>0?"positive":value<0?"negative":"zero");
-  u.hidden=!valid;
+  const label=valid?(value>0?"+":value<0?"−":"")+(Math.abs(value)/10).toFixed(1):"—";
+  if(n.textContent!==label)n.textContent=label;
+  const tone=!valid?"muted":value>0?"positive":value<0?"negative":"zero";
+  if(container.dataset.tone!==tone){container.classList.remove("positive","negative","zero","muted");container.classList.add(tone);container.dataset.tone=tone;}
+  if(u.hidden===valid)u.hidden=!valid;
 }
 function numberBox(cls){const p=el("div",cls);p.append(el("span"),el("span","unit","pt"));setNumber(p,null);return p;}
 function makeRow(t){
@@ -236,25 +237,26 @@ function countPoints(after,duration,serial){
   for(const t of moving)mapNodes.get(t.id).node.classList.add("counting");
   if(moving.some(t=>!mapNodes.get(t.id).node.hidden))playCue("count");
   return new Promise(resolve=>{
-    const start=performance.now();let lastPaint=-Infinity;
+    const start=performance.now();let lastPaint=-Infinity;const interval=lightweight?100:33;
     function tick(now){
       if(serial!==animationSerial||!onAir){resolve();return;}
       const p=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-p,2);
-      if(p===1||now-lastPaint>=33){
+      if(p===1||now-lastPaint>=interval){
         lastPaint=now;
         for(const t of moving){
           const item=mapNodes.get(t.id);
+          if(item.node.hidden&&p<1)continue;
           setNumber(item.total,Math.round(item.start+(t.total10-item.start)*ease));
           item.total.style.setProperty("--tally-progress",String(p));
         }
       }
-      if(p<1)requestAnimationFrame(tick);
+      if(p<1)setTimeout(()=>tick(performance.now()),interval);
       else{
         for(const t of moving)mapNodes.get(t.id).node.classList.remove("counting");
         resolve();
       }
     }
-    requestAnimationFrame(tick);
+    tick(performance.now());
   });
 }
 function stopPageRotation(){

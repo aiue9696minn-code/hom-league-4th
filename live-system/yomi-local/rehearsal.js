@@ -39,7 +39,8 @@ export function buildRehearsal(result,width=0,seatData=null,linked=null){
    const ids=d.hand.map(r=>r.tile);
    const base=classifyReplayWaits(ids,d.melds,d.waits);
    const contextual=windKey&&Object.values(base).includes("unknown")?classifyReplayWaits(ids,d.melds,d.waits,{roundWind:linked.round[0],seatWind:linked.players[i].seat}):null;
-   roleEvidence={base,contextual,windKey:contextual?windKey:null};
+   const windCases=Object.values(base).includes("unknown")?Object.fromEntries(["東","南"].flatMap(roundWind=>["東","南","西","北"].map(seatWind=>[roundWind+seatWind,classifyReplayWaits(ids,d.melds,d.waits,{roundWind,seatWind})]))):null;
+   roleEvidence={base,contextual,windKey:contextual?windKey:null,windCases};
   }
   return {confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,roleEvidence,concealedIds:verifiedLayout?d.hand.map(r=>baseTile(r.tile)):[],
    openPending:width>=900&&fourSeats&&state==="hold"&&d.rawMeld.length>confirmedAnkan.length*4+confirmedOpen.length*3,

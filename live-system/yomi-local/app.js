@@ -71,7 +71,7 @@ $("metadataBottom").onchange=()=>{
 };
 function roleKey(i,data,linked){
  const p=data?.players?.[i],tiles=lastResult?.tiles;
- if(!p||p.state!=="ready"||!p.waits.length||p.waitHeld||data.roundPending||recognitionFailed||!Array.isArray(tiles)||linked?.players[i]?.riichi)return null;
+ if(!p||p.state!=="ready"||!p.waits.length||p.waitHeld||data.roundPending||recognitionFailed||!Array.isArray(tiles)||linked?.players[i]?.riichi&&!p.melds.some(g=>g.type!=="ankan"))return null;
  const hand=tiles.filter(r=>r.place===SEATS[i]+"の手牌"||r.place===SEATS[i]+"の鳴き");
  if(!hand.length||hand.some(r=>!r.tile||Number(r.p)<.8))return null;
  return JSON.stringify([rehearsal?.id,data.epoch,linked?.key,linked?.round,linked?.honba,linked?.players[i]?.id,p.waits.map(w=>w.id),p.melds,hand.map(r=>[r.place,r.tile]).sort()]);
@@ -87,25 +87,40 @@ for(let i=0;i<settings.length;i++)settings[i].noYaku.addEventListener("input",()
  settings[i].roleKey=settings[i].noYaku.checked?roleKey(i,rehearsalData,linked):null;
  if(!settings[i].roleKey)settings[i].noYaku.checked=false;
 });
+// Explicitly selected replay winds are scoped to the current recognized round.
+let contextEpoch=null;
+const WIND_NAMES=["東","南","西","北"];
+function replayWindContext(data,linked){
+ const key=JSON.stringify([data?.epoch,linked?.key,linked?.round,linked?.honba]);
+ if(contextEpoch!==key){contextEpoch=key;$("replayRoundWind").value="";$("replayBottomWind").value="";}
+ const round=$("replayRoundWind").value,bottom=$("replayBottomWind").value;
+ return ["東","南"].includes(round)&&WIND_NAMES.includes(bottom)?{round,bottom}:null;
+}
+for(const id of ["replayRoundWind","replayBottomWind"])$(id).addEventListener("change",()=>{if(rehearsal&&rehearsalData)sendRehearsal(rehearsalData);});
 function presentation(data){
  if(!data){settings.forEach(f=>{f.noYaku.checked=false;f.noYaku.disabled=true;f.roleKey=null;});return null;}
  const stale=recognitionFailed||!!(stream&&!$("paused").checked&&Date.now()-lastRecognitionAt>15000);
  const linked=metaSession?mapMetadata(meta,$("metadataBottom").value):null;
  const windKey=!data.doraHeld&&!data.roundPending?verifiedWindKey(linked,data.dora):null;
+ const manualWinds=replayWindContext(data,linked);
+ $("windStatus").textContent=manualWinds?"牌譜指定の風を使用":windKey?"運営データとドラ一致":"風牌の役は保留（必要なら牌譜の風を指定）";
  return {...data,stale,metadata:linked?{key:linked.key,round:linked.round,honba:linked.honba,sticks:linked.sticks,event:linked.event}:null,metadataPending:!!metaSession&&!linked,players:data.players.map((p,i)=>{
   const override=syncRole(i,data,linked);
   const {autoRoles,...display}=p;
   const m=linked?.players[i],status=m?linkedWaitStatus(p,m):{furiten:p.furiten??"unknown",yakuStatus:"unknown"};
   const auto=!stale&&!p.waitHeld&&!data.roundPending&&p.state==="ready"?autoRoles:null;
-  const roles=auto?.contextual&&windKey&&auto.windKey===windKey?auto.contextual:auto?.base;
+  const seatWind=manualWinds?WIND_NAMES[(WIND_NAMES.indexOf(manualWinds.bottom)+i)%4]:null;
+  const roles=manualWinds?auto?.windCases?.[manualWinds.round+seatWind]??auto?.base:auto?.contextual&&windKey&&auto.windKey===windKey?auto.contextual:auto?.base;
   let waits=p.waits.map(w=>({...w,role:roles?.[w.id]??"unknown"}));
-  const summary=summarizeRoles(waits);
-  if(m?.riichi)waits=waits.map(w=>({...w,role:"yes"}));
+  const confirmedRiichi=!!m?.riichi&&!p.melds.some(g=>g.type!=="ankan");
+  if(confirmedRiichi)waits=waits.map(w=>({...w,role:"yes"}));
   else if(override||status.yakuStatus==="no")waits=waits.map(w=>({...w,role:"no"}));
-  else if(status.yakuStatus==="yes"&&summary==="no")waits=waits.map(w=>({...w,role:"unknown"}));
-  const yakuStatus=m?.riichi&&waits.length?"yes":override?"no":status.yakuStatus!=="unknown"?status.yakuStatus:summarizeRoles(waits);
+  // A verified replay result is independent of the furiten flag. A linked
+  // yes status cannot erase an independently established no-yaku tile.
+  const summary=summarizeRoles(waits);
+  const yakuStatus=confirmedRiichi&&waits.length?"yes":override||status.yakuStatus==="no"?"no":summary!=="unknown"?summary:status.yakuStatus==="yes"&&waits.every(w=>w.role==="unknown")?"yes":"unknown";
   const annotated={...display,waits,furiten:status.furiten,yakuStatus};
-  if(m)return {...annotated,id:m.id,team:m.team,teamColor:m.teamColor,name:m.name,score:m.score,seat:m.seat,riichi:m.riichi,open:m.open};
+  if(m)return {...annotated,id:m.id,team:m.team,teamColor:m.teamColor,name:m.name,score:m.score,seat:m.seat,riichi:confirmedRiichi,open:m.open};
   if(metaSession)return {...annotated,team:"",score:null};
   const field=settings[i],v=field.score.value,n=Number(v);
   return {...annotated,team:field.team.value.trim(),name:field.name.value.trim()||p.name,score:v!==""&&Number.isInteger(n)&&n>=-200000&&n<=200000?n:null};

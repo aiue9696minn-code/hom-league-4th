@@ -1,0 +1,20 @@
+/* OBS shared low-load presentation. Both official and rehearsal URLs use
+   the same design/timings; only continuous and expensive paint is removed. */
+#canvas .ghost-logo,.logo-scene img,.player-media .team-logo{animation:none!important}
+#canvas .hud-scan,#canvas .hud-reticle{display:none!important}
+.hud-logo img,.hud-corner,.lineup-logo,.lineup-portrait,.brand,.logo-scene img,.player-media .team-logo{filter:none!important}
+.team-row,.lineup-card,.board{box-shadow:none!important}
+.team-row .total{transition:none!important}
+.team-row.counting .total{box-shadow:inset 0 0 0 2px var(--tally-tone,#8ef2e7)!important}
+.team-row.counting .total>span:first-child,.hud-title{ text-shadow:none!important }
+.team-row.counting .total:after{width:100%!important;transform:scaleX(var(--tally-progress,0));transform-origin:left;box-shadow:none!important}
+.team-row.counting .ghost-logo{filter:none!important}
+.league-header{backdrop-filter:none!important}
+@keyframes lineup-in{from{opacity:0;transform:translateY(46px)}to{opacity:1;transform:none}}
+@keyframes brand-in{from{opacity:0;transform:translateY(-24px)}to{opacity:1;transform:none}}
+@keyframes row-reveal{from{opacity:0;transform:translateY(var(--position,0px)) translateX(64px)}to{opacity:1;transform:translateY(var(--position,0px))}}
+@keyframes hud-logo-in{from{opacity:0;transform:scale(1.08)}to{opacity:1;transform:scale(1)}}
+@keyframes rank-enter{from{opacity:0;transform:translateY(var(--position,0px)) translateX(60px)}to{opacity:1;transform:translateY(var(--position,0px))}}
+/* Keep the independent status channels; never replace the furiten background. */
+.wait-line.furiten.no-yaku{background:#842b48!important;border-color:#ff9cb9!important}
+.wait-line.no-yaku .wait-tiles img{filter:grayscale(1) brightness(.64)!important;opacity:1}

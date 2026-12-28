@@ -10,7 +10,7 @@ const names=["下側選手","右側選手","上側選手","左側選手"];
 const sig=JSON.stringify;
 const motion=!matchMedia("(prefers-reduced-motion: reduce)").matches;
 const animations=new WeakMap();
-function animate(el,cls,duration=1500){if(!motion&&cls!=="active")return;let timers=animations.get(el);if(!timers){timers=new Map();animations.set(el,timers);}clearTimeout(timers.get(cls));el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);timers.set(cls,setTimeout(()=>{el.classList.remove(cls);timers.delete(cls);},duration));}
+function animate(el,cls,duration=1500){if(!motion&&cls!=="active")return;let timers=animations.get(el);if(!timers){timers=new Map();animations.set(el,timers);}clearTimeout(timers.get(cls));if(el.classList.contains(cls)){el.classList.remove(cls);cancelAnimationFrame(timers.get(cls+"-frame")||0);timers.set(cls+"-frame",requestAnimationFrame(()=>{el.classList.add(cls);timers.delete(cls+"-frame");}));}else el.classList.add(cls);timers.set(cls,setTimeout(()=>{el.classList.remove(cls);timers.delete(cls);},duration));}
 function setText(el,text){const value=String(text);if(el.textContent!==value)el.textContent=value;}
 const cards=names.map((name,i)=>{
  const card=node("article","player"),heading=node("div","heading"),team=node("div","team","チーム名"),identity=node("div","identity"),seat=node("span","seat",""),playerName=node("div","player-name",name),score=node("div","score","―"),wait=node("div","wait"),label=node("div","wait-label",""),row=node("div","row"),melds=node("div","melds");
@@ -41,7 +41,7 @@ setInterval(()=>{
   const next=advanceWaitPage(c.pageState,now);
   if(next&&next!==c.pageState){c.pageState=next;renderPage(c,true);}
  }
-},250);
+},500);
 function fitMelds(c,groups){
  const units=groups.reduce((n,g)=>n+g.tiles.filter(t=>!t.stacked).reduce((sum,t)=>sum+(t.turned?1:.75),0),0);
  const stacked=groups.some(g=>g.tiles.some(t=>t.stacked));
@@ -133,7 +133,7 @@ function receiveEvent(packet,delayed){
   setText($("winRound"),e.round);setText($("winTeam"),e.team);setText($("winName"),e.name);setText($("winPoints"),fmt(e.base)+"点");setText($("winPayment"),e.payment);setText($("winTotal"),"本場・供託込み："+fmt(e.total)+"点");setText($("winValue"),e.value);
   $("winYaku").replaceChildren(...e.yaku.map(y=>node("span","yaku-tag",y)));$("winYaku").classList.toggle("many",e.yaku.length>10);$("winYaku").classList.toggle("dense",e.yaku.length>18);
  }
- eventTick();if(activeEvent)eventTimer=setInterval(eventTick,80);
+ eventTick();if(activeEvent)eventTimer=setInterval(eventTick,100);
 }
 function render(packet,{refresh=false,delayed=false}={}){
  const reset=packet?.epoch!==previousEpoch;
@@ -148,7 +148,7 @@ function render(packet,{refresh=false,delayed=false}={}){
   const samePlayer=c.id!==null&&c.id===p.id;
   c.id=p.id??null;
   const color=/^#[0-9a-f]{6}$/i.test(p.teamColor||"")?p.teamColor:"#354761";
-  c.card.style.setProperty("--team-color",color);
+  if(c.color!==color){c.color=color;c.card.style.setProperty("--team-color",color);}
   const hasOpen=p.open===true||p.melds.some(g=>g.type!=="ankan"),flag=p.riichi===true?"riichi":hasOpen?"open":"";
   c.flag.classList.toggle("riichi",flag==="riichi");c.flag.classList.toggle("open",flag==="open");setText(c.flag,flag==="riichi"?"立直":flag==="open"?"副露":"");c.card.classList.toggle("riichi",flag==="riichi");
   if(!refresh&&flag&&flag!==c.previousFlag&&samePlayer&&!activeEvent){
@@ -161,7 +161,7 @@ function render(packet,{refresh=false,delayed=false}={}){
   if(!activeEvent&&!reset&&!refresh&&c.previousScore!==null&&p.score!==null&&p.score!==c.previousScore&&samePlayer)animate(c.score,"score-tick");c.previousScore=p.score;
   const furiten=p.waits.length>0&&p.furiten==="yes"&&!p.waitHeld&&!delayed&&!packet?.stale;
   const rolesVisible=!p.waitHeld&&!delayed&&!packet?.stale;
-  const noYaku=p.waits.length>0&&p.yakuStatus==="no"&&rolesVisible;
+  const noYaku=p.waits.length>0&&rolesVisible&&(p.yakuStatus==="no"||p.waits.every(w=>w.role==="no"));
   c.wait.classList.toggle("furiten",furiten);c.wait.classList.toggle("no-yaku",noYaku);
   setText(c.label,p.waits.length?(furiten&&noYaku?"フリテン\n役なし":furiten?"フリテン":noYaku?"役なし":"待ち"):"");c.wait.classList.toggle("held",!!(p.waitHeld&&p.state==="hold"));
   c.card.classList.toggle("stale",delayed||!!packet?.stale);

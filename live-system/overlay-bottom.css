@@ -706,6 +706,7 @@ html,body{font-family:var(--league-text,system-ui,sans-serif)}
 #players.reserve-tiles .observed-meld .meld-tile{align-self:center;max-height:100%}
 #players.reserve-tiles .observed-meld .meld-tile.concealed{background:#324c70;border:1px solid #93a5c5;border-radius:2px}
 #players.reserve-tiles .observed-meld .meld-tile.concealed img{opacity:0}
-.wait-line.no-yaku,.wait-line.no-yaku.furiten{background:#414956;border-color:#98a3b2}
+.wait-line.no-yaku:not(.furiten){background:#414956;border-color:#98a3b2}
+.wait-line.no-yaku.furiten{background:#842b48;border-color:#ff9cb9}
 .wait-line.no-yaku .observed-label{color:#f5f6fa}
-.wait-line.no-yaku .wait-tiles img{filter:grayscale(1);opacity:.85}
+.wait-line.no-yaku .wait-tiles img{filter:grayscale(1) brightness(.64);opacity:1}
