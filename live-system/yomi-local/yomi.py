@@ -323,6 +323,17 @@ def recover_top_hand(tb, groups):
         return
     f = HAND[2]
     right, down = direction(f, (1, 0, 0)), direction(f, (0, 0, -1))
+    # A transitional animation may expose just one or two cards. On a
+    # full-sized image, avoid 225 shifted CNN crops if most expected faces
+    # are physically absent. The low-resolution recovery is unchanged.
+    if tb.s>=.50:
+        pale=0
+        for i in range(13):
+            at=world(f,(TW*i*1.01,(TT-TH)/2,(TH+TT)/2))
+            a=cut(tb.im,tb.face(at,right,down))[3:29,2:22]
+            hi,lo=a.max(2),a.min(2)
+            pale+=int(((hi>145)&(lo/np.maximum(hi,1)>.48)).mean()>=.25)
+        if pale<5:return
 
     def look(i):
         at = world(f, (TW * i * 1.01, (TT - TH) / 2, (TH + TT) / 2))

@@ -67,8 +67,13 @@ export function createRehearsalStabilizer(){
    // may be a new round or a replay seek. Clear conservatively on repetition.
    const suspected=drops.filter(n=>n>=2).length>=2&&drops.reduce((a,b)=>a+b,0)>=5;
    resetCandidate=suspected?resetCandidate+1:0;
-   if(resetCandidate>=2)reset();
-   else if(suspected&&previous)return {...previous,countsReady:false,countsHeld:true,players:previous.players.map(p=>({...p,held:true,state:"hold"}))};
+   // A clean opening frame with a changed first indicator and a big
+   // multi-seat river reset is strong enough to start a fresh round now.
+   const opening=raw.countsReady&&raw.doraComplete&&raw.dora.length===1&&
+    !!previous?.dora?.length&&raw.dora[0]!==previous.dora[0]&&
+    raw.players.every(p=>p.melds.length===0)&&raw.riverSizes.every(n=>n<=2);
+   if(resetCandidate>=2||(suspected&&opening))reset();
+   else if(suspected&&previous)return {...previous,roundPending:true,countsReady:false,countsHeld:true,players:previous.players.map(p=>({...p,held:true,waitHeld:true,state:"hold"}))};
   }
   if(raw.active)rivers=rivers?raw.riverSizes.map((n,i)=>Math.max(n,rivers[i]-1)):raw.riverSizes.slice();
   const old=previous;
@@ -88,11 +93,11 @@ export function createRehearsalStabilizer(){
   for(const id of countsPending.keys())if(!candidates.has(id))countsPending.delete(id);
   const players=raw.players.map((p,i)=>{
    const prior=old?.players[i];
-   let held=false,waits=p.waits,melds=p.melds;
+   let held=false,waitHeld=false,waits=p.waits,melds=p.melds;
    if(prior){
-    if(p.state!=="ready"){waits=prior.waits;held=waits.length>0;waitsPending[i]=null;}
+    if(p.state!=="ready"){waits=prior.waits;held=waits.length>0;waitHeld=held;waitsPending[i]=null;}
     else if(!sameWait(prior.waits,p.waits)){
-     if(!confirm(waitsPending,i,p.waits.map(w=>w.id))){waits=prior.waits;held=true;}
+     if(!confirm(waitsPending,i,p.waits.map(w=>w.id))){waits=prior.waits;held=true;waitHeld=true;}
      else waitsPending[i]=null;
     }else waitsPending[i]=null;
     if(p.state==="hold"){melds=prior.melds;held=held||melds.length>0;meldPending[i]=null;}
@@ -105,7 +110,7 @@ export function createRehearsalStabilizer(){
    }
    waits=waits.map(w=>({id:w.id,count:floors.get(w.id)??null}));
    if(held&&waits.length)heldCounts=true;
-   return {...p,waits,melds,held};
+   return {...p,waits,melds,held,waitHeld};
   });
   let dora=old?.dora??[],doraHeld=false;
   if(raw.doraComplete&&raw.dora.length){
@@ -118,7 +123,7 @@ export function createRehearsalStabilizer(){
     doraHeld=true;doraPending=null;
    }
   }else{doraHeld=true;doraPending=null;}
-  const out={epoch,countsReady:raw.countsReady&&!heldCounts&&!doraHeld,countsHeld:heldCounts||doraHeld,doraHeld,dora,players};
+  const out={epoch,roundPending:false,countsReady:raw.countsReady&&!heldCounts&&!doraHeld,countsHeld:heldCounts||doraHeld,doraHeld,dora,players};
   previous=out;return out;
  }
  return {reset,push};

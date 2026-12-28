@@ -1,3 +1,4 @@
+import {setWaitPage,advanceWaitPage,visibleWaitIds,PAGE_SIZE} from "./wait-pages.js";
 import {art,preloadTiles} from "./tile-art.js";
 import {nextDora} from "./analysis.js";
 import {MELD_LABELS,baseTile} from "./observed-tiles.js";
@@ -12,14 +13,30 @@ function setText(el,text){if(el.textContent!==text)el.textContent=text;}
 const cards=names.map((name,i)=>{
  const card=node("article","player"),heading=node("div","heading"),team=node("div","team","チーム名"),playerName=node("div","player-name",name),score=node("div","score","―"),wait=node("div","wait"),label=node("div","wait-label",""),row=node("div","row"),melds=node("div","melds");
  wait.append(label,row);heading.append(team,playerName);card.append(wait,heading,score,melds);$("players").append(card);
- return {card,heading,team,playerName,score,wait,label,row,melds,waitNodes:new Map(),groups:[]};
+ return {card,heading,team,playerName,score,wait,label,row,melds,waitNodes:new Map(),groups:[],pageState:null};
 });
 function fitWait(c,n){
- const cols=n>7?7:Math.max(1,n);
+ const cols=Math.max(1,Math.min(PAGE_SIZE,n));
  // A pair consists of the face (0.75h) and one digit (~0.62h).
- const h=n>7?36:Math.min(64,Math.floor((383-5*(cols-1))/(1.45*cols)));
+ const h=Math.min(64,Math.floor((383-5*(cols-1))/(1.45*cols)));
  c.row.style.setProperty("--cols",String(cols));c.row.style.setProperty("--h",h+"px");
 }
+function renderPage(c,animatePage=false){
+ const ids=visibleWaitIds(c.pageState),wanted=new Set(ids);
+ for(const el of [...c.row.children])if(!wanted.has(el.dataset.tileId))el.remove();
+ ids.forEach((id,i)=>{
+  const entry=c.waitNodes.get(id);if(!entry)return;
+  if(c.row.children[i]!==entry.el)c.row.insertBefore(entry.el,c.row.children[i]??null);
+ });
+ if(animatePage&&ids.length)animate(c.row,"tile-arrive");
+}
+setInterval(()=>{
+ const now=performance.now();
+ for(const c of cards){
+  const next=advanceWaitPage(c.pageState,now);
+  if(next&&next!==c.pageState){c.pageState=next;renderPage(c,true);}
+ }
+},250);
 function fitMelds(c,groups){
  const units=groups.reduce((n,g)=>n+g.tiles.filter(t=>!t.stacked).reduce((sum,t)=>sum+(t.turned?1:.75),0),0);
  const stacked=groups.some(g=>g.tiles.some(t=>t.stacked));
@@ -48,36 +65,37 @@ function render(packet,{refresh=false,delayed=false}={}){
  const reset=packet?.epoch!==previousEpoch;
  previousEpoch=packet?.epoch;
  setText($("tag"),table+"卓 ｜ 模擬・牌譜専用");
- setText($("notice"),delayed?"受信遅延・再接続中":!packet?"認識結果を待機中":packet.stale?"認識更新待ち（前回値）":packet.doraHeld?"ドラ判定保留":packet.countsReady?"未確認枚数の目安（王牌を含む）":packet.countsHeld?"未確認枚数・一部前回値":"未確認枚数は判定保留");
+ setText($("notice"),delayed?"受信遅延・再接続中":!packet?"認識結果を待機中":packet.stale?"認識更新待ち（前回値）":packet.roundPending?"局切り替え確認中":packet.doraHeld?"ドラ判定保留":packet.countsReady?"未確認枚数の目安（王牌を含む）":packet.countsHeld?"未確認枚数・一部前回値":"未確認枚数は判定保留");
  const dora=packet?.dora??[],key=sig(dora);
  if(refresh||reset||key!==doraKey){
   $("dora").replaceChildren(...dora.map(id=>art(id)));$("actualDora").replaceChildren(...dora.map(nextDora).filter(Boolean).map(id=>art(id)));doraKey=key;
  }
  cards.forEach((c,i)=>{
   const p=packet?.players[i]??{name:names[i],score:null,state:"hold",waits:[],melds:[],held:false};
-  if(reset){c.waitNodes.clear();c.row.replaceChildren();c.groups=[];c.melds.replaceChildren();}
+  if(reset){c.waitNodes.clear();c.row.replaceChildren();c.pageState=null;c.groups=[];c.melds.replaceChildren();}
   setText(c.team,p.team||"チーム名");setText(c.playerName,p.name);setText(c.score,p.score===null?"―":p.score.toLocaleString("ja-JP"));
-  setText(c.label,p.waits.length?"待ち":"");c.wait.classList.toggle("held",!!(p.held||packet?.countsHeld||packet?.stale));
+  setText(c.label,p.waits.length?"待ち":"");c.wait.classList.toggle("held",!!(p.waitHeld&&p.state==="hold"));
   c.card.classList.toggle("stale",delayed||!!packet?.stale);
-  c.wait.title=p.held?"前回の待ち表示":packet?.countsHeld?"枚数は一部前回値":"未確認枚数の目安";
+  c.wait.title=p.waitHeld?"前回の待ち表示":packet?.countsHeld?"枚数は一部前回値":"未確認枚数の目安";
   fitWait(c,p.waits.length);fitMelds(c,p.melds);
   const wanted=new Set(p.waits.map(w=>w.id));
   for(const [id,entry] of c.waitNodes)if(!wanted.has(id)){entry.el.remove();c.waitNodes.delete(id);}
-  for(const [index,w] of p.waits.entries()){
+  for(const w of p.waits){
    let entry=c.waitNodes.get(w.id);
    if(!entry){
     const el=node("div","wait-copy"),n=node("span","wait-num",""),tile=art(w.id);
-    el.append(tile,n);entry={el,n,tile,count:undefined};c.waitNodes.set(w.id,entry);
-    if(!refresh)animate(el,"tile-arrive");
+    el.dataset.tileId=w.id;el.append(tile,n);entry={el,n,tile,count:undefined};c.waitNodes.set(w.id,entry);
+    
    }else if(refresh){const tile=art(w.id);entry.tile.replaceWith(tile);entry.tile=tile;}
    // Keep the original tile DOM; only mutate the number that changed.
    if(entry.count!==w.count){
     const decreased=entry.count!==undefined&&entry.count!==null&&w.count!==null&&w.count<entry.count;
     setText(entry.n,w.count===null?"―":String(w.count));entry.count=w.count;
-    if(decreased&&!refresh)animate(entry.n,"count-tick");
+    if(decreased&&!refresh&&entry.el.isConnected)animate(entry.n,"count-tick");
    }
-   if(c.row.children[index]!==entry.el)c.row.insertBefore(entry.el,c.row.children[index]??null);
-  }
+     }
+  const previousPage=c.pageState;c.pageState=setWaitPage(previousPage,p.waits,performance.now());
+  renderPage(c,!refresh&&previousPage!==c.pageState&&!!p.waits.length);
   while(c.groups.length>p.melds.length){c.groups.pop().el.remove();}
   p.melds.forEach((g,j)=>{
    const key=sig(g),prior=c.groups[j];
