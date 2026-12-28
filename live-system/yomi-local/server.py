@@ -280,11 +280,11 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs","/api/rehearsal"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8783)
+    parser.add_argument("--port",type=int,default=8784)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.21 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.22 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()

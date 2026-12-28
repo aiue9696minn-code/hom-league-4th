@@ -11,7 +11,7 @@ export function buildRehearsal(result,width=0,seatData=null){
  const count=new Map(TILE_TYPES.map(t=>[t,0]));
  for(const r of physical)if(valid(r))count.set(baseTile(r.tile),count.get(baseTile(r.tile))+1);
  const ready=width>=900&&dora.length>=1&&dora.length<=5&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0)&&data.every(d=>["ready","drawn"].includes(d.state))&&data.filter(d=>d.state==="drawn").length<=1&&physical.every(valid)&&[...count.values()].every(n=>n<=4)&&!result.meta?.roundFinished&&!result.meta?.waitsHold;
- return {countsReady:ready,strongCounts:ready&&physical.every(strong),strongDora:dora.length>0&&dora.every(strong),doraComplete:dora.length>=1&&dora.length<=5&&dora.every(valid)&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0),riverSizes:data.map(d=>d.river.length),active:fourSeats&&width>=900&&data.every(d=>["ready","drawn"].includes(d.state)),dora:dora.filter(valid).map(r=>r.tile),players:data.map((d,i)=>{
+ return {doraTailClosed:width>=900&&dora.length>=1&&dora.length<=4&&dora.every(strong)&&dora.at(-1)?.doraTailClosed===true,countsReady:ready,strongCounts:ready&&physical.every(strong),strongDora:dora.length>0&&dora.every(strong),doraComplete:dora.length>=1&&dora.length<=5&&dora.every(valid)&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0),riverSizes:data.map(d=>d.river.length),active:fourSeats&&width>=900&&data.every(d=>["ready","drawn"].includes(d.state)),dora:dora.filter(valid).map(r=>r.tile),players:data.map((d,i)=>{
   const state=!fourSeats||width<750||result.meta?.roundFinished||result.meta?.waitsHold?"hold":d.state;
   // A fully visible concealed kan has two identified faces and two marked
   // backs. It is independent of the concealed hand's wait calculation.
@@ -103,12 +103,15 @@ export function createRehearsalStabilizer(){
   const priorDora=previous?.dora??[];
   const incompatible=priorDora.length>0&&raw.dora.length>0&&
    (raw.dora.length<priorDora.length||priorDora.some((id,i)=>raw.dora[i]!==id));
-  const plausibleSeek=raw.active&&incompatible&&
+  // A kan can already exist before the next indicator is revealed. A
+  // positively closed tail is independent of hand/meld completeness.
+  const closedTailRewind=raw.doraTailClosed&&raw.dora.length>0&&raw.dora.length<priorDora.length&&raw.dora.every((id,i)=>id===priorDora[i]);
+  const plausibleSeek=raw.active&&incompatible&&!closedTailRewind&&
    (raw.doraComplete||(raw.strongDora&&raw.dora[0]!==priorDora[0]));
   if(plausibleSeek){
    const key=sig(raw.dora);
    seekDoraPending={key,n:seekDoraPending?.key===key?seekDoraPending.n+1:1};
-  }else if(raw.active&&raw.doraComplete)seekDoraPending=null;
+  }else if(closedTailRewind||(raw.active&&raw.doraComplete))seekDoraPending=null;
   function pendingRound(){
    return {...previous,dora:[],doraHeld:true,roundPending:true,updatePending:true,countsReady:false,countsHeld:true,
     players:previous.players.map(p=>({...p,waits:[],melds:[],held:true,waitHeld:false,state:"hold"}))};
@@ -174,11 +177,16 @@ export function createRehearsalStabilizer(){
    const {strongHand,confirmedAnkan,verifiedLayout,concealedIds,ankanPending,...display}=p;return {...display,waits,melds,held,waitHeld};
   });
   let dora=old?.dora??[],doraHeld=false;
-  if(raw.doraComplete&&raw.dora.length){
+  if((raw.doraComplete||raw.doraTailClosed)&&raw.dora.length){
    if(!dora.length||sig(raw.dora)===sig(dora)){dora=raw.dora;doraPending=null;}
    else if(raw.dora.length>=dora.length&&dora.every((id,i)=>id===raw.dora[i])){
     const key=sig(raw.dora),n=doraPending?.key===key?doraPending.n+1:1;doraPending={key,n};
     if(raw.strongDora||n>=2){dora=raw.dora;doraPending=null;}else{doraHeld=true;updatePending=true;}
+   }else if(raw.doraTailClosed&&raw.dora.length<dora.length&&raw.dora.every((id,i)=>id===dora[i])){
+    // Before the reveal, the kan itself may still be present. Do not
+    // clear it or wait for unrelated hands; confirm the covered slots twice.
+    const key=sig(raw.dora),n=doraPending?.key===key?doraPending.n+1:1;doraPending={key,n};
+    if(n>=2){dora=raw.dora;doraPending=null;}else{doraHeld=true;updatePending=true;}
    }else{
     // An existing indicator cannot change mid-round. Hold until reset.
     doraHeld=true;doraPending=null;

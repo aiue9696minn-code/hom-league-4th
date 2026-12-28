@@ -587,6 +587,19 @@ def read_dora(tb,left,right):
     if any(p>=SURE and not any(t==u and abs(q[:,0].mean()-v[:,0].mean())<27*tb.s for u,_,v in alternative) for t,p,q in first):return first
     return alternative if sum(p for _,p,_ in alternative)>sum(p for _,p,_ in first) else first
 
+def closed_dora_tail(tb,left,row):
+    """Positive visual evidence of a shorter, fully visible indicator row.
+    Require the actual first slot, evenly spaced known faces, and every
+    remaining slot visibly orange-backed; absence alone is not evidence.
+    """
+    if not 1<=len(row)<=4 or any(not t or t in ('none','back') or p<.9 for t,p,_ in row):return False
+    if tb.s<=0:return False
+    centers=[float(np.asarray(q).mean(0)[0]) for _,_,q in row]
+    if abs((centers[0]-left)/tb.s-100)>18:return False
+    if any(abs((b-a)/tb.s-56)>10 for a,b in zip(centers,centers[1:])):return False
+    last=np.asarray(row[-1][2])
+    return all(orange_back(tb.im,last+np.array([56*tb.s*i,0])) for i in range(1,6-len(row)))
+
 def own_hand(tb):
 
     def at(x):
@@ -670,6 +683,7 @@ def read_table(im, profile=None):
     out = [('自分の手牌', t if p >= SURE else None, p, q, {}) for t, p, q in own]
     left, right = (max(0.0, tb.cx - 1280 * s), min(im.width, tb.cx + 1280 * s))
     dora = read_dora(tb,left,left+460*s)
+    tail_closed=closed_dora_tail(tb,left,dora)
     groups.append(('ドラ表示', dora))
     if profile is not None:profile["doraMs"]=round((time.perf_counter()-dora_start)*1000)
     # Waits are calculated from recognized hands, not the truncated game label.
@@ -687,7 +701,9 @@ def read_table(im, profile=None):
                     i+=4
                     continue
             t,p,q=got[i]
-            out.append((place,t if t!='back' and p>=SURE else None,p,q,{'concealedBack':True} if t=='back' else tb.meld_metadata.get(id(q),{}) if place.endswith('鳴き') else {}))
+            meta={'concealedBack':True} if t=='back' else tb.meld_metadata.get(id(q),{}) if place.endswith('鳴き') else {}
+            if place=='ドラ表示' and i==len(got)-1 and tail_closed:meta={**meta,'doraTailClosed':True}
+            out.append((place,t if t!='back' and p>=SURE else None,p,q,meta))
             i+=1
     return four(out)
 
