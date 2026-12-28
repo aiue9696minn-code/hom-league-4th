@@ -221,8 +221,8 @@ import {
   subscribeLive,
   subscribeConnection,subscribeServerClock
 } from "./firebase-sync.js?v=16";
-import {allLastConditions,readConditionBaseline} from "./match-conditions.js?v=1";
-import {createConditionsPanel} from "./conditions-panel.js?v=1";
+import {allLastConditions,readConditionBaseline} from "./match-conditions.js?v=2";
+import {createConditionsPanel} from "./conditions-panel.js?v=2";
 import {createHandGate,dealerChanged} from "./obs-hand-presentation.js?v=2";
 import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
 import {fullWidthDigits,renderObsRound} from "./obs-round-format.js?v=2";
@@ -394,9 +394,9 @@ function renderDora(ids, handKey) {
 const showConditions=createConditionsPanel($("conditionsPanel"));
 let conditionKey=null,conditionBaseline=null,conditionData=null;
 function renderConditions(data){
- if(!data||data.status==="finished"||data.kyoku!==7){conditionKey=null;conditionData=null;showConditions(null);return;}
+ if(!data||data.status==="finished"||Number(data.kyoku)!==7){conditionKey=null;conditionData=null;showConditions(null);return;}
  const key=JSON.stringify([data.matchId,data.honba]);conditionData=data;
- const calc=()=>showConditions(key,allLastConditions({players:conditionData.players,honba:conditionData.honba,kyotaku:conditionData.kyotaku,teamTotals:conditionBaseline}));
+ const calc=()=>{try{showConditions(key,allLastConditions({players:Object.values(conditionData.players||{}),honba:conditionData.honba,kyotaku:conditionData.kyotaku,teamTotals:conditionBaseline}));}catch(e){console.warn("条件表示",e);}};
  if(conditionKey!==key){conditionKey=key;conditionBaseline=null;readConditionBaseline(data,REHEARSAL).then(v=>{if(conditionKey===key&&conditionData){conditionBaseline=v;calc();}});}
  calc();
 }

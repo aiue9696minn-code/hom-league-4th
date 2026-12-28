@@ -76,17 +76,19 @@ def _look(crops):
 # request. No pixels are written or retained between frames.
 _CROP_LOCAL=threading.local()
 @contextmanager
-def crop_scope():
+def crop_scope(fast=False):
     if getattr(_CROP_LOCAL,"cache",None) is not None:
         yield
         return
     _CROP_LOCAL.cache=OrderedDict()
     _CROP_LOCAL.images={}
+    _CROP_LOCAL.fast=fast
     try:
         yield
     finally:
         _CROP_LOCAL.cache=None
         _CROP_LOCAL.images=None
+        _CROP_LOCAL.fast=False
 
 def cut(im, quad):
     cache=getattr(_CROP_LOCAL,"cache",None)
@@ -124,7 +126,39 @@ def shift(q, du, dv):
         o.append((q[0] * (1 - u) + q[1] * u) * (1 - v) + (q[3] * (1 - u) + q[2] * u) * v)
     return np.array(o)
 
+# Cache fitted results only when the pixels of the complete search region and
+# the geometry are exactly identical. No image pixels persist between requests.
+_FIT_CACHE=OrderedDict()
+_FIT_CACHE_LIMIT=4096
 def fit(im, quads):
+    quads=[np.asarray(q,float) for q in quads]
+    if not getattr(_CROP_LOCAL,"fast",False) or not quads:
+        return _fit(im,quads)
+    keys=[]
+    for q in quads:
+        lo=q.min(0); hi=q.max(0); span=hi-lo
+        # fit() moves up to 0.4 tile width/height; the crop also includes
+        # a 10% border. Extra margin covers bilinear sampling at edges.
+        a=np.floor(lo-span*.8-4).astype(int)
+        b=np.ceil(hi+span*.8+4).astype(int)
+        box=(max(0,int(a[0])),max(0,int(a[1])),min(im.width,int(b[0])),min(im.height,int(b[1])))
+        if box[2]<=box[0] or box[3]<=box[1]:
+            keys.append(None);continue
+        pixels=im.crop(box).tobytes()
+        keys.append((im.size,box,q.tobytes(),hashlib.sha256(pixels).digest()))
+    missing=[i for i,key in enumerate(keys) if key is None or key not in _FIT_CACHE]
+    fresh=dict(zip(missing,_fit(im,[quads[i] for i in missing]))) if missing else {}
+    out=[]
+    for i,key in enumerate(keys):
+        value=fresh[i] if i in fresh else _FIT_CACHE[key]
+        if key is not None:
+            _FIT_CACHE[key]=(value[0],value[1],value[2].copy())
+            _FIT_CACHE.move_to_end(key)
+        out.append((value[0],value[1],value[2].copy()))
+    while len(_FIT_CACHE)>_FIT_CACHE_LIMIT:_FIT_CACHE.popitem(last=False)
+    return out
+
+def _fit(im, quads):
     names, quads = (net()['labels'], [np.asarray(q, float) for q in quads])
     if not quads:
         return []

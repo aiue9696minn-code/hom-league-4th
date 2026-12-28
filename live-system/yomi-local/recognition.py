@@ -12,7 +12,7 @@ def read(data):
     return read_prepared(im,full)
 
 def read_prepared(im,full,content=None,offset=None,profile=None,fast=False):
-    with yomi.crop_scope():
+    with yomi.crop_scope(fast):
         return _read_prepared(im,full,content,offset,profile,fast)
 
 def _read_prepared(im,full,content=None,offset=None,profile=None,fast=False):

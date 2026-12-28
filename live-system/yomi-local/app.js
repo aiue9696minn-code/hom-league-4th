@@ -23,10 +23,13 @@ let metaSession=null,meta=null,metaTimer=null,metaController=null,metaMatchKey=n
 let dataScope=null;
 let baselineKey=null,baseline=null,conditionCache=null;
 function metadataConditions(linked){
- if(linked?.round!=="南4局")return [];
+ if(linked?.round!=="南4局"){ $("conditionStatus").textContent="オーラス条件：南4局待ち";return []; }
+ try{
  const key=JSON.stringify([linked.key,linked.honba,linked.kyotaku,linked.players.map(p=>p.score),baseline]);
  if(conditionCache?.key!==key)conditionCache={key,rows:allLastConditions({players:linked.players,honba:linked.honba,kyotaku:linked.kyotaku,teamTotals:baseline})};
+ $("conditionStatus").textContent="オーラス条件："+conditionCache.rows.length+"人分"+(baseline?"（チーム成績取得済み）":"（チーム成績待ち）");
  return conditionCache.rows;
+ }catch(e){ $("conditionStatus").textContent="オーラス条件の計算に失敗："+e.message;return [];}
 }
 const currentScope=()=>metaSession?JSON.stringify([roundIdentity(meta),$("metadataBottom").value]):null;
 function invalidateRound(){stabilizer.reset();rehearsalData=null;dataScope=null;}
@@ -39,7 +42,7 @@ function refreshMetadataUI(){
 }
 function stopMetadata(){
  metaSession=null;clearTimeout(metaTimer);metaController?.abort();metaController=null;
- meta=null;metaMatchKey=null;refreshMetadataUI();
+ meta=null;metaMatchKey=null;baselineKey=null;baseline=null;conditionCache=null;refreshMetadataUI();
  $("metadataToggle").textContent="模擬運営データを連携";$("metadataStatus").textContent="手動設定を使用";
 }
 async function pollMetadata(session){
@@ -120,7 +123,7 @@ function presentation(data){
  // absent, or looking at a different replay frame. No old waits/melds.
  if(linked&&(linked.round==="試合終了"||!data||dataScope!==currentScope())){
   return {epoch:data?.epoch??0,countsReady:false,countsHeld:false,doraHeld:false,dora:[],stale:false,roundPending:linked.round!=="試合終了",
-   metadata:{key:linked.key,round:linked.round,honba:linked.honba,sticks:linked.sticks,event:linked.event,conditions:metadataConditions(linked)},metadataPending:false,
+   metadata:{key:linked.key,round:linked.round,honba:linked.honba,sticks:linked.sticks,kyotaku:linked.kyotaku,event:linked.event,conditions:metadataConditions(linked)},metadataPending:false,
    players:orderByPlayer(linked.players.map(m=>({id:m.id,team:m.team,teamColor:m.teamColor,name:m.name,score:m.score,seat:m.seat,state:"hold",held:false,waitHeld:false,waits:[],melds:[],riichi:false,open:false,furiten:"unknown",yakuStatus:"unknown"})),linked)};
  }
  if(!data||metaSession&&!linked){settings.forEach(f=>{f.roleStatus.textContent="役判定待ち";f.noYaku.checked=false;f.noYaku.disabled=true;f.roleKey=null;});return null;}
@@ -131,7 +134,7 @@ function presentation(data){
  $("windStatus").textContent=manualWinds?"牌譜指定の風を使用":operatorWinds?
  "運営の場風・座風を使用（ドラ入力不要）"+(linked.doraIndicators?.length&&!windKey?" ／ ドラ手動値と認識が未一致・局を確認":""):
  "風牌の役は保留（運営連携または牌譜の風を指定）";
- return {...data,stale,recognizedAt:lastRecognitionAt,metadata:linked?{key:linked.key,round:linked.round,honba:linked.honba,sticks:linked.sticks,event:linked.event,conditions:metadataConditions(linked)}:null,metadataPending:!!metaSession&&!linked,players:orderByPlayer(data.players.map((p,i)=>{
+ return {...data,stale,recognizedAt:lastRecognitionAt,metadata:linked?{key:linked.key,round:linked.round,honba:linked.honba,sticks:linked.sticks,kyotaku:linked.kyotaku,event:linked.event,conditions:metadataConditions(linked)}:null,metadataPending:!!metaSession&&!linked,players:orderByPlayer(data.players.map((p,i)=>{
   const override=syncRole(i,data,linked);
   const {autoRoles,...display}=p;
   const m=linked?.players[i],status=m?linkedWaitStatus(p,m):{furiten:p.furiten??"unknown",yakuStatus:"unknown"};
@@ -157,8 +160,9 @@ function presentation(data){
 async function sendRehearsal(data,session=rehearsal,action="update"){
  if(!session)return false;
  const seq=++rehearsalSeq,ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),5000);
- const payload=action==="release"?null:presentation(data);
+ let payload;
  try{
+  payload=action==="release"?null:presentation(data);
   const r=await fetch("/api/rehearsal?table="+session.table+"&session="+session.id,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seq,data:payload,action}),signal:ctrl.signal,keepalive:action==="release"});
   const result=await r.json();
   if(!r.ok){
@@ -257,8 +261,8 @@ async function loop(token){if(token!==generation||!stream)return;if($("paused").
  if(quick)lastQuickRetry=Date.now();
  // Always capture the newest video frame when the previous request has
  // finished; never queue historical frames when the replay is scrubbed.
- const delay=rehearsal?Math.max(fast?100:1200,normal-(performance.now()-frameStarted)):normal;
- timer=setTimeout(()=>loop(token),quick?(fast?120:600):delay);
+ const delay=rehearsal?Math.max(fast?60:1200,Math.min(fast?500:normal,normal)-(performance.now()-frameStarted)):normal;
+ timer=setTimeout(()=>loop(token),quick?(fast?60:600):delay);
 }}
 $("share").onclick=async()=>{stop();const token=generation;try{if(!navigator.mediaDevices?.getDisplayMedia)throw Error("画面共有はChrome・Edgeの通常タブで開いてください。");const s=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:12,max:15}},audio:false});if(token!==generation){s.getTracks().forEach(t=>t.stop());return;}stream=s;video.srcObject=s;lastFrame=null;lastResult=null;updateCorrection();$("saveFrame").disabled=true;ctx.clearRect(0,0,canvas.width,canvas.height);$("players").replaceChildren();$("dora").replaceChildren();$("actualDora").replaceChildren();$("metrics").textContent="";$("matchData").textContent="";$("paused").checked=false;$("boxes").checked=false;updatePreview();await video.play();if(token!==generation)return;s.getVideoTracks()[0].addEventListener("ended",()=>{if(stream===s){stop();say("共有終了");}},{once:true});$("share").disabled=true;$("stop").disabled=false;say("認識中…");loop(token);}catch(e){if(token===generation){stop();say(e.message,true);}}};
 const sampleSelect=$("correctIndex"),sampleTile=$("correctTile");

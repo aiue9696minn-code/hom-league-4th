@@ -24,7 +24,7 @@ export function buildRehearsal(result,width=0,seatData=null,linked=null){
    return {mark,waits:d.state==="ready"?d.waits.slice().sort():[],hand:d.state==="ready"?d.hand.map(r=>baseTile(r.tile)).sort():[],melds:d.melds.map(g=>g.tiles.map(baseTile).sort()).sort()};
   })
  }:null;
- return {history,partialCounts:!!result.partialCounts,visibleCounts:Object.fromEntries(strongVisible),fullCounts:ready?Object.fromEntries(count):null,doraTailClosed:width>=900&&dora.length>=1&&dora.length<=4&&dora.every(strong)&&dora.at(-1)?.doraTailClosed===true,countsReady:ready,strongCounts:ready&&physical.every(strong),strongDora:dora.length>0&&dora.every(strong),doraComplete:dora.length>=1&&dora.length<=5&&dora.every(valid)&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0),riverSizes:data.map(d=>d.river.length),active:fourSeats&&width>=900&&data.every(d=>["ready","drawn"].includes(d.state)),dora:dora.filter(valid).map(r=>r.tile),players:data.map((d,i)=>{
+ return {history,partialCounts:!!result.partialCounts,visibleCounts:Object.fromEntries(strongVisible),validVisible:Object.fromEntries(count),fullCounts:ready?Object.fromEntries(count):null,doraTailClosed:width>=900&&dora.length>=1&&dora.length<=4&&dora.every(strong)&&dora.at(-1)?.doraTailClosed===true,countsReady:ready,strongCounts:ready&&physical.every(strong),strongDora:dora.length>0&&dora.every(strong),doraComplete:dora.length>=1&&dora.length<=5&&dora.every(valid)&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0),riverSizes:data.map(d=>d.river.length),active:fourSeats&&width>=900&&data.every(d=>["ready","drawn"].includes(d.state)),dora:dora.filter(valid).map(r=>r.tile),players:data.map((d,i)=>{
   const state=!fourSeats||width<750||result.meta?.roundFinished||result.meta?.waitsHold?"hold":d.state;
   // A fully visible concealed kan has two identified faces and two marked
   // backs. It is independent of the concealed hand's wait calculation.
@@ -145,10 +145,10 @@ function returnedToHand(missing,fresh,ids){
 // Each replay tab owns this state. Reset for a new round, a rewind, or a
 // manual sample correction. Never infer a new meld from incomplete frames.
 export function createRehearsalStabilizer(){
- let previous=null,rivers=null,resetCandidate=0,epoch=0;
+ let previous=null,previousRaw=null,rivers=null,resetCandidate=0,epoch=0;
  const replayFuriten=createReplayFuriten();
- let waitsPending=[],meldPending=[],rewindPending=[],rolePending=[],furitenPending=[],doraPending=null,seekDoraPending=null,countsPending=new Map(),confirmedCounts=new Map();
- function reset(){replayFuriten.reset();previous=null;rivers=null;resetCandidate=0;waitsPending=[];meldPending=[];rewindPending=[];rolePending=[];furitenPending=[];doraPending=null;seekDoraPending=null;countsPending.clear();confirmedCounts.clear();epoch++;}
+ let waitsPending=[],meldPending=[],rewindPending=[],rolePending=[],furitenPending=[],doraPending=null,seekDoraPending=null,countsPending=new Map(),visiblePending=new Map(),confirmedCounts=new Map();
+ function reset(){replayFuriten.reset();previous=null;previousRaw=null;rivers=null;resetCandidate=0;waitsPending=[];meldPending=[];rewindPending=[];rolePending=[];furitenPending=[];doraPending=null;seekDoraPending=null;countsPending.clear();visiblePending.clear();confirmedCounts.clear();epoch++;}
  function confirm(pending,i,value){
   const key=sig(value),p=pending[i];pending[i]={key,n:p?.key===key?p.n+1:1};return pending[i].n>=2;
  }
@@ -235,6 +235,35 @@ export function createRehearsalStabilizer(){
    const last=confirmedCounts.get(id);
    if(n<=4&&last!==undefined&&4-n<last&&!candidates.has(id)){confirmedCounts.set(id,4-n);countsPending.delete(id);}
   }
+  // A one-tile gain in a verified concealed hand after a complete frame
+  // is direct draw evidence even if a later river scan is incomplete.
+  // Do not count calls, replay seeks, uncertain hands or repeated draw frames.
+  if(previousRaw?.countsReady&&raw.strongDora&&!incompatible&&raw.dora.length===priorDora.length&&
+     raw.players.every((p,i)=>p.verifiedLayout&&previousRaw.players[i]?.verifiedLayout&&
+       sig(p.melds.map(groupKey))===sig(previousRaw.players[i].melds.map(groupKey)))){
+   const drawn=raw.players.map((p,i)=>({p,prior:previousRaw.players[i]})).filter(({p,prior})=>p.state==="drawn"&&prior.state==="ready"&&p.strongHand&&prior.strongHand);
+   if(drawn.length===1&&raw.players.every((p,i)=>p===drawn[0].p||sig([...p.concealedIds].sort())===sig([...previousRaw.players[i].concealedIds].sort()))){
+    const {p,prior}=drawn[0],remaining=[...p.concealedIds];
+    let same=true;for(const id of prior.concealedIds){const j=remaining.indexOf(id);if(j<0){same=false;break;}remaining.splice(j,1);}
+    const id=remaining[0],before=previousRaw.fullCounts?.[id];
+    if(same&&remaining.length===1&&Number.isInteger(before)&&before<4&&confirmedCounts.get(id)===4-before){
+     const n=3-before,current=candidates.get(id);
+     if(current===undefined||current<=n){confirmedCounts.set(id,n);countsPending.delete(id);heldCounts=true;}
+    }
+   }
+  }
+  // The same confident visible lower bound in two frames can reduce an
+  // existing count even when another tile is unknown. Never increase from
+  // an incomplete frame.
+  if(raw.strongDora&&priorDora.length&&raw.dora.every((id,i)=>id===priorDora[i])&&!incompatible){
+   for(const [id,n] of Object.entries(raw.validVisible??{})){
+    const last=confirmedCounts.get(id),next=4-n,prev=visiblePending.get(id);
+    if(n>4||last===undefined||next>=last||candidates.has(id)){visiblePending.delete(id);continue;}
+    const streak=prev?.next===next?prev.streak+1:1;
+    if(streak>=2){confirmedCounts.set(id,next);visiblePending.delete(id);heldCounts=true;}
+    else visiblePending.set(id,{next,streak});
+   }
+  }else visiblePending.clear();
   for(const [id,n] of candidates){
    const last=confirmedCounts.get(id);
    if(last===undefined){confirmedCounts.set(id,n);continue;}
@@ -312,7 +341,7 @@ export function createRehearsalStabilizer(){
    }
   }else{doraHeld=true;doraPending=null;}
   const out={epoch,roundPending:false,updatePending,countsReady:raw.countsReady&&!heldCounts&&!doraHeld,countsHeld:heldCounts||doraHeld,doraHeld,dora,players};
-  previous=out;return out;
+  previous=out;previousRaw=raw;return out;
  }
  return {reset,push};
 }

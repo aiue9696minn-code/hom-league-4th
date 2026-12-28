@@ -1,4 +1,5 @@
-import {createConditionsPanel} from "./conditions-panel.js";
+import {createConditionsPanel} from "./conditions-panel.js?v=138";
+import {allLastConditions} from "./match-conditions.js";
 import {RESULT_TIMING,resultFrame,resultDelay} from "./presentation-timing.js";
 import {setWaitPage,advanceWaitPage,visibleWaitIds,PAGE_SIZE} from "./wait-pages.js";
 import {art,preloadTiles} from "./tile-art.js";
@@ -89,7 +90,17 @@ function renderRound(packet,refresh=false){
   setText($("roundNextHonba"),packet.metadata.honba+"本場");
   animate($("roundBanner"),"active",3000);animate(document.querySelector(".info-panel"),"round-enter",3000);
  }
- showConditions(packet?.metadata?.round==="南4局"?matchKey+roundKey:null,packet?.metadata?.conditions);
+ const isAllLast=String(packet?.metadata?.round||"").replace("４","4")==="南4局";
+ if(isAllLast){
+  const meta=packet.metadata;
+  let rows=meta.conditions;
+  // Old or incomplete packets may omit computed conditions. Calculate
+  // the individual conditions locally from the authoritative scores.
+  if(!Array.isArray(rows)||rows.length!==4){
+   try{rows=allLastConditions({players:packet.players,honba:meta.honba,kyotaku:meta.kyotaku??meta.sticks});}catch{rows=[];}
+  }
+  showConditions(matchKey+roundKey,rows);
+ }else if(packet?.metadata||!packet?.metadataPending)showConditions(null);
  previousRound=roundKey;previousMatch=matchKey;
  setText($("round"),packet?.metadata?.round??"牌譜確認");
  $("round").classList.toggle("long",!!(packet?.metadata?.round?.length>3)||!packet?.metadata);
