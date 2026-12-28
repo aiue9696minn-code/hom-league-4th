@@ -10,7 +10,7 @@ export function buildRehearsal(result,width=0){
  const count=new Map(TILE_TYPES.map(t=>[t,0]));
  for(const r of physical)if(valid(r))count.set(baseTile(r.tile),count.get(baseTile(r.tile))+1);
  const ready=width>=900&&dora.length>=1&&dora.length<=5&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0)&&data.every(d=>["ready","drawn"].includes(d.state))&&data.filter(d=>d.state==="drawn").length<=1&&physical.every(valid)&&[...count.values()].every(n=>n<=4)&&!result.meta?.roundFinished&&!result.meta?.waitsHold;
- return {countsReady:ready,riverSizes:data.map(d=>d.river.length),active:fourSeats&&width>=900&&data.every(d=>["ready","drawn"].includes(d.state)),dora:dora.filter(valid).map(r=>r.tile),players:data.map((d,i)=>{
+ return {countsReady:ready,doraComplete:dora.length>=1&&dora.length<=5&&dora.every(valid)&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0),riverSizes:data.map(d=>d.river.length),active:fourSeats&&width>=900&&data.every(d=>["ready","drawn"].includes(d.state)),dora:dora.filter(valid).map(r=>r.tile),players:data.map((d,i)=>{
   const state=!fourSeats||width<750||result.meta?.roundFinished||result.meta?.waitsHold?"hold":d.state;
   return {name:result.meta?.players[SEATS[i]]?.name??["下側選手","右側選手","上側選手","左側選手"][i],
    score:result.meta?.players[SEATS[i]]?.score??null,state,
@@ -41,8 +41,8 @@ const sameWait=(a,b)=>sig(a.map(w=>w.id))===sig(b.map(w=>w.id));
 // manual sample correction. Never infer a new meld from incomplete frames.
 export function createRehearsalStabilizer(){
  let previous=null,rivers=null,resetCandidate=0,epoch=0;
- let waitsPending=[],meldPending=[],countsPending=new Map(),floors=new Map();
- function reset(){previous=null;rivers=null;resetCandidate=0;waitsPending=[];meldPending=[];countsPending.clear();floors.clear();epoch++;}
+ let waitsPending=[],meldPending=[],doraPending=null,countsPending=new Map(),floors=new Map();
+ function reset(){previous=null;rivers=null;resetCandidate=0;waitsPending=[];meldPending=[];doraPending=null;countsPending.clear();floors.clear();epoch++;}
  function confirm(pending,i,value){
   const key=sig(value),p=pending[i];pending[i]={key,n:p?.key===key?p.n+1:1};return pending[i].n>=2;
  }
@@ -107,7 +107,18 @@ export function createRehearsalStabilizer(){
    if(held&&waits.length)heldCounts=true;
    return {...p,waits,melds,held};
   });
-  const out={epoch,countsReady:raw.countsReady&&!heldCounts,countsHeld:heldCounts,dora:raw.dora.length?raw.dora:old?.dora??[],players};
+  let dora=old?.dora??[],doraHeld=false;
+  if(raw.doraComplete&&raw.dora.length){
+   if(!dora.length||sig(raw.dora)===sig(dora)){dora=raw.dora;doraPending=null;}
+   else if(raw.dora.length>=dora.length&&dora.every((id,i)=>id===raw.dora[i])){
+    const key=sig(raw.dora),n=doraPending?.key===key?doraPending.n+1:1;doraPending={key,n};
+    if(n>=2){dora=raw.dora;doraPending=null;}else doraHeld=true;
+   }else{
+    // An existing indicator cannot change mid-round. Hold until reset.
+    doraHeld=true;doraPending=null;
+   }
+  }else{doraHeld=true;doraPending=null;}
+  const out={epoch,countsReady:raw.countsReady&&!heldCounts&&!doraHeld,countsHeld:heldCounts||doraHeld,doraHeld,dora,players};
   previous=out;return out;
  }
  return {reset,push};

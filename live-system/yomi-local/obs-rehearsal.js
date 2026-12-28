@@ -9,11 +9,23 @@ const sig=JSON.stringify;
 const motion=!matchMedia("(prefers-reduced-motion: reduce)").matches;
 function animate(el,cls){if(!motion)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);el.addEventListener("animationend",()=>el.classList.remove(cls),{once:true});}
 function setText(el,text){if(el.textContent!==text)el.textContent=text;}
-const cards=names.map(name=>{
- const card=node("article","player"),heading=node("div","heading",name),score=node("div","score","―"),details=node("div","details"),wait=node("div","wait"),label=node("div","label","判定保留"),row=node("div","row"),melds=node("div","melds");
- wait.append(label,row);details.append(wait,melds);card.append(heading,score,details);$("players").append(card);
- return {card,heading,score,label,row,melds,waitNodes:new Map(),groups:[]};
+const cards=names.map((name,i)=>{
+ const card=node("article","player"),heading=node("div","heading"),team=node("div","team","チーム名"),playerName=node("div","player-name",name),score=node("div","score","―"),wait=node("div","wait"),label=node("div","wait-label",""),row=node("div","row"),melds=node("div","melds");
+ wait.append(label,row);heading.append(team,playerName);card.append(wait,heading,score,melds);$("players").append(card);
+ return {card,heading,team,playerName,score,wait,label,row,melds,waitNodes:new Map(),groups:[]};
 });
+function fitWait(c,n){
+ const cols=n>7?7:Math.max(1,n);
+ // A pair consists of the face (0.75h) and one digit (~0.62h).
+ const h=n>7?36:Math.min(64,Math.floor((383-5*(cols-1))/(1.45*cols)));
+ c.row.style.setProperty("--cols",String(cols));c.row.style.setProperty("--h",h+"px");
+}
+function fitMelds(c,groups){
+ const units=groups.reduce((n,g)=>n+g.tiles.filter(t=>!t.stacked).reduce((sum,t)=>sum+(t.turned?1:.75),0),0);
+ const stacked=groups.some(g=>g.tiles.some(t=>t.stacked));
+ const h=Math.min(stacked?39:45,Math.floor((433-Math.max(0,groups.length-1)*5-16)/Math.max(1,units)));
+ c.melds.style.setProperty("--mh",Math.max(25,h)+"px");
+}
 function tileNode(t){
  const tile=art(t.id,t.back);
  if(t.turned&&!t.back){tile.classList.add("turned");tile.title=(tile.querySelector("img")?.alt||tile.textContent)+"（横向き）";}
@@ -21,7 +33,7 @@ function tileNode(t){
 }
 function meldNode(g){
  const group=node("div","meld"),r=node("div","row");
- group.append(node("div","label",g.uncertain?"槓（種類未確定）":MELD_LABELS[g.type]));
+ group.title=g.uncertain?"槓（種類未確定）":(MELD_LABELS[g.type]||"副露");
  for(let i=0;i<g.tiles.length;i++){
   const t=g.tiles[i],lower=g.tiles[i+1];
   if(t.stacked&&lower?.turned&&!lower.stacked&&baseTile(t.id)===baseTile(lower.id)){
@@ -32,11 +44,11 @@ function meldNode(g){
  group.append(r);return group;
 }
 let doraKey="",previousEpoch=null;
-function render(packet,{refresh=false}={}){
+function render(packet,{refresh=false,delayed=false}={}){
  const reset=packet?.epoch!==previousEpoch;
  previousEpoch=packet?.epoch;
  setText($("tag"),table+"卓 ｜ 模擬・牌譜専用");
- setText($("notice"),!packet?"認識結果を待機中":packet.countsReady?"未確認枚数の目安（王牌を含む）":packet.countsHeld?"未確認枚数・一部前回値":"未確認枚数は判定保留");
+ setText($("notice"),delayed?"受信遅延・再接続中":!packet?"認識結果を待機中":packet.stale?"認識更新待ち（前回値）":packet.doraHeld?"ドラ判定保留":packet.countsReady?"未確認枚数の目安（王牌を含む）":packet.countsHeld?"未確認枚数・一部前回値":"未確認枚数は判定保留");
  const dora=packet?.dora??[],key=sig(dora);
  if(refresh||reset||key!==doraKey){
   $("dora").replaceChildren(...dora.map(id=>art(id)));$("actualDora").replaceChildren(...dora.map(nextDora).filter(Boolean).map(id=>art(id)));doraKey=key;
@@ -44,23 +56,24 @@ function render(packet,{refresh=false}={}){
  cards.forEach((c,i)=>{
   const p=packet?.players[i]??{name:names[i],score:null,state:"hold",waits:[],melds:[],held:false};
   if(reset){c.waitNodes.clear();c.row.replaceChildren();c.groups=[];c.melds.replaceChildren();}
-  setText(c.heading,p.name);setText(c.score,p.score===null?"―":p.score.toLocaleString("ja-JP"));
-  let status=p.held?"更新保留・前回の表示":p.state==="ready"?(p.waits.length?"形の待ち":"形の待ちなし"):p.state==="drawn"?"打牌待ち":"判定保留";
-  if(p.waits.length&&p.waits.every(w=>w.count!==null))status+=" ｜ 未確認 "+p.waits.reduce((s,w)=>s+w.count,0)+"枚";
-  setText(c.label,status);c.label.classList.toggle("held",p.held);
+  setText(c.team,p.team||"チーム名");setText(c.playerName,p.name);setText(c.score,p.score===null?"―":p.score.toLocaleString("ja-JP"));
+  setText(c.label,p.waits.length?"待ち":"");c.wait.classList.toggle("held",!!(p.held||packet?.countsHeld||packet?.stale));
+  c.card.classList.toggle("stale",delayed||!!packet?.stale);
+  c.wait.title=p.held?"前回の待ち表示":packet?.countsHeld?"枚数は一部前回値":"未確認枚数の目安";
+  fitWait(c,p.waits.length);fitMelds(c,p.melds);
   const wanted=new Set(p.waits.map(w=>w.id));
   for(const [id,entry] of c.waitNodes)if(!wanted.has(id)){entry.el.remove();c.waitNodes.delete(id);}
   for(const [index,w] of p.waits.entries()){
    let entry=c.waitNodes.get(w.id);
    if(!entry){
-    const el=node("div","wait-copy"),n=node("span","",""),tile=art(w.id);
+    const el=node("div","wait-copy"),n=node("span","wait-num",""),tile=art(w.id);
     el.append(tile,n);entry={el,n,tile,count:undefined};c.waitNodes.set(w.id,entry);
     if(!refresh)animate(el,"tile-arrive");
    }else if(refresh){const tile=art(w.id);entry.tile.replaceWith(tile);entry.tile=tile;}
    // Keep the original tile DOM; only mutate the number that changed.
    if(entry.count!==w.count){
     const decreased=entry.count!==undefined&&entry.count!==null&&w.count!==null&&w.count<entry.count;
-    setText(entry.n,w.count===null?"―":w.count+"枚");entry.count=w.count;
+    setText(entry.n,w.count===null?"―":String(w.count));entry.count=w.count;
     if(decreased&&!refresh)animate(entry.n,"count-tick");
    }
    if(c.row.children[index]!==entry.el)c.row.insertBefore(entry.el,c.row.children[index]??null);
@@ -76,12 +89,21 @@ function render(packet,{refresh=false}={}){
  });
 }
 function scale(){const s=Math.min(innerWidth/1920,innerHeight/1080);$("stage").style.transform="scale("+s+")"}scale();addEventListener("resize",scale);
-let last="",latest=null;
+let last="",latest=null,lastOK=0,lastDelay=false;
 render(null);
-preloadTiles().then(()=>render(latest,{refresh:true}));
+preloadTiles().then(()=>render(latest,{refresh:true,delayed:lastDelay}));
 async function poll(){
- try{const r=await fetch("/api/rehearsal?table="+table+"&session="+encodeURIComponent(session),{cache:"no-store"});if(!r.ok)throw Error();const p=await r.json();const data=sig(p.data);if(data!==last){latest=p.data;render(latest);last=data}}
- catch{if(last!==""){last="";latest=null;render(null);}}
- finally{setTimeout(poll,500)}
+ const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),3500);
+ try{
+  const r=await fetch("/api/rehearsal?table="+table+"&session="+encodeURIComponent(session),{cache:"no-store",signal:ctrl.signal});if(!r.ok)throw Error();
+  const p=await r.json();lastOK=Date.now();
+  const delayed=p.ageMs!==null&&p.ageMs>15000;
+  const data=sig(p.data);if(data!==last||delayed!==lastDelay){latest=p.data;render(latest,{delayed});last=data;lastDelay=delayed;}
+ }catch{
+  const keep=latest&&Date.now()-lastOK<15000;
+  if(!keep&&latest){latest=null;last="";}
+  if(!lastDelay||!keep)render(latest,{delayed:true});
+  lastDelay=true;
+ }finally{clearTimeout(timeout);setTimeout(poll,lastDelay?1000:500);}
 }
 poll();

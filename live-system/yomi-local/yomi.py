@@ -503,6 +503,43 @@ def flat(tb, x0, x1, y, w, h, step):
     rows = [r for r in rows if any((p >= SURE for _, p, _ in r))]
     return max(rows, key=lambda r: sum((p for _, p, _ in r)), default=[])
 
+def read_dora(tb,left,right):
+    # Normal detection remains unchanged. Retry only an empty/borderline row
+    # using nearby y coordinates, and do not override a confident tile.
+    ys={tb.top,max(0.0,tb.top) and 0.0}
+    first=max((flat(tb,left,right,y+46*tb.s,54,79,56) for y in ys),key=lambda g:sum(p for _,p,_ in g))
+    def pale(q):
+        a=cut(tb.im,q)[3:29,2:22]
+        return not orange_back(tb.im,q) and (a.min(2)>150).mean()>=.38
+    if first and all(p>=SURE for _,p,_ in first):
+        # A missing trailing indicator can be recognized only if its expected
+        # physical face is pale, not the orange back, and two shifted crops
+        # independently agree. Do not scan outside the five slots.
+        while len(first)<5:
+            expected=np.asarray(first[-1][2])+np.array([56*tb.s,0])
+            if not pale(expected):break
+            options=[expected+np.array([dx*tb.s,dy*tb.s]) for dx,dy in ((0,0),(-3,-4),(3,4))]
+            read=tb.read(options)
+            agreed=[(t,p,q) for t,p,q in read if t and p>=.90 and pale(q) and abs(q[:,0].mean()-expected[:,0].mean())<12*tb.s and sum(u==t and v>=.90 for u,v,_ in read)>=2]
+            if not agreed:break
+            first.append(max(agreed,key=lambda r:r[1]))
+        return first
+    candidates=[]
+    for y in sorted(ys):
+        for shift_y in (-7,7):
+            row=flat(tb,left,right,y+(46+shift_y)*tb.s,54,79,56)
+            if row and len(row)<=5 and all(p>=.90 and pale(q) for _,p,q in row):
+                candidates.append(row)
+    if not candidates:return first
+    # Two independent positions must agree on the same row; confidence alone
+    # does not establish a new indicator.
+    def key(row):return tuple(t for t,_,_ in row)
+    agreed=[row for row in candidates if sum(key(other)==key(row) for other in candidates)>=2]
+    if not agreed:return first
+    alternative=max(agreed,key=lambda row:sum(p for _,p,_ in row))
+    if any(p>=SURE and not any(t==u and abs(q[:,0].mean()-v[:,0].mean())<27*tb.s for u,_,v in alternative) for t,p,q in first):return first
+    return alternative if sum(p for _,p,_ in alternative)>sum(p for _,p,_ in first) else first
+
 def own_hand(tb):
 
     def at(x):
@@ -580,7 +617,7 @@ def read_table(im):
     recover_small_hands(tb, groups)
     out = [('自分の手牌', t if p >= SURE else None, p, q, {}) for t, p, q in own]
     left, right = (max(0.0, tb.cx - 1280 * s), min(im.width, tb.cx + 1280 * s))
-    dora = max((flat(tb, left, left + 460 * s, y + 46 * s, 54, 79, 56) for y in {tb.top, max(0.0, tb.top) and 0.0}), key=lambda g: sum((p for _, p, _ in g)))
+    dora = read_dora(tb,left,left+460*s)
     groups.append(('ドラ表示', dora))
     # Waits are calculated from recognized hands, not the truncated game label.
     for place, got in groups:

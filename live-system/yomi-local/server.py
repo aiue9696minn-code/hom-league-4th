@@ -38,14 +38,16 @@ def rehearsal_key(params):
     return (table,session) if table in ("A","B") and SESSION_RE.fullmatch(session) else None
 def valid_snapshot(data):
     if data is None:return True
-    if not isinstance(data,dict) or type(data.get("countsReady")) is not bool or type(data.get("countsHeld")) is not bool or type(data.get("epoch")) is not int:return False
+    if not isinstance(data,dict) or type(data.get("countsReady")) is not bool or type(data.get("countsHeld")) is not bool or type(data.get("epoch")) is not int or type(data.get("doraHeld")) is not bool:return False
     def tile(t):return isinstance(t,str) and TILE_RE.fullmatch(t) is not None
     dora=data.get("dora");players=data.get("players")
     if not isinstance(dora,list) or len(dora)>5 or not all(map(tile,dora)):return False
     if not isinstance(players,list) or len(players)!=4:return False
     for p in players:
         if not isinstance(p,dict) or p.get("state") not in ("ready","drawn","hold") or type(p.get("held")) is not bool:return False
-        if not isinstance(p.get("name"),str) or len(p["name"])>80 or p.get("score") is not None:return False
+        if not isinstance(p.get("name"),str) or len(p["name"])>80 or not isinstance(p.get("team",""),str) or len(p.get("team",""))>80:return False
+        score=p.get("score")
+        if score is not None and (type(score) is not int or not -200000<=score<=200000):return False
         waits=p.get("waits");melds=p.get("melds")
         if not isinstance(waits,list) or len(waits)>13 or not isinstance(melds,list) or len(melds)>4:return False
         for w in waits:
@@ -61,7 +63,7 @@ def valid_snapshot(data):
 def expire_rehearsals():
     now=time.monotonic()
     for k,v in list(REHEARSAL_STATES.items()):
-        if now-v["at"]>30:REHEARSAL_STATES.pop(k,None)
+        if now-v["at"]>100:REHEARSAL_STATES.pop(k,None)
 class Handler(BaseHTTPRequestHandler):
     def allowed_host(self):
         return self.headers.get("Host","") in {f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}"}
@@ -85,8 +87,10 @@ class Handler(BaseHTTPRequestHandler):
             if not key:return self.json(400,{"error":"Invalid rehearsal session"})
             with REHEARSAL_LOCK:
                 expire_rehearsals()
-                data=REHEARSAL_STATES.get(key,{}).get("data")
-            return self.json(200,{"data":data,"rehearsal":True})
+                state=REHEARSAL_STATES.get(key)
+                data=state["data"] if state else None
+                age_ms=round((time.monotonic()-state["at"])*1000) if state else None
+            return self.json(200,{"data":data,"rehearsal":True,"ageMs":age_ms})
         if url.path in {"/api/mock-kansen","/api/mock-obs"}:
             table=params.get("table",["A"])[0]
             if table not in ("A","B"):return self.json(400,{"error":"Invalid table"})
@@ -255,11 +259,11 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs","/api/rehearsal"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8776)
+    parser.add_argument("--port",type=int,default=8777)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.14 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.15 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()
