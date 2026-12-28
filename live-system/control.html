@@ -7,7 +7,7 @@
 
   <title>運営画面 | HOM.LEAGUE</title>
 
-  <link rel="stylesheet" href="./control.css?v=5">
+  <link rel="stylesheet" href="./control.css?v=6">
 
   <style>
     :root {
@@ -410,6 +410,7 @@
 
       </div>
 
+      <div id="obs-ai-input-mode" hidden class="panel"><label><input type="checkbox" id="obs-ai-hide-manual" checked> AI観戦表示を使用（ドラ表示牌・待ち・副露牌の手動入力を隠す）</label><p class="help-text">模擬OBSは別途AI牌認識ブラウザを接続してください。認識停止時はチェックを外すと手動入力を戻せます。立直・副露の状態、和了役、ドラ枚数、点数は運営が入力します。</p></div>
       <div id="player-cards"></div>
 
       <section class="panel">
@@ -757,7 +758,7 @@
   <div id="status" role="status"></div>
 
   <script type="module"
-          src="./control.js?v=21"></script>
+          src="./control.js?v=22"></script>
 
 </body>
 </html>

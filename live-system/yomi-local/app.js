@@ -1,4 +1,4 @@
-import {summarizeRoles,verifiedWindKey} from "./replay-yaku.js";
+import {summarizeRoles,verifiedWindKey,replayWindSelection,selectReplayRoles} from "./replay-yaku.js";
 import {rehearsalMetadataURL,normalizeMetadata,mapMetadata,linkedWaitStatus} from "./rehearsal-metadata.js";
 import {buildRehearsal,createRehearsalStabilizer} from "./rehearsal.js";
 import {inferSeat,POSITIONS,SEATS,nextDora} from "./analysis.js";
@@ -15,7 +15,8 @@ const settings=Array.from({length:4},(_,i)=>{
  const input=(placeholder,type="text")=>{const n=document.createElement("input");n.placeholder=placeholder;n.type=type;n.setAttribute("aria-label",POSITIONS[i]+" "+placeholder);if(type==="text")n.maxLength=80;else{n.min=-200000;n.max=200000;n.step=100;}wrap.append(n);return n;};
  wrap.append(label);const team=input("チーム名"),name=input("選手名"),score=input("持ち点","number");
  const roleLabel=document.createElement("label"),noYaku=document.createElement("input");noYaku.type="checkbox";noYaku.disabled=true;noYaku.style.width="auto";roleLabel.append(noYaku,document.createTextNode(" 役なし聴牌（確認済み）"));wrap.append(roleLabel);
- $("mockPlayers").append(wrap);return {team,name,score,noYaku,roleKey:null};
+ const roleStatus=document.createElement("small");roleStatus.className="muted";roleStatus.textContent="役判定待ち";wrap.append(roleStatus);
+ $("mockPlayers").append(wrap);return {team,name,score,noYaku,roleStatus,roleKey:null};
 });
 let metaSession=null,meta=null,metaTimer=null,metaController=null,metaMatchKey=null;
 function refreshMetadataUI(){
@@ -61,7 +62,7 @@ async function pollMetadata(session){
 $("metadataToggle").onclick=()=>{
  if(metaSession){stopMetadata();sendRehearsal(rehearsalData);return;}
  if(!rehearsal){$("metadataStatus").textContent="先に牌譜を模擬画面に反映してください";return;}
- if(!confirm(rehearsal.table+"卓の模擬運営データのみ読み取ります。牌譜と同じ選手・局で検証してください。"))return;
+ if(!confirm(rehearsal.table+"卓の模擬運営データのみ読み取ります。牌譜と同じ選手・局で検証してください。場風・座風は運営データから取得します（ドラ入力不要）。牌譜を別の局に移動した場合は運営も同期するか牌譜の風を指定してください。"))return;
  metaSession={rehearsal};$("metadataToggle").textContent="運営データ連携を停止";
  $("metadataStatus").textContent="接続中…";pollMetadata(metaSession);
 };
@@ -98,19 +99,22 @@ function replayWindContext(data,linked){
 }
 for(const id of ["replayRoundWind","replayBottomWind"])$(id).addEventListener("change",()=>{if(rehearsal&&rehearsalData)sendRehearsal(rehearsalData);});
 function presentation(data){
- if(!data){settings.forEach(f=>{f.noYaku.checked=false;f.noYaku.disabled=true;f.roleKey=null;});return null;}
+ if(!data){settings.forEach(f=>{f.roleStatus.textContent="役判定待ち";f.noYaku.checked=false;f.noYaku.disabled=true;f.roleKey=null;});return null;}
  const stale=recognitionFailed||!!(stream&&!$("paused").checked&&Date.now()-lastRecognitionAt>15000);
  const linked=metaSession?mapMetadata(meta,$("metadataBottom").value):null;
  const windKey=!data.doraHeld&&!data.roundPending?verifiedWindKey(linked,data.dora):null;
  const manualWinds=replayWindContext(data,linked);
- $("windStatus").textContent=manualWinds?"牌譜指定の風を使用":windKey?"運営データとドラ一致":"風牌の役は保留（必要なら牌譜の風を指定）";
+ const operatorWinds=!data.roundPending?replayWindSelection(linked,null,0):null;
+ $("windStatus").textContent=manualWinds?"牌譜指定の風を使用":operatorWinds?
+ "運営の場風・座風を使用（ドラ入力不要）"+(linked.doraIndicators?.length&&!windKey?" ／ ドラ手動値と認識が未一致・局を確認":""):
+ "風牌の役は保留（運営連携または牌譜の風を指定）";
  return {...data,stale,metadata:linked?{key:linked.key,round:linked.round,honba:linked.honba,sticks:linked.sticks,event:linked.event}:null,metadataPending:!!metaSession&&!linked,players:data.players.map((p,i)=>{
   const override=syncRole(i,data,linked);
   const {autoRoles,...display}=p;
   const m=linked?.players[i],status=m?linkedWaitStatus(p,m):{furiten:p.furiten??"unknown",yakuStatus:"unknown"};
   const auto=!stale&&!p.waitHeld&&!data.roundPending&&p.state==="ready"?autoRoles:null;
-  const seatWind=manualWinds?WIND_NAMES[(WIND_NAMES.indexOf(manualWinds.bottom)+i)%4]:null;
-  const roles=manualWinds?auto?.windCases?.[manualWinds.round+seatWind]??auto?.base:auto?.contextual&&windKey&&auto.windKey===windKey?auto.contextual:auto?.base;
+  const wind=!data.roundPending?replayWindSelection(linked,manualWinds,i):null;
+  const roles=selectReplayRoles(auto,wind);
   let waits=p.waits.map(w=>({...w,role:roles?.[w.id]??"unknown"}));
   const confirmedRiichi=!!m?.riichi&&!p.melds.some(g=>g.type!=="ankan");
   if(confirmedRiichi)waits=waits.map(w=>({...w,role:"yes"}));
@@ -119,6 +123,7 @@ function presentation(data){
   // yes status cannot erase an independently established no-yaku tile.
   const summary=summarizeRoles(waits);
   const yakuStatus=confirmedRiichi&&waits.length?"yes":override||status.yakuStatus==="no"?"no":summary!=="unknown"?summary:status.yakuStatus==="yes"&&waits.every(w=>w.role==="unknown")?"yes":"unknown";
+  settings[i].roleStatus.textContent=!waits.length?"役判定待ち":p.waitHeld||stale?"役判定保留":(wind?wind.roundWind+"場・"+wind.seatWind+"家 ／ ":"")+waits.map(w=>label(w.id)+":"+(w.role==="yes"?"役あり":w.role==="no"?"役なし":"保留")).join("・");
   const annotated={...display,waits,furiten:status.furiten,yakuStatus};
   if(m)return {...annotated,id:m.id,team:m.team,teamColor:m.teamColor,name:m.name,score:m.score,seat:m.seat,riichi:confirmedRiichi,open:m.open};
   if(metaSession)return {...annotated,team:"",score:null};

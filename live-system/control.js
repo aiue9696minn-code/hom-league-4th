@@ -75,6 +75,11 @@ import {
 } from "./yaku-engine.js?v=2";
 
 const $ = id => document.getElementById(id);
+// Only rehearsal hides display-only inputs by default. The official
+// workflow is unaffected until the new observer source is validated.
+const aiHideManual=()=>REHEARSAL&&$("obs-ai-hide-manual")?.checked===true;
+$("obs-ai-input-mode").hidden=!REHEARSAL;
+$("obs-ai-hide-manual").addEventListener("change",()=>{if(REHEARSAL)render();});
 
 let currentTable = new URLSearchParams(location.search).get("table")==="B"?"B":"A";
 let busy = false;
@@ -761,9 +766,9 @@ function renderPlayers(match) {
     };
 
     const ob=card.querySelector(".observed-btn"),summary=card.querySelector(".observed-card-status");
-    ob.disabled=match.status!=="playing";ob.onclick=()=>openObservedTiles(match,i,execute);
+    ob.hidden=aiHideManual();ob.disabled=match.status!=="playing";ob.onclick=()=>openObservedTiles(match,i,execute);
     const waits=Object.values(player.waits||{}),melds=Object.values(player.melds||{});
-    summary.hidden=!waits.length&&!melds.length;summary.textContent=[waits.length?"待ち "+waits.length+"種"+(player.furiten==="yes"?"（フリテン）":"")+(player.yakuStatus==="no"?"（役なし）":""):"",melds.length?"副露 "+melds.length+"組":""].filter(Boolean).join(" ／ ");
+    summary.hidden=aiHideManual()||!waits.length&&!melds.length;summary.textContent=[waits.length?"待ち "+waits.length+"種"+(player.furiten==="yes"?"（フリテン）":"")+(player.yakuStatus==="no"?"（役なし）":""):"",melds.length?"副露 "+melds.length+"組":""].filter(Boolean).join(" ／ ");
     $("player-cards").appendChild(card);
 
   });
@@ -2271,10 +2276,9 @@ function render() {
 
   // ドラ設定画面
 
-  renderDoraPanel(
-    match,
-    execute
-  );
+  if(aiHideManual()){
+    const panel=$("dora-control-panel");if(panel)panel.hidden=true;
+  }else renderDoraPanel(match,execute);
 
   const total = checkTotalScore(match);
 

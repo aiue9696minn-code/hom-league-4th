@@ -84,3 +84,20 @@ export function verifiedWindKey(linked,dora){
  if(!linked?.key||!/^([東南])[1-4]局$/.test(linked.round)||!Array.isArray(ids)||!ids.length||!Array.isArray(dora)||ids.length!==dora.length||!ids.every((id,i)=>baseTile(id)===baseTile(dora[i])))return null;
  return JSON.stringify([linked.key,linked.round,linked.honba,linked.players.map(p=>[p.id,p.seat]),ids.map(baseTile)]);
 }
+
+// The operator is the authoritative source for round/seat winds in the
+// explicitly linked rehearsal. These fields are independent of the optional
+// manually entered dora indicators; no actual match data is written here.
+export function replayWindSelection(linked,manual,i){
+ const names=["東","南","西","北"];
+ if(!Number.isInteger(i)||i<0||i>3)return null;
+ if(manual&&["東","南"].includes(manual.round)&&names.includes(manual.bottom))
+  return {roundWind:manual.round,seatWind:names[(names.indexOf(manual.bottom)+i)%4],source:"manual"};
+ if(!linked?.key||!/^([東南])[1-4]局$/.test(linked.round)||!Array.isArray(linked.players)||linked.players.length!==4||
+    new Set(linked.players.map(p=>p?.seat)).size!==4||!linked.players.every(p=>names.includes(p?.seat)))return null;
+ return {roundWind:linked.round[0],seatWind:linked.players[i].seat,source:"operator"};
+}
+export function selectReplayRoles(evidence,wind){
+ if(!evidence)return null;
+ return wind?evidence.windCases?.[wind.roundWind+wind.seatWind]??evidence.base:evidence.base;
+}

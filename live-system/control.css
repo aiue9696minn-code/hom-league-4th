@@ -724,3 +724,8 @@ dialog h2 {
 .yaku-options button[data-value="no"].active{background:#55606d;outline-color:#bbc2cc;color:white}
 .table-tab-link{font-size:.85rem;color:#dce8ff;padding:6px 8px;border:1px solid #566984;border-radius:5px}
 .table-tab-link:hover{background:#293d58}
+
+/* Preserve manual recovery in rehearsal; only display-only inputs are hidden. */
+#obs-ai-input-mode[hidden],#dora-control-panel[hidden],.observed-btn[hidden],.observed-card-status[hidden]{display:none!important}
+#obs-ai-input-mode{margin:10px 0;padding:10px 14px}
+#obs-ai-input-mode input{width:auto;margin-right:5px}
