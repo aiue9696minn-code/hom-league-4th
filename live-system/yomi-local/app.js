@@ -33,7 +33,7 @@ function sendRehearsal(data,session=rehearsal){
 }
 function updateRehearsal(result){
  if(!rehearsal)return;
- try{if(result?.frameId&&lastFrame&&!result.meta){lastRecognitionAt=Date.now();recognitionFailed=false;rehearsalData=stabilizer.push(buildRehearsal(result,lastFrame.width));}else{stabilizer.reset();rehearsalData=null;recognitionFailed=false;}}catch{recognitionFailed=true;}
+ try{if(result?.frameId&&lastFrame&&!result.meta){lastRecognitionAt=Date.now();recognitionFailed=false;rehearsalData=stabilizer.push(buildRehearsal(result,lastFrame.width),{allowIncrease:$("allowIncrease").checked});}else{stabilizer.reset();rehearsalData=null;recognitionFailed=false;}}catch{recognitionFailed=true;}
  sendRehearsal(rehearsalData);
 }
 $("mockPlayers").addEventListener("input",()=>{if(rehearsal&&rehearsalData)sendRehearsal(rehearsalData)});
@@ -74,13 +74,16 @@ function show(result,totalMs){lastResult=result;updateRehearsal(result);updateCo
 function stop(){updateRehearsal(null);generation++;clearTimeout(timer);timer=null;controller?.abort();controller=null;if(feed){feed.close();feed=null;}if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;updatePreview();$("share").disabled=false;$("mockFeed").disabled=false;$("liveFeed").disabled=false;$("stop").disabled=true;updateCorrection();}
 function capture(source,width,height){const frame=document.createElement("canvas");const s=Math.min(1,2048/Math.max(width,height));frame.width=Math.max(1,Math.round(width*s));frame.height=Math.max(1,Math.round(height*s));frame.getContext("2d").drawImage(source,0,0,frame.width,frame.height);return frame;}
 async function recognize(frame,token){if(token!==generation)return;controller=new AbortController();const active=controller;const started=performance.now();try{const blob=await new Promise(resolve=>frame.toBlob(resolve,"image/png"));if(token!==generation||!blob)return;const response=await fetch("/api/recognize",{method:"POST",headers:{"Content-Type":"image/png"},body:blob,signal:active.signal});const result=await response.json();if(token!==generation)return;if(response.status===429){say("前の認識が完了するまで待機中…");return;}if(!response.ok)throw Error(result.error||"認識失敗");lastFrame=frame;show(result,performance.now()-started);say(stream&&$("paused").checked?"AI認識を一時停止中（映像は継続）":stream?"観戦画面を連続認識中（本番未反映）":"画像の認識が完了しました（本番未反映）");}catch(e){if(token===generation){lastFrame=frame;lastResult=null;recognitionFailed=true;if(rehearsal)sendRehearsal(rehearsalData);updateCorrection();draw();$("players").replaceChildren();$("dora").replaceChildren();$("actualDora").replaceChildren();$("metrics").textContent="";say(e.message,true);}}finally{if(controller===active)controller=null;sampleSelection();}}
-async function loop(token){if(token!==generation||!stream)return;if($("paused").checked){say("AI認識を一時停止中（映像は継続）");timer=setTimeout(()=>loop(token),300);return;}if(video.videoWidth&&video.videoHeight)await recognize(capture(video,video.videoWidth,video.videoHeight),token);if(token===generation&&stream){
+async function loop(token){if(token!==generation||!stream)return;if($("paused").checked){say("AI認識を一時停止中（映像は継続）");timer=setTimeout(()=>loop(token),300);return;}const frameStarted=performance.now();if(video.videoWidth&&video.videoHeight)await recognize(capture(video,video.videoWidth,video.videoHeight),token);if(token===generation&&stream){
  const normal=Math.max(1,Math.min(10,Number($("interval").value)||3))*1000;
  // Only one quicker verification in an eight-second window, never
  // overlap inference or continuously spin while the game is animating.
- const quick=rehearsalData?.roundPending&&Date.now()-lastQuickRetry>=8000;
+ const quick=(rehearsalData?.roundPending||rehearsalData?.updatePending)&&Date.now()-lastQuickRetry>=8000;
  if(quick)lastQuickRetry=Date.now();
- timer=setTimeout(()=>loop(token),quick?400:normal);
+ // In rehearsal, target the configured start-to-start cadence, with a
+ // minimum rest to avoid running the CPU continuously.
+ const delay=rehearsal?Math.max(1200,normal-(performance.now()-frameStarted)):normal;
+ timer=setTimeout(()=>loop(token),quick?600:delay);
 }}
 $("share").onclick=async()=>{stop();const token=generation;try{if(!navigator.mediaDevices?.getDisplayMedia)throw Error("画面共有はChrome・Edgeの通常タブで開いてください。");const s=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:12,max:15}},audio:false});if(token!==generation){s.getTracks().forEach(t=>t.stop());return;}stream=s;video.srcObject=s;lastFrame=null;lastResult=null;updateCorrection();$("saveFrame").disabled=true;ctx.clearRect(0,0,canvas.width,canvas.height);$("players").replaceChildren();$("dora").replaceChildren();$("actualDora").replaceChildren();$("metrics").textContent="";$("matchData").textContent="";$("paused").checked=false;$("boxes").checked=false;updatePreview();await video.play();if(token!==generation)return;s.getVideoTracks()[0].addEventListener("ended",()=>{if(stream===s){stop();say("共有終了");}},{once:true});$("share").disabled=true;$("stop").disabled=false;say("認識中…");loop(token);}catch(e){if(token===generation){stop();say(e.message,true);}}};
 const sampleSelect=$("correctIndex"),sampleTile=$("correctTile");

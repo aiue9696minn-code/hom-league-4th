@@ -68,7 +68,7 @@ function render(packet,{refresh=false,delayed=false}={}){
  setText($("notice"),delayed?"受信遅延・再接続中":!packet?"認識結果を待機中":packet.stale?"認識更新待ち（前回値）":packet.roundPending?"局切り替え確認中":packet.doraHeld?"ドラ判定保留":packet.countsReady?"未確認枚数の目安（王牌を含む）":packet.countsHeld?"未確認枚数・一部前回値":"未確認枚数は判定保留");
  const dora=packet?.dora??[],key=sig(dora);
  if(refresh||reset||key!==doraKey){
-  $("dora").replaceChildren(...dora.map(id=>art(id)));$("actualDora").replaceChildren(...dora.map(nextDora).filter(Boolean).map(id=>art(id)));doraKey=key;
+  $("actualDora").replaceChildren(...dora.map(nextDora).filter(Boolean).map(id=>art(id)));doraKey=key;
  }
  cards.forEach((c,i)=>{
   const p=packet?.players[i]??{name:names[i],score:null,state:"hold",waits:[],melds:[],held:false};
@@ -89,9 +89,9 @@ function render(packet,{refresh=false,delayed=false}={}){
    }else if(refresh){const tile=art(w.id);entry.tile.replaceWith(tile);entry.tile=tile;}
    // Keep the original tile DOM; only mutate the number that changed.
    if(entry.count!==w.count){
-    const decreased=entry.count!==undefined&&entry.count!==null&&w.count!==null&&w.count<entry.count;
+    const changed=entry.count!==undefined&&entry.count!==null&&w.count!==null&&w.count!==entry.count;
     setText(entry.n,w.count===null?"―":String(w.count));entry.count=w.count;
-    if(decreased&&!refresh&&entry.el.isConnected)animate(entry.n,"count-tick");
+    if(changed&&!refresh&&entry.el.isConnected)animate(entry.n,"count-tick");
    }
      }
   const previousPage=c.pageState;c.pageState=setWaitPage(previousPage,p.waits,performance.now());
@@ -122,6 +122,6 @@ async function poll(){
   if(!keep&&latest){latest=null;last="";}
   if(!lastDelay||!keep)render(latest,{delayed:true});
   lastDelay=true;
- }finally{clearTimeout(timeout);setTimeout(poll,lastDelay?1000:500);}
+ }finally{clearTimeout(timeout);setTimeout(poll,lastDelay?1000:300);}
 }
 poll();
