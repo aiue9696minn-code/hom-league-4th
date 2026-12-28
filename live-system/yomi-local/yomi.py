@@ -1,7 +1,8 @@
 """雀魂の画面から牌を読む。pip install numpy pillow
 tiles(画像のbytes か PIL.Image) -> [{"place": "自分の手牌", "tile": "5p", "name": "五筒", "p": 自信, "quad": 四隅}, ...]
 赤五は 0m 0p 0s、字牌は 1z-7z(東南西北白發中)、読めない牌は None。画面は切り抜かずに渡す。1枚1-3秒。"""
-import io, json, math, os, sys, hashlib
+import io, json, math, os, sys, hashlib, threading, time
+from contextlib import contextmanager
 from collections import OrderedDict
 import numpy as np
 from PIL import Image, ImageOps
@@ -71,7 +72,36 @@ def _look(crops):
     a, p, off = zip(*result)
     return np.asarray(a), np.asarray(p), np.asarray(off)
 
+# Exact camera-coordinate crops are reused only within one recognition
+# request. No pixels are written or retained between frames.
+_CROP_LOCAL=threading.local()
+@contextmanager
+def crop_scope():
+    if getattr(_CROP_LOCAL,"cache",None) is not None:
+        yield
+        return
+    _CROP_LOCAL.cache=OrderedDict()
+    _CROP_LOCAL.images={}
+    try:
+        yield
+    finally:
+        _CROP_LOCAL.cache=None
+        _CROP_LOCAL.images=None
+
 def cut(im, quad):
+    cache=getattr(_CROP_LOCAL,"cache",None)
+    if cache is None:return _cut_uncached(im,quad)
+    key=(id(im),np.asarray(quad,dtype=np.float64).tobytes())
+    if key in cache:
+        cache.move_to_end(key)
+        return cache[key]
+    result=_cut_uncached(im,quad)
+    _CROP_LOCAL.images[id(im)]=im
+    cache[key]=result
+    if len(cache)>256:cache.popitem(last=False)
+    return result
+
+def _cut_uncached(im, quad):
     w, h, m = (48, 64, 0.1)
     a, b = (w * m / (1 + 2 * m), h * m / (1 + 2 * m))
     A, B = ([], [])
@@ -80,7 +110,13 @@ def cut(im, quad):
         B += [u, v]
     c = np.linalg.solve(np.array(A, float), np.array(B, float))
     q = np.asarray(im.transform((w, h), Image.PERSPECTIVE, tuple(c), Image.BILINEAR), np.uint8)
-    return q.reshape(32, 2, 24, 2, 3).mean((1, 3))
+    # 2x2 box reduction on 8-bit RGB. Each sum fits in uint16,
+    # and multiplying by 0.25 gives exactly the original float64 mean.
+    total=q[::2,::2].astype(np.uint16)
+    total+=q[1::2,::2]
+    total+=q[::2,1::2]
+    total+=q[1::2,1::2]
+    return total.astype(np.float64)*.25
 
 def shift(q, du, dv):
     q, o = (np.asarray(q, float), [])
@@ -608,10 +644,13 @@ def four(tiles):
             out[i] = (out[i][0], None, *out[i][2:])
     return out
 
-def read_table(im):
+def read_table(im, profile=None):
+    scan_start=time.perf_counter()
     s = min(im.height / 1080, im.width / 1920)
     tb = Table(im, s, im.width / 2, (im.height - 1080 * s) / 2)
     own, groups = (own_hand(tb), table_groups(tb))
+    if profile is not None:profile["scanMs"]=round((time.perf_counter()-scan_start)*1000)
+    recover_start=time.perf_counter()
     if sum((p >= SURE for _, p, _ in own)) < max(1, len(own) - 1):
         boxes = read(im)
         if boxes:
@@ -626,10 +665,13 @@ def read_table(im):
             own = [(t, p, box_quad(*b)) for b, t, p in boxes]
     recover_top_hand(tb, groups)
     recover_small_hands(tb, groups)
+    if profile is not None:profile["recoveryMs"]=round((time.perf_counter()-recover_start)*1000)
+    dora_start=time.perf_counter()
     out = [('自分の手牌', t if p >= SURE else None, p, q, {}) for t, p, q in own]
     left, right = (max(0.0, tb.cx - 1280 * s), min(im.width, tb.cx + 1280 * s))
     dora = read_dora(tb,left,left+460*s)
     groups.append(('ドラ表示', dora))
+    if profile is not None:profile["doraMs"]=round((time.perf_counter()-dora_start)*1000)
     # Waits are calculated from recognized hands, not the truncated game label.
     for place, got in groups:
         i=0
@@ -660,10 +702,10 @@ def prepare(data):
     im.thumbnail((MAX_SIDE,MAX_SIDE),Image.LANCZOS)
     return im,full
 
-def tiles_prepared(im,full,content=None,offset=None):
+def tiles_prepared(im,full,content=None,offset=None,profile=None):
     if content is None:content,offset=window_content(im)
     k=full/im.width
-    return [{'place': place, 'tile': t, 'name': name(t) if t else None, 'p': round(float(p), 3), 'quad': ((np.array(q)+np.array([0,offset])) * k).round(1).tolist(), **meta} for place,t,p,q,meta in read_table(content)]
+    return [{'place': place, 'tile': t, 'name': name(t) if t else None, 'p': round(float(p), 3), 'quad': ((np.array(q)+np.array([0,offset])) * k).round(1).tolist(), **meta} for place,t,p,q,meta in read_table(content,profile)]
 
 def tiles(data):
     im,full=prepare(data)

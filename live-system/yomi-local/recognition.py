@@ -1,5 +1,6 @@
 """Conservative recheck of borderline detections using the fitted quadrilateral."""
 from collections import Counter
+import time
 import yomi
 import numpy as np
 
@@ -10,18 +11,27 @@ def read(data):
     im,full=yomi.prepare(data)
     return read_prepared(im,full)
 
-def read_prepared(im,full,content=None,offset=None):
-    rows=yomi.tiles_prepared(im,full,content,offset)
+def read_prepared(im,full,content=None,offset=None,profile=None):
+    with yomi.crop_scope():
+        return _read_prepared(im,full,content,offset,profile)
+
+def _read_prepared(im,full,content=None,offset=None,profile=None):
+    rows=yomi.tiles_prepared(im,full,content,offset,profile)
+    recheck_start=time.perf_counter()
     pending=[r for r in rows if r["tile"] is None and not r.get("concealedBack") and (.65<=r["p"]<yomi.SURE or (r["place"].endswith("河") and .45<=r["p"]<yomi.SURE))]
-    if not pending:return rows
+    if not pending:
+        if profile is not None:profile["recheckMs"]=0
+        return rows
     scale=im.width/full
     # Do not reclassify rows suppressed by the original count check (p >= SURE).
     physical=[r for r in rows if not r["place"].endswith("待ち") and r["tile"]]
     counts=Counter(base(r["tile"]) for r in physical)
     reds=Counter(r["tile"] for r in physical if r["tile"].startswith("0"))
-    for r in pending:
-        quad=[[x*scale,y*scale] for x,y in r["quad"]]
-        t,p,_=yomi.fit(im,[quad])[0]
+    quads=[[[x*scale,y*scale] for x,y in r["quad"]] for r in pending]
+    # Batch the same crops, preserve the original sequential conflict checks.
+    checked=[]
+    for i in range(0,len(quads),16):checked.extend(yomi.fit(im,quads[i:i+16]))
+    for r,quad,(t,p,_) in zip(pending,quads,checked):
         blank=False
         if t=="5z" and p>=.5 and (r["place"].endswith("河") or r["place"].endswith("手牌")):
             a=yomi.cut(im,quad)[4:28,3:21]
@@ -48,4 +58,5 @@ def read_prepared(im,full,content=None,offset=None):
         if physical_tile:
             counts[base(t)]+=1
             if t.startswith("0"):reds[t]+=1
+    if profile is not None:profile["recheckMs"]=round((time.perf_counter()-recheck_start)*1000)
     return rows

@@ -187,6 +187,7 @@ class Handler(BaseHTTPRequestHandler):
             if SAMPLE_BANK is None:SAMPLE_BANK=samples.load(SAMPLE_PATH)
             cache_kind=None
             read_ms=0
+            profile={}
             if digest==LAST_DIGEST:
                 result=LAST_RESULT
                 cache_kind="image"
@@ -206,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
                     cache_kind="playfield"
                 else:
                     read_start=time.perf_counter()
-                    result=recognition.read_prepared(im,full,content,offset)
+                    result=recognition.read_prepared(im,full,content,offset,profile)
                     read_ms=round((time.perf_counter()-read_start)*1000)
                 crops=samples.fingerprints_prepared(im,full,result)
                 LAST_DIGEST,LAST_RESULT,LAST_CROPS=digest,result,crops
@@ -215,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
                 while len(REPLAY_CACHE)>REPLAY_CACHE_LIMIT:REPLAY_CACHE.popitem(last=False)
             tiles=samples.apply(result,LAST_CROPS,SAMPLE_BANK)
             elapsed=round((time.perf_counter()-start)*1000)
-            self.json(200,{"tiles":tiles,"elapsedMs":elapsed,"timing":{"readMs":read_ms,"otherMs":max(0,elapsed-read_ms)},"cached":bool(cache_kind),"cacheKind":cache_kind,"frameId":digest.hex(),"sampleCount":len(SAMPLE_BANK)})
+            self.json(200,{"tiles":tiles,"elapsedMs":elapsed,"timing":{"readMs":read_ms,"otherMs":max(0,elapsed-read_ms),**profile},"cached":bool(cache_kind),"cacheKind":cache_kind,"frameId":digest.hex(),"sampleCount":len(SAMPLE_BANK)})
 
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -279,11 +280,11 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs","/api/rehearsal"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8782)
+    parser.add_argument("--port",type=int,default=8783)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.20 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.21 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()
