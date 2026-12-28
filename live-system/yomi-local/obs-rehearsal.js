@@ -160,7 +160,8 @@ function render(packet,{refresh=false,delayed=false}={}){
   if(!activeEvent)displayScore(c,p.score);
   if(!activeEvent&&!reset&&!refresh&&c.previousScore!==null&&p.score!==null&&p.score!==c.previousScore&&samePlayer)animate(c.score,"score-tick");c.previousScore=p.score;
   const furiten=p.waits.length>0&&p.furiten==="yes"&&!p.waitHeld&&!delayed&&!packet?.stale;
-  const noYaku=p.waits.length>0&&p.yakuStatus==="no"&&!p.waitHeld&&!delayed&&!packet?.stale;
+  const rolesVisible=!p.waitHeld&&!delayed&&!packet?.stale;
+  const noYaku=p.waits.length>0&&p.yakuStatus==="no"&&rolesVisible;
   c.wait.classList.toggle("furiten",furiten);c.wait.classList.toggle("no-yaku",noYaku);
   setText(c.label,p.waits.length?(furiten&&noYaku?"フリテン\n役なし":furiten?"フリテン":noYaku?"役なし":"待ち"):"");c.wait.classList.toggle("held",!!(p.waitHeld&&p.state==="hold"));
   c.card.classList.toggle("stale",delayed||!!packet?.stale);
@@ -175,6 +176,8 @@ function render(packet,{refresh=false,delayed=false}={}){
     el.dataset.tileId=w.id;el.append(tile,n);entry={el,n,tile,count:undefined};c.waitNodes.set(w.id,entry);
     
    }else if(refresh){const tile=art(w.id);entry.tile.replaceWith(tile);entry.tile=tile;}
+   entry.el.classList.toggle("no-yaku",rolesVisible&&(noYaku||w.role==="no"));
+   entry.el.title=rolesVisible&&w.role==="no"?"通常役なし（偶然役は未判定）":"";
    // Keep the original tile DOM; only mutate the number that changed.
    if(entry.count!==w.count){
     const changed=entry.count!==undefined&&entry.count!==null&&w.count!==null&&w.count!==entry.count;

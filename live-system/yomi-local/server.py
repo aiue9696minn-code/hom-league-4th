@@ -39,6 +39,7 @@ ASSETS.update({"/obs-mock":("obs-mock.html","text/html; charset=utf-8"),"/obs-mo
 ASSETS.update({"/obs-rehearsal":("obs-rehearsal.html","text/html; charset=utf-8"),"/obs-rehearsal.js":("obs-rehearsal.js","text/javascript; charset=utf-8"),"/rehearsal.js":("rehearsal.js","text/javascript; charset=utf-8"),"/tile-art.js":("tile-art.js","text/javascript; charset=utf-8"),"/wait-pages.js":("wait-pages.js","text/javascript; charset=utf-8")})
 ASSETS["/yaku-display.js"]=("yaku-display.js","text/javascript; charset=utf-8")
 ASSETS["/yaku-data.js"]=("yaku-data.js","text/javascript; charset=utf-8")
+ASSETS["/replay-yaku.js"]=("replay-yaku.js","text/javascript; charset=utf-8")
 ASSETS["/presentation-timing.js"]=("presentation-timing.js","text/javascript; charset=utf-8")
 ASSETS["/league-logo.png"]=("league-logo.png","image/png")
 ASSETS["/rehearsal-metadata.js"]=("rehearsal-metadata.js","text/javascript; charset=utf-8")
@@ -91,6 +92,7 @@ def valid_snapshot(data):
         if not isinstance(waits,list) or len(waits)>13 or not isinstance(melds,list) or len(melds)>4:return False
         for w in waits:
             if not isinstance(w,dict) or not tile(w.get("id")) or w["id"].startswith("0"):return False
+            if w.get("role","unknown") not in ("yes","no","unknown"):return False
             n=w.get("count")
             if n is not None and (not (data["countsReady"] or data["countsHeld"]) or type(n) is not int or not 0<=n<=4):return False
         for g in melds:
@@ -339,11 +341,11 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs","/api/rehearsal"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8790)
+    parser.add_argument("--port",type=int,default=8791)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.28 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.29 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()

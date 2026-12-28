@@ -1,3 +1,4 @@
+import {summarizeRoles,verifiedWindKey} from "./replay-yaku.js";
 import {rehearsalMetadataURL,normalizeMetadata,mapMetadata,linkedWaitStatus} from "./rehearsal-metadata.js";
 import {buildRehearsal,createRehearsalStabilizer} from "./rehearsal.js";
 import {inferSeat,POSITIONS,SEATS,nextDora} from "./analysis.js";
@@ -90,12 +91,24 @@ function presentation(data){
  if(!data){settings.forEach(f=>{f.noYaku.checked=false;f.noYaku.disabled=true;f.roleKey=null;});return null;}
  const stale=recognitionFailed||!!(stream&&!$("paused").checked&&Date.now()-lastRecognitionAt>15000);
  const linked=metaSession?mapMetadata(meta,$("metadataBottom").value):null;
+ const windKey=!data.doraHeld&&!data.roundPending?verifiedWindKey(linked,data.dora):null;
  return {...data,stale,metadata:linked?{key:linked.key,round:linked.round,honba:linked.honba,sticks:linked.sticks,event:linked.event}:null,metadataPending:!!metaSession&&!linked,players:data.players.map((p,i)=>{
   const override=syncRole(i,data,linked);
-  if(linked){const m=linked.players[i],status=linkedWaitStatus(p,m);return {...p,id:m.id,team:m.team,teamColor:m.teamColor,name:m.name,score:m.score,seat:m.seat,riichi:m.riichi,open:m.open,...status,yakuStatus:override?"no":status.yakuStatus};}
-  if(metaSession)return {...p,team:"",score:null};
+  const {autoRoles,...display}=p;
+  const m=linked?.players[i],status=m?linkedWaitStatus(p,m):{furiten:p.furiten??"unknown",yakuStatus:"unknown"};
+  const auto=!stale&&!p.waitHeld&&!data.roundPending&&p.state==="ready"?autoRoles:null;
+  const roles=auto?.contextual&&windKey&&auto.windKey===windKey?auto.contextual:auto?.base;
+  let waits=p.waits.map(w=>({...w,role:roles?.[w.id]??"unknown"}));
+  const summary=summarizeRoles(waits);
+  if(m?.riichi)waits=waits.map(w=>({...w,role:"yes"}));
+  else if(override||status.yakuStatus==="no")waits=waits.map(w=>({...w,role:"no"}));
+  else if(status.yakuStatus==="yes"&&summary==="no")waits=waits.map(w=>({...w,role:"unknown"}));
+  const yakuStatus=m?.riichi&&waits.length?"yes":override?"no":status.yakuStatus!=="unknown"?status.yakuStatus:summarizeRoles(waits);
+  const annotated={...display,waits,furiten:status.furiten,yakuStatus};
+  if(m)return {...annotated,id:m.id,team:m.team,teamColor:m.teamColor,name:m.name,score:m.score,seat:m.seat,riichi:m.riichi,open:m.open};
+  if(metaSession)return {...annotated,team:"",score:null};
   const field=settings[i],v=field.score.value,n=Number(v);
-  return {...p,yakuStatus:override?"no":"unknown",team:field.team.value.trim(),name:field.name.value.trim()||p.name,score:v!==""&&Number.isInteger(n)&&n>=-200000&&n<=200000?n:null};
+  return {...annotated,team:field.team.value.trim(),name:field.name.value.trim()||p.name,score:v!==""&&Number.isInteger(n)&&n>=-200000&&n<=200000?n:null};
  })};
 }
 function sendRehearsal(data,session=rehearsal){
@@ -109,7 +122,7 @@ function sendRehearsal(data,session=rehearsal){
 }
 function updateRehearsal(result,seatData=null){
  if(!rehearsal)return;
- try{if(result?.frameId&&lastFrame&&!result.meta){lastRecognitionAt=Date.now();recognitionFailed=false;rehearsalData=stabilizer.push(buildRehearsal(result,lastFrame.width,seatData),{allowIncrease:$("allowIncrease").checked});}else{stabilizer.reset();rehearsalData=null;recognitionFailed=false;}}catch{recognitionFailed=true;}
+ try{if(result?.frameId&&lastFrame&&!result.meta){lastRecognitionAt=Date.now();recognitionFailed=false;rehearsalData=stabilizer.push(buildRehearsal(result,lastFrame.width,seatData,metaSession?mapMetadata(meta,$("metadataBottom").value):null),{allowIncrease:$("allowIncrease").checked});}else{stabilizer.reset();rehearsalData=null;recognitionFailed=false;}}catch{recognitionFailed=true;}
  sendRehearsal(rehearsalData);
 }
 $("mockPlayers").addEventListener("input",()=>{if(rehearsal&&rehearsalData)sendRehearsal(rehearsalData)});

@@ -1,15 +1,17 @@
 // Four-player replay-only display. Counts are *unseen* copies, not live wall tiles.
 import {inferSeat,splitMelds,SEATS} from "./analysis.js";
+import {classifyReplayWaits,verifiedWindKey} from "./replay-yaku.js";
 import {TILE_TYPES,baseTile} from "./observed-tiles.js";
 const valid=r=>TILE_TYPES.includes(baseTile(r.tile))&&Number(r.p)>=.8;
 const strong=r=>valid(r)&&Number(r.p)>=.9;
-export function buildRehearsal(result,width=0,seatData=null){
+export function buildRehearsal(result,width=0,seatData=null,linked=null){
  const rows=result.tiles, data=seatData??SEATS.map(s=>inferSeat(rows,s,result.explicitMelds?.[s]??null));
  const fourSeats=data.every(d=>d.hand.length>0);
  const dora=rows.filter(r=>r.place==="ドラ表示");
  const physical=rows.filter(r=>r.place==="ドラ表示"||SEATS.some(s=>["の手牌","の鳴き","の河"].some(t=>r.place===s+t)));
  const count=new Map(TILE_TYPES.map(t=>[t,0]));
  for(const r of physical)if(valid(r))count.set(baseTile(r.tile),count.get(baseTile(r.tile))+1);
+ const windKey=dora.length&&dora.every(strong)?verifiedWindKey(linked,dora.map(r=>r.tile)):null;
  const ready=width>=900&&dora.length>=1&&dora.length<=5&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0)&&data.every(d=>["ready","drawn"].includes(d.state))&&data.filter(d=>d.state==="drawn").length<=1&&physical.every(valid)&&[...count.values()].every(n=>n<=4)&&!result.meta?.roundFinished&&!result.meta?.waitsHold;
  return {doraTailClosed:width>=900&&dora.length>=1&&dora.length<=4&&dora.every(strong)&&dora.at(-1)?.doraTailClosed===true,countsReady:ready,strongCounts:ready&&physical.every(strong),strongDora:dora.length>0&&dora.every(strong),doraComplete:dora.length>=1&&dora.length<=5&&dora.every(valid)&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0),riverSizes:data.map(d=>d.river.length),active:fourSeats&&width>=900&&data.every(d=>["ready","drawn"].includes(d.state)),dora:dora.filter(valid).map(r=>r.tile),players:data.map((d,i)=>{
   const state=!fourSeats||width<750||result.meta?.roundFinished||result.meta?.waitsHold?"hold":d.state;
@@ -19,12 +21,22 @@ export function buildRehearsal(result,width=0,seatData=null){
   const verifiedLayout=fourSeats&&width>=900&&state!=="hold"&&[...d.hand,...d.rawMeld].every(valid);
   const confirmedOpen=width>=900&&fourSeats?visibleOpenMelds(d.rawMeld,d.hand.length):[];
   const strongMelds=verifiedLayout&&d.rawMeld.every(strong);
-  return {confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,concealedIds:verifiedLayout?d.hand.map(r=>baseTile(r.tile)):[],
+  let roleEvidence=null;
+  // Four equal visible tiles without sideways/back marks may be an ambiguous kan.
+  const uncertainOnlyKan=d.melds.some(g=>g.type==="daiminkan")&&!d.melds.some(g=>["chi","pon","kakan"].includes(g.type)||g.type==="daiminkan"&&(result.explicitMelds?.[SEATS[i]]||g.observedRows?.some(r=>r.calledSideways)));
+  if(verifiedLayout&&state==="ready"&&d.waits.length&&!uncertainOnlyKan){
+   const ids=d.hand.map(r=>r.tile);
+   const base=classifyReplayWaits(ids,d.melds,d.waits);
+   const contextual=windKey&&Object.values(base).includes("unknown")?classifyReplayWaits(ids,d.melds,d.waits,{roundWind:linked.round[0],seatWind:linked.players[i].seat}):null;
+   roleEvidence={base,contextual,windKey:contextual?windKey:null};
+  }
+  return {confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,roleEvidence,concealedIds:verifiedLayout?d.hand.map(r=>baseTile(r.tile)):[],
    openPending:width>=900&&fourSeats&&state==="hold"&&d.rawMeld.length>confirmedAnkan.length*4+confirmedOpen.length*3,
    ankanPending:width>=900&&fourSeats&&d.rawMeld.some(r=>r.concealedBack)&&confirmedAnkan.length*2<d.rawMeld.filter(r=>r.concealedBack).length,
    name:result.meta?.players[SEATS[i]]?.name??["下側選手","右側選手","上側選手","左側選手"][i],
    score:result.meta?.players[SEATS[i]]?.score??null,state,strongHand:fourSeats&&width>=900&&state!=="hold"&&[...d.hand,...d.rawMeld].every(strong),
    furiten:state==="ready"&&d.furiten==="discard"&&d.river.some(r=>strong(r)&&d.waits.includes(baseTile(r.tile)))?"yes":"unknown",
+   furitenCandidate:state==="ready"&&d.furiten==="discard"?d.river.filter(r=>valid(r)&&d.waits.includes(baseTile(r.tile))).map(r=>baseTile(r.tile)).sort():[] ,
    waits:state==="ready"?d.waits.map(id=>({id,count:ready?4-count.get(id):null})):[],
    melds:state!=="hold"?d.melds.map(g=>displayMeld(g,!!result.explicitMelds?.[SEATS[i]])):[]};
  })};
@@ -122,8 +134,8 @@ function returnedToHand(missing,fresh,ids){
 // manual sample correction. Never infer a new meld from incomplete frames.
 export function createRehearsalStabilizer(){
  let previous=null,rivers=null,resetCandidate=0,epoch=0;
- let waitsPending=[],meldPending=[],rewindPending=[],doraPending=null,seekDoraPending=null,countsPending=new Map(),confirmedCounts=new Map();
- function reset(){previous=null;rivers=null;resetCandidate=0;waitsPending=[];meldPending=[];rewindPending=[];doraPending=null;seekDoraPending=null;countsPending.clear();confirmedCounts.clear();epoch++;}
+ let waitsPending=[],meldPending=[],rewindPending=[],rolePending=[],furitenPending=[],doraPending=null,seekDoraPending=null,countsPending=new Map(),confirmedCounts=new Map();
+ function reset(){previous=null;rivers=null;resetCandidate=0;waitsPending=[];meldPending=[];rewindPending=[];rolePending=[];furitenPending=[];doraPending=null;seekDoraPending=null;countsPending.clear();confirmedCounts.clear();epoch++;}
  function confirm(pending,i,value){
   const key=sig(value),p=pending[i];pending[i]={key,n:p?.key===key?p.n+1:1};return pending[i].n>=2;
  }
@@ -177,7 +189,7 @@ export function createRehearsalStabilizer(){
   }else if(closedTailRewind||(raw.active&&raw.doraComplete))seekDoraPending=null;
   function pendingRound(){
    return {...previous,dora:[],doraHeld:true,roundPending:true,updatePending:true,countsReady:false,countsHeld:true,
-    players:previous.players.map(p=>({...p,waits:[],melds:[],furiten:"unknown",held:true,waitHeld:false,state:"hold"}))};
+    players:previous.players.map(p=>({...p,waits:[],melds:[],autoRoles:null,furiten:"unknown",held:true,waitHeld:false,state:"hold"}))};
   }
   if(raw.active&&rivers){
    const drops=raw.riverSizes.map((n,i)=>rivers[i]-n);
@@ -242,7 +254,20 @@ export function createRehearsalStabilizer(){
    if(newDirect&&(p.state!=="ready"||waitHeld)){waits=[];waitHeld=false;held=true;}
    waits=waits.map(w=>({id:w.id,count:confirmedCounts.get(w.id)??null}));
    if(held&&waits.length)heldCounts=true;
-   const {strongHand,confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,concealedIds,ankanPending,openPending,...display}=p;return {...display,furiten:!waitHeld&&p.state==="ready"?p.furiten:"unknown",waits,melds,held,waitHeld};
+   let autoRoles=null;
+   const roleMatch=p.state==="ready"&&!waitHeld&&p.roleEvidence&&sameWait(waits,p.waits)&&sig(melds.map(groupKey).sort())===sig(p.melds.map(groupKey).sort());
+   if(roleMatch){
+    const key=[p.concealedIds.slice().sort(),p.melds.map(groupKey).sort(),p.roleEvidence];
+    const stable=confirm(rolePending,i,key);
+    if(p.strongHand||stable)autoRoles=p.roleEvidence;
+    else updatePending=true;
+   }else rolePending[i]=null;
+   let furiten="unknown";
+   if(!waitHeld&&p.state==="ready"&&sameWait(waits,p.waits)&&p.furitenCandidate?.length){
+    const repeat=confirm(furitenPending,i,[p.waits.map(w=>w.id),p.furitenCandidate]);
+    if(p.furiten==="yes"||repeat)furiten="yes";else updatePending=true;
+   }else furitenPending[i]=null;
+   const {strongHand,confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,concealedIds,ankanPending,openPending,roleEvidence,furitenCandidate,...display}=p;return {...display,autoRoles,furiten,waits,melds,held,waitHeld};
   });
   let dora=old?.dora??[],doraHeld=false;
   if((raw.doraComplete||raw.doraTailClosed)&&raw.dora.length){
