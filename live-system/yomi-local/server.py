@@ -7,6 +7,7 @@ for variable in ("OPENBLAS_NUM_THREADS","OMP_NUM_THREADS","MKL_NUM_THREADS","BLI
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from collections import OrderedDict
+from PIL import Image
 import json, threading, time, webbrowser, argparse, hashlib, copy, re
 from urllib.parse import urlsplit, parse_qs
 import recognition
@@ -15,6 +16,8 @@ import yomi
 
 HERE=Path(__file__).resolve().parent
 MAX_UPLOAD=12*1024*1024
+MAX_RAW_SIDE=2048
+MAX_RAW_UPLOAD=MAX_RAW_SIDE*MAX_RAW_SIDE*4
 LOCK=threading.Lock()
 LAST_DIGEST=None
 LAST_CONTENT=None
@@ -173,17 +176,33 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path=="/api/rehearsal":return self.rehearsal_post()
         if self.path=="/api/correct":return self.correct()
         if self.path!="/api/recognize":return self.json(404,{"error":"Not found"})
-        if self.headers.get("Content-Type","").split(";")[0] not in {"image/jpeg","image/png","image/webp"}:return self.json(415,{"error":"JPEG・PNG・WEBPのみ対応"})
+        content_type=self.headers.get("Content-Type","").split(";")[0]
+        is_raw=content_type=="application/octet-stream"
+        if not is_raw and content_type not in {"image/jpeg","image/png","image/webp"}:return self.json(415,{"error":"画像またはRGBA形式のみ対応"})
         try: length=int(self.headers.get("Content-Length","0"))
         except ValueError: return self.json(400,{"error":"Invalid length"})
-        if length<1 or length>MAX_UPLOAD:return self.json(413,{"error":"画像は12MB以下にしてください"})
+        raw_size=None
+        if is_raw:
+            try:
+                width=int(self.headers.get("X-Frame-Width","0"))
+                height=int(self.headers.get("X-Frame-Height","0"))
+            except ValueError:return self.json(400,{"error":"Invalid frame size"})
+            if not (1<=width<=MAX_RAW_SIDE and 1<=height<=MAX_RAW_SIDE and length==width*height*4 and length<=MAX_RAW_UPLOAD):
+                return self.json(400,{"error":"RGBA画像のサイズが不正です"})
+            raw_size=(width,height)
+        elif length<1 or length>MAX_UPLOAD:return self.json(413,{"error":"画像は12MB以下にしてください"})
         if not LOCK.acquire(blocking=False):return self.json(429,{"error":"認識処理中です"})
         try:
             self.connection.settimeout(15)
+            receive_start=time.perf_counter()
             data=self.rfile.read(length)
+            receive_ms=round((time.perf_counter()-receive_start)*1000)
             if len(data)!=length: raise ValueError("Incomplete image")
             start=time.perf_counter()
-            digest=hashlib.sha256(data).digest()
+            hasher=hashlib.sha256()
+            if is_raw:hasher.update(f"RGBA:{width}x{height}:".encode("ascii"))
+            hasher.update(data)
+            digest=hasher.digest()
             if SAMPLE_BANK is None:SAMPLE_BANK=samples.load(SAMPLE_PATH)
             cache_kind=None
             read_ms=0
@@ -198,7 +217,7 @@ class Handler(BaseHTTPRequestHandler):
                 REPLAY_CACHE.move_to_end(digest)
                 cache_kind="replay"
             else:
-                im,full=yomi.prepare(data)
+                im,full=yomi.prepare(Image.frombytes("RGBA",raw_size,data) if is_raw else data)
                 content,offset=yomi.window_content(im)
                 geometry=(full,im.width,im.height,offset,content.width,content.height)
                 signature=hashlib.sha256(content.tobytes()).digest()
@@ -216,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
                 while len(REPLAY_CACHE)>REPLAY_CACHE_LIMIT:REPLAY_CACHE.popitem(last=False)
             tiles=samples.apply(result,LAST_CROPS,SAMPLE_BANK)
             elapsed=round((time.perf_counter()-start)*1000)
-            self.json(200,{"tiles":tiles,"elapsedMs":elapsed,"timing":{"readMs":read_ms,"otherMs":max(0,elapsed-read_ms),**profile},"cached":bool(cache_kind),"cacheKind":cache_kind,"frameId":digest.hex(),"sampleCount":len(SAMPLE_BANK)})
+            self.json(200,{"tiles":tiles,"elapsedMs":elapsed,"timing":{"readMs":read_ms,"otherMs":max(0,elapsed-read_ms),"receiveMs":receive_ms,**profile},"cached":bool(cache_kind),"cacheKind":cache_kind,"frameId":digest.hex(),"sampleCount":len(SAMPLE_BANK)})
 
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -280,11 +299,11 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs","/api/rehearsal"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8784)
+    parser.add_argument("--port",type=int,default=8785)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.22 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.23 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()
