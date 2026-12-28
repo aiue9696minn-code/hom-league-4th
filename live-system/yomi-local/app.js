@@ -32,6 +32,7 @@ async function pollMetadata(session){
  if(metaSession!==session||rehearsal!==session.rehearsal)return;
  const ctrl=new AbortController();metaController=ctrl;
  const timeout=setTimeout(()=>ctrl.abort(),6000);
+ const before=JSON.stringify(meta);
  try{
   const r=await fetch(rehearsalMetadataURL(session.rehearsal.table),{method:"GET",cache:"no-store",credentials:"omit",signal:ctrl.signal,referrerPolicy:"no-referrer"});
   if(!r.ok)throw Error(r.status===401||r.status===403?"読み取り権限なし":"通信エラー");
@@ -50,8 +51,8 @@ async function pollMetadata(session){
  }finally{
   clearTimeout(timeout);
   if(metaSession===session){
-   metaController=null;sendRehearsal(rehearsalData);
-   metaTimer=setTimeout(()=>pollMetadata(session),2000);
+   metaController=null;if(before!==JSON.stringify(meta))sendRehearsal(rehearsalData);
+   metaTimer=setTimeout(()=>pollMetadata(session),1000);
   }
  }
 }
@@ -86,9 +87,9 @@ function sendRehearsal(data,session=rehearsal){
  .catch(()=>{if(rehearsal===session&&seq===rehearsalSeq)$("rehearsalStatus").textContent="模擬連携・再接続中…";})
  .finally(()=>clearTimeout(timeout));
 }
-function updateRehearsal(result){
+function updateRehearsal(result,seatData=null){
  if(!rehearsal)return;
- try{if(result?.frameId&&lastFrame&&!result.meta){lastRecognitionAt=Date.now();recognitionFailed=false;rehearsalData=stabilizer.push(buildRehearsal(result,lastFrame.width),{allowIncrease:$("allowIncrease").checked});}else{stabilizer.reset();rehearsalData=null;recognitionFailed=false;}}catch{recognitionFailed=true;}
+ try{if(result?.frameId&&lastFrame&&!result.meta){lastRecognitionAt=Date.now();recognitionFailed=false;rehearsalData=stabilizer.push(buildRehearsal(result,lastFrame.width,seatData),{allowIncrease:$("allowIncrease").checked});}else{stabilizer.reset();rehearsalData=null;recognitionFailed=false;}}catch{recognitionFailed=true;}
  sendRehearsal(rehearsalData);
 }
 $("mockPlayers").addEventListener("input",()=>{if(rehearsal&&rehearsalData)sendRehearsal(rehearsalData)});
@@ -119,8 +120,8 @@ function updatePreview(){
 function draw(){if(canvas.hidden||!lastFrame)return;canvas.width=lastFrame.width;canvas.height=lastFrame.height;ctx.drawImage(lastFrame,0,0);if(!lastResult)return;const size=Math.max(11,Math.round(canvas.width/118));ctx.font="bold "+size+"px sans-serif";ctx.lineWidth=Math.max(1,canvas.width/1100);
  for(const r of lastResult.tiles){if(!r.quad?.length)continue;const p=r.quad[0];ctx.beginPath();for(const [i,q] of r.quad.entries())i?ctx.lineTo(...q):ctx.moveTo(...q);ctx.closePath();ctx.strokeStyle=r.tile?"#f5d27c":"#ff9292";ctx.stroke();const t=r.tile?(r.concealedBack?"裏："+label(r.tile):label(r.tile))+(r.manual?" ✓":""):"? "+Math.round(r.p*100)+"%";const w=ctx.measureText(t).width+6;const x=Math.min(canvas.width-w,Math.max(0,p[0])),y=Math.max(size+4,p[1]);ctx.fillStyle="#07111fe8";ctx.fillRect(x,y-size-4,w,size+5);ctx.fillStyle=r.tile?"#f5d27c":"#ff9292";ctx.fillText(t,x+3,y-2);}
 }
-function show(result,totalMs){lastResult=result;updateRehearsal(result);updateCorrection();$("saveFrame").disabled=!lastFrame;draw();const rows=result.tiles,known=rows.filter(r=>r.tile).length;$("matchData").textContent=result.meta?result.meta.table+"卓 ｜ "+result.meta.round+" "+result.meta.honba+"本場 ｜ 供託"+result.meta.riichiSticks+"本"+(result.meta.left!==null&&result.meta.left!==undefined?" ｜ 残り"+result.meta.left+"枚":""):"";$("metrics").textContent=result.source==="kansen-stream"?result.meta.feedLabel+" ｜ 受信 "+result.meta.received+"（本番未反映）":result.source==="kansen-json"?"観戦JSON（ねぐBot形式 / ファイル読込・本番未反映）":result.source==="authorized-json"?"データ連携テスト（JSON / 雀魂API未接続）":"認識 "+known+" / "+rows.length+" 件 ｜ "+lastFrame.width+"×"+lastFrame.height+" ｜ AI "+(result.elapsedMs/1000).toFixed(2)+"秒 ｜ 画像取得から結果まで "+(totalMs/1000).toFixed(2)+"秒 ｜ 画像作成・通信等 "+(Math.max(0,totalMs-result.elapsedMs)/1000).toFixed(2)+"秒"+(result.cacheKind==="playfield"?"（対局映像再利用）":result.cached?"（同一画像）":"")+(lastFrame.width<900?" ｜ 低解像度：scrcpyウィンドウを拡大してください":"");$("dora").replaceChildren(...rows.filter(r=>r.place==="ドラ表示").map(r=>tile(r.tile,r.p,r.manual)));$("actualDora").replaceChildren(...rows.filter(r=>r.place==="ドラ表示").map(r=>tile(nextDora(r.tile))));const frag=document.createDocumentFragment();
- SEATS.forEach((seat,i)=>{const data=inferSeat(rows,seat,result.explicitMelds?.[seat]??null),card=document.createElement("article");card.className="player";const title=document.createElement("strong");title.textContent=POSITIONS[i]+"選手"+(result.meta?.players[seat]?" ｜ "+result.meta.players[seat].name+" "+result.meta.players[seat].score.toLocaleString()+"点":"");card.append(title);row(card,"手牌 "+data.hand.length+"枚",data.hand);if(result.explicitMelds?.[seat]){for(const g of result.explicitMelds[seat])row(card,MELD_LABELS[g.type],g.tiles);if(!result.explicitMelds[seat].length)row(card,"副露 0組",[])}else if(data.melds.length){for(const g of data.melds)row(card,g.type==="daiminkan"?"槓（種類未確定）":MELD_LABELS[g.type],g.observedRows??g.tiles);}else{
+function show(result,totalMs){lastResult=result;const seatData=SEATS.map(s=>inferSeat(result.tiles,s,result.explicitMelds?.[s]??null));updateRehearsal(result,seatData);updateCorrection();$("saveFrame").disabled=!lastFrame;draw();const rows=result.tiles,known=rows.filter(r=>r.tile).length;$("matchData").textContent=result.meta?result.meta.table+"卓 ｜ "+result.meta.round+" "+result.meta.honba+"本場 ｜ 供託"+result.meta.riichiSticks+"本"+(result.meta.left!==null&&result.meta.left!==undefined?" ｜ 残り"+result.meta.left+"枚":""):"";$("metrics").textContent=result.source==="kansen-stream"?result.meta.feedLabel+" ｜ 受信 "+result.meta.received+"（本番未反映）":result.source==="kansen-json"?"観戦JSON（ねぐBot形式 / ファイル読込・本番未反映）":result.source==="authorized-json"?"データ連携テスト（JSON / 雀魂API未接続）":"認識 "+known+" / "+rows.length+" 件 ｜ "+lastFrame.width+"×"+lastFrame.height+" ｜ AI "+(result.elapsedMs/1000).toFixed(2)+"秒 ｜ 画像取得から結果まで "+(totalMs/1000).toFixed(2)+"秒 ｜ 画像作成・通信等 "+(Math.max(0,totalMs-result.elapsedMs)/1000).toFixed(2)+"秒"+(result.cacheKind==="playfield"?"（対局映像再利用）":result.cacheKind==="replay"?"（再訪画像再利用）":result.cached?"（同一画像）":"")+(result.timing?(" ｜ 判定 "+(result.timing.readMs/1000).toFixed(2)+"秒 / 前処理・照合 "+(result.timing.otherMs/1000).toFixed(2)+"秒"):"")+(lastFrame.width<900?" ｜ 低解像度：scrcpyウィンドウを拡大してください":"");$("dora").replaceChildren(...rows.filter(r=>r.place==="ドラ表示").map(r=>tile(r.tile,r.p,r.manual)));$("actualDora").replaceChildren(...rows.filter(r=>r.place==="ドラ表示").map(r=>tile(nextDora(r.tile))));const frag=document.createDocumentFragment();
+ SEATS.forEach((seat,i)=>{const data=seatData[i],card=document.createElement("article");card.className="player";const title=document.createElement("strong");title.textContent=POSITIONS[i]+"選手"+(result.meta?.players[seat]?" ｜ "+result.meta.players[seat].name+" "+result.meta.players[seat].score.toLocaleString()+"点":"");card.append(title);row(card,"手牌 "+data.hand.length+"枚",data.hand);if(result.explicitMelds?.[seat]){for(const g of result.explicitMelds[seat])row(card,MELD_LABELS[g.type],g.tiles);if(!result.explicitMelds[seat].length)row(card,"副露 0組",[])}else if(data.melds.length){for(const g of data.melds)row(card,g.type==="daiminkan"?"槓（種類未確定）":MELD_LABELS[g.type],g.observedRows??g.tiles);}else{
  const groups=new Map();for(const r of data.rawMeld)if(r.kanGroup){if(!groups.has(r.kanGroup))groups.set(r.kanGroup,[]);groups.get(r.kanGroup).push(r);}
  for(const rs of groups.values())row(card,"暗槓候補（裏面2枚推定）",rs);
  row(card,"その他の副露候補",data.rawMeld.filter(r=>!r.kanGroup));

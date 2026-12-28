@@ -3,8 +3,8 @@ import {inferSeat,SEATS} from "./analysis.js";
 import {TILE_TYPES,baseTile} from "./observed-tiles.js";
 const valid=r=>TILE_TYPES.includes(baseTile(r.tile))&&Number(r.p)>=.8;
 const strong=r=>valid(r)&&Number(r.p)>=.9;
-export function buildRehearsal(result,width=0){
- const rows=result.tiles, data=SEATS.map(s=>inferSeat(rows,s,result.explicitMelds?.[s]??null));
+export function buildRehearsal(result,width=0,seatData=null){
+ const rows=result.tiles, data=seatData??SEATS.map(s=>inferSeat(rows,s,result.explicitMelds?.[s]??null));
  const fourSeats=data.every(d=>d.hand.length>0);
  const dora=rows.filter(r=>r.place==="ドラ表示");
  const physical=rows.filter(r=>r.place==="ドラ表示"||SEATS.some(s=>["の手牌","の鳴き","の河"].some(t=>r.place===s+t)));
@@ -42,8 +42,8 @@ const sameWait=(a,b)=>sig(a.map(w=>w.id))===sig(b.map(w=>w.id));
 // manual sample correction. Never infer a new meld from incomplete frames.
 export function createRehearsalStabilizer(){
  let previous=null,rivers=null,resetCandidate=0,epoch=0;
- let waitsPending=[],meldPending=[],doraPending=null,countsPending=new Map(),confirmedCounts=new Map();
- function reset(){previous=null;rivers=null;resetCandidate=0;waitsPending=[];meldPending=[];doraPending=null;countsPending.clear();confirmedCounts.clear();epoch++;}
+ let waitsPending=[],meldPending=[],doraPending=null,seekDoraPending=null,countsPending=new Map(),confirmedCounts=new Map();
+ function reset(){previous=null;rivers=null;resetCandidate=0;waitsPending=[];meldPending=[];doraPending=null;seekDoraPending=null;countsPending.clear();confirmedCounts.clear();epoch++;}
  function confirm(pending,i,value){
   const key=sig(value),p=pending[i];pending[i]={key,n:p?.key===key?p.n+1:1};return pending[i].n>=2;
  }
@@ -62,20 +62,37 @@ export function createRehearsalStabilizer(){
  }
  function push(raw,{allowIncrease=true}={}){
   if(!raw)return null;
+  // A changed indicator cannot be an in-round addition. Replay jumps can
+  // land in a later round with MORE discards, or rewind past a kan.
+  // Confirm a full, stable incompatible indicator list twice; hide old
+  // dora while checking rather than presenting it as the current round.
+  const priorDora=previous?.dora??[];
+  const incompatible=priorDora.length>0&&raw.dora.length>0&&
+   (raw.dora.length<priorDora.length||priorDora.some((id,i)=>raw.dora[i]!==id));
+  const plausibleSeek=raw.active&&incompatible&&
+   (raw.doraComplete||(raw.strongDora&&raw.dora[0]!==priorDora[0]));
+  if(plausibleSeek){
+   const key=sig(raw.dora);
+   seekDoraPending={key,n:seekDoraPending?.key===key?seekDoraPending.n+1:1};
+  }else if(raw.active&&raw.doraComplete)seekDoraPending=null;
+  function pendingRound(){
+   return {...previous,dora:[],doraHeld:true,roundPending:true,updatePending:true,countsReady:false,countsHeld:true,
+    players:previous.players.map(p=>({...p,waits:[],melds:[],held:true,waitHeld:false,state:"hold"}))};
+  }
   if(raw.active&&rivers){
    const drops=raw.riverSizes.map((n,i)=>rivers[i]-n);
-   // Called discards may remove one river tile; a large multi-seat drop
-   // may be a new round or a replay seek. Clear conservatively on repetition.
    const suspected=drops.filter(n=>n>=2).length>=2&&drops.reduce((a,b)=>a+b,0)>=5;
    resetCandidate=suspected?resetCandidate+1:0;
-   // A clean opening frame with a changed first indicator and a big
-   // multi-seat river reset is strong enough to start a fresh round now.
    const opening=raw.countsReady&&raw.doraComplete&&raw.dora.length===1&&
-    !!previous?.dora?.length&&raw.dora[0]!==previous.dora[0]&&
+    priorDora.length>0&&raw.dora[0]!==priorDora[0]&&
     raw.players.every(p=>p.melds.length===0)&&raw.riverSizes.every(n=>n<=2);
-   if(resetCandidate>=2||(suspected&&opening))reset();
-   else if(suspected&&previous)return {...previous,roundPending:true,countsReady:false,countsHeld:true,players:previous.players.map(p=>({...p,held:true,waitHeld:true,state:"hold"}))};
+   if(resetCandidate>=2||(suspected&&opening)||(seekDoraPending?.n>=2&&raw.doraComplete))reset();
+   else if((suspected||plausibleSeek)&&previous)return pendingRound();
+  }else if(plausibleSeek&&previous){
+   if(seekDoraPending?.n>=2&&raw.doraComplete)reset();
+   else return pendingRound();
   }
+  if(previous&&(seekDoraPending||resetCandidate)&&(!raw.active||!raw.doraComplete))return pendingRound();
   if(raw.active)rivers=rivers?raw.riverSizes.map((n,i)=>Math.max(n,rivers[i]-1)):raw.riverSizes.slice();
   const old=previous;
   let heldCounts=!raw.countsReady,updatePending=false;

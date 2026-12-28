@@ -6,6 +6,7 @@ for variable in ("OPENBLAS_NUM_THREADS","OMP_NUM_THREADS","MKL_NUM_THREADS","BLI
     os.environ[variable]="1"
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from collections import OrderedDict
 import json, threading, time, webbrowser, argparse, hashlib, copy, re
 from urllib.parse import urlsplit, parse_qs
 import recognition
@@ -20,6 +21,8 @@ LAST_CONTENT=None
 LAST_GEOMETRY=None
 LAST_RESULT=None
 LAST_CROPS=[]
+REPLAY_CACHE=OrderedDict()
+REPLAY_CACHE_LIMIT=12
 SAMPLE_PATH=HERE/"tile-samples.json"
 SAMPLE_BANK=None
 MOCK_LOCK=threading.Lock()
@@ -183,13 +186,17 @@ class Handler(BaseHTTPRequestHandler):
             digest=hashlib.sha256(data).digest()
             if SAMPLE_BANK is None:SAMPLE_BANK=samples.load(SAMPLE_PATH)
             cache_kind=None
+            read_ms=0
             if digest==LAST_DIGEST:
                 result=LAST_RESULT
                 cache_kind="image"
+            elif digest in REPLAY_CACHE:
+                # Exact encoded image match only; no pixels are retained.
+                LAST_CONTENT,LAST_GEOMETRY,result,LAST_CROPS=REPLAY_CACHE[digest]
+                LAST_DIGEST,LAST_RESULT=digest,result
+                REPLAY_CACHE.move_to_end(digest)
+                cache_kind="replay"
             else:
-                # Decode once; retain only hashes, geometry and recognition results,
-                # not full frames. Different outer bars do not invalidate exact
-                # identical gameplay pixels with identical coordinate mapping.
                 im,full=yomi.prepare(data)
                 content,offset=yomi.window_content(im)
                 geometry=(full,im.width,im.height,offset,content.width,content.height)
@@ -198,11 +205,17 @@ class Handler(BaseHTTPRequestHandler):
                     result=LAST_RESULT
                     cache_kind="playfield"
                 else:
+                    read_start=time.perf_counter()
                     result=recognition.read_prepared(im,full,content,offset)
+                    read_ms=round((time.perf_counter()-read_start)*1000)
                 crops=samples.fingerprints_prepared(im,full,result)
                 LAST_DIGEST,LAST_RESULT,LAST_CROPS=digest,result,crops
                 LAST_CONTENT,LAST_GEOMETRY=signature,geometry
-            self.json(200,{"tiles":samples.apply(result,LAST_CROPS,SAMPLE_BANK),"elapsedMs":round((time.perf_counter()-start)*1000),"cached":bool(cache_kind),"cacheKind":cache_kind,"frameId":digest.hex(),"sampleCount":len(SAMPLE_BANK)})
+                REPLAY_CACHE[digest]=(signature,geometry,result,crops)
+                while len(REPLAY_CACHE)>REPLAY_CACHE_LIMIT:REPLAY_CACHE.popitem(last=False)
+            tiles=samples.apply(result,LAST_CROPS,SAMPLE_BANK)
+            elapsed=round((time.perf_counter()-start)*1000)
+            self.json(200,{"tiles":tiles,"elapsedMs":elapsed,"timing":{"readMs":read_ms,"otherMs":max(0,elapsed-read_ms)},"cached":bool(cache_kind),"cacheKind":cache_kind,"frameId":digest.hex(),"sampleCount":len(SAMPLE_BANK)})
 
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -266,11 +279,11 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs","/api/rehearsal"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8780)
+    parser.add_argument("--port",type=int,default=8781)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.17 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.19 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()
