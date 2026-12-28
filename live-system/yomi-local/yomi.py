@@ -279,6 +279,7 @@ class Table:
         self.s, self.cx, self.top = (scale, cx, top)
         self.moves = []
         self.meld_metadata = {}
+        self.river_metadata = {}
         self.f = 540 / math.tan(FOV / 2)
 
     def screen(self, p):
@@ -312,18 +313,22 @@ def river(tb, k, n_max=30):
     def look(x, y):
         up = tb.face(world(f, (-x, 0, -y)), right, down)
         side = tb.face(world(f, (-(x + (TH - TW) / 2), 0, -y)), -down, right)
-        p, turned, t, q = tb.best([(0, up), (1, side)])
+        choices = tb.read([up, side])
+        turned = max(range(2), key=lambda i: choices[i][1])
+        t, p, q = choices[turned]
+        confirmed = bool(turned and p >= .90 and p - choices[0][1] >= .12)
         way = np.array(tb.screen(world(f, (-x - TW, 0, -y)))) - tb.screen(world(f, (-x, 0, -y)))
         moved = np.mean(np.array(q) - (side if turned else up), 0) @ way / (way @ way) * TW
-        return (p, turned, t, q, moved)
+        return (p, turned, t, q, moved, confirmed)
     while len(out) < n_max:
-        p, turned, t, q, moved = look(x, y)
+        p, turned, t, q, moved, confirmed = look(x, y)
         if p < 0.5:
             last = len(out) % 6 == 5 and len(out) < 12
             if (look(0.0, y + TH * 1.05) if last else look(x + TW * 1.02, y))[0] < 0.8:
                 break
             t, moved, turned = (None, 0.0, 0)
         out.append((t, p, q))
+        if confirmed and t is not None: tb.river_metadata[id(q)] = {'riichiDiscard': True}
         x += moved + (TH if turned else TW) + 0.012 * TW
         if len(out) % 6 == 0 and len(out) <= 12:
             x, y = (0.0, y + TH * 1.05)
@@ -701,7 +706,7 @@ def read_table(im, profile=None):
                     i+=4
                     continue
             t,p,q=got[i]
-            meta={'concealedBack':True} if t=='back' else tb.meld_metadata.get(id(q),{}) if place.endswith('鳴き') else {}
+            meta={'concealedBack':True} if t=='back' else tb.meld_metadata.get(id(q),{}) if place.endswith('鳴き') else tb.river_metadata.get(id(q),{}) if place.endswith('河') else {}
             if place=='ドラ表示' and i==len(got)-1 and tail_closed:meta={**meta,'doraTailClosed':True}
             out.append((place,t if t!='back' and p>=SURE else None,p,q,meta))
             i+=1

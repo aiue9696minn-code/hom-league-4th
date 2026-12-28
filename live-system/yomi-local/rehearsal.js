@@ -1,4 +1,5 @@
 // Four-player replay-only display. Counts are *unseen* copies, not live wall tiles.
+import {createReplayFuriten} from "./replay-furiten.js";
 import {inferSeat,splitMelds,SEATS} from "./analysis.js";
 import {classifyReplayWaits,verifiedWindKey} from "./replay-yaku.js";
 import {TILE_TYPES,baseTile} from "./observed-tiles.js";
@@ -13,7 +14,17 @@ export function buildRehearsal(result,width=0,seatData=null,linked=null){
  for(const r of physical)if(valid(r))count.set(baseTile(r.tile),count.get(baseTile(r.tile))+1);
  const windKey=dora.length&&dora.every(strong)?verifiedWindKey(linked,dora.map(r=>r.tile)):null;
  const ready=width>=900&&dora.length>=1&&dora.length<=5&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0)&&data.every(d=>["ready","drawn"].includes(d.state))&&data.filter(d=>d.state==="drawn").length<=1&&physical.every(valid)&&[...count.values()].every(n=>n<=4)&&!result.meta?.roundFinished&&!result.meta?.waitsHold;
- return {doraTailClosed:width>=900&&dora.length>=1&&dora.length<=4&&dora.every(strong)&&dora.at(-1)?.doraTailClosed===true,countsReady:ready,strongCounts:ready&&physical.every(strong),strongDora:dora.length>0&&dora.every(strong),doraComplete:dora.length>=1&&dora.length<=5&&dora.every(valid)&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0),riverSizes:data.map(d=>d.river.length),active:fourSeats&&width>=900&&data.every(d=>["ready","drawn"].includes(d.state)),dora:dora.filter(valid).map(r=>r.tile),players:data.map((d,i)=>{
+ const history=ready&&physical.every(strong)&&result.frameId?{
+  round:windKey?JSON.stringify([linked.key,linked.round,linked.honba,linked.players.map(p=>p.id)]):"",
+  dora:dora.map(r=>baseTile(r.tile)),rivers:data.map(d=>d.river.map(r=>baseTile(r.tile))),
+  players:data.map(d=>{
+   const marks=d.river.map((r,j)=>r.riichiDiscard===true&&strong(r)?j:-1).filter(j=>j>=0);
+   const closed=d.melds.every(g=>g.type==="ankan");
+   const mark=closed&&marks.length===1?JSON.stringify([marks[0],baseTile(d.river[marks[0]].tile)]):null;
+   return {mark,waits:d.state==="ready"?d.waits.slice().sort():[],hand:d.state==="ready"?d.hand.map(r=>baseTile(r.tile)).sort():[],melds:d.melds.map(g=>g.tiles.map(baseTile).sort()).sort()};
+  })
+ }:null;
+ return {history,doraTailClosed:width>=900&&dora.length>=1&&dora.length<=4&&dora.every(strong)&&dora.at(-1)?.doraTailClosed===true,countsReady:ready,strongCounts:ready&&physical.every(strong),strongDora:dora.length>0&&dora.every(strong),doraComplete:dora.length>=1&&dora.length<=5&&dora.every(valid)&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0),riverSizes:data.map(d=>d.river.length),active:fourSeats&&width>=900&&data.every(d=>["ready","drawn"].includes(d.state)),dora:dora.filter(valid).map(r=>r.tile),players:data.map((d,i)=>{
   const state=!fourSeats||width<750||result.meta?.roundFinished||result.meta?.waitsHold?"hold":d.state;
   // A fully visible concealed kan has two identified faces and two marked
   // backs. It is independent of the concealed hand's wait calculation.
@@ -134,8 +145,9 @@ function returnedToHand(missing,fresh,ids){
 // manual sample correction. Never infer a new meld from incomplete frames.
 export function createRehearsalStabilizer(){
  let previous=null,rivers=null,resetCandidate=0,epoch=0;
+ const replayFuriten=createReplayFuriten();
  let waitsPending=[],meldPending=[],rewindPending=[],rolePending=[],furitenPending=[],doraPending=null,seekDoraPending=null,countsPending=new Map(),confirmedCounts=new Map();
- function reset(){previous=null;rivers=null;resetCandidate=0;waitsPending=[];meldPending=[];rewindPending=[];rolePending=[];furitenPending=[];doraPending=null;seekDoraPending=null;countsPending.clear();confirmedCounts.clear();epoch++;}
+ function reset(){replayFuriten.reset();previous=null;rivers=null;resetCandidate=0;waitsPending=[];meldPending=[];rewindPending=[];rolePending=[];furitenPending=[];doraPending=null;seekDoraPending=null;countsPending.clear();confirmedCounts.clear();epoch++;}
  function confirm(pending,i,value){
   const key=sig(value),p=pending[i];pending[i]={key,n:p?.key===key?p.n+1:1};return pending[i].n>=2;
  }
@@ -188,8 +200,9 @@ export function createRehearsalStabilizer(){
    seekDoraPending={key,n:seekDoraPending?.key===key?seekDoraPending.n+1:1};
   }else if(closedTailRewind||(raw.active&&raw.doraComplete))seekDoraPending=null;
   function pendingRound(){
+   replayFuriten.reset();
    return {...previous,dora:[],doraHeld:true,roundPending:true,updatePending:true,countsReady:false,countsHeld:true,
-    players:previous.players.map(p=>({...p,waits:[],melds:[],autoRoles:null,furiten:"unknown",held:true,waitHeld:false,state:"hold"}))};
+    players:previous.players.map(p=>({...p,waits:[],melds:[],autoRoles:null,furiten:"unknown",missedRiichi:false,held:true,waitHeld:false,state:"hold"}))};
   }
   if(raw.active&&rivers){
    const drops=raw.riverSizes.map((n,i)=>rivers[i]-n);
@@ -207,6 +220,7 @@ export function createRehearsalStabilizer(){
   if(previous&&(seekDoraPending||resetCandidate)&&(!raw.active||!raw.doraComplete))return pendingRound();
   if(raw.active)rivers=rivers?raw.riverSizes.map((n,i)=>Math.max(n,rivers[i]-1)):raw.riverSizes.slice();
   const old=previous;
+  const missed=replayFuriten.push(raw.history);
   let heldCounts=!raw.countsReady,updatePending=rewindCheck||raw.players.some(p=>p.ankanPending||p.openPending);
   // Apply one common count per tile per round, so repeated waits agree.
   const candidates=new Map();
@@ -267,7 +281,8 @@ export function createRehearsalStabilizer(){
     const repeat=confirm(furitenPending,i,[p.waits.map(w=>w.id),p.furitenCandidate]);
     if(p.furiten==="yes"||repeat)furiten="yes";else updatePending=true;
    }else furitenPending[i]=null;
-   const {strongHand,confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,concealedIds,ankanPending,openPending,roleEvidence,furitenCandidate,...display}=p;return {...display,autoRoles,furiten,waits,melds,held,waitHeld};
+   const {strongHand,confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,concealedIds,ankanPending,openPending,roleEvidence,furitenCandidate,...display}=p;const missedRiichi=!waitHeld&&p.state==="ready"&&sameWait(waits,p.waits)&&missed[i];
+   return {...display,autoRoles,furiten:missedRiichi?"yes":furiten,missedRiichi,waits,melds,held,waitHeld};
   });
   let dora=old?.dora??[],doraHeld=false;
   if((raw.doraComplete||raw.doraTailClosed)&&raw.dora.length){

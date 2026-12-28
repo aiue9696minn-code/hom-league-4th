@@ -165,7 +165,7 @@ function render(packet,{refresh=false,delayed=false}={}){
   c.wait.classList.toggle("furiten",furiten);c.wait.classList.toggle("no-yaku",noYaku);
   setText(c.label,p.waits.length?(furiten&&noYaku?"フリテン\n役なし":furiten?"フリテン":noYaku?"役なし":"待ち"):"");c.wait.classList.toggle("held",!!(p.waitHeld&&p.state==="hold"));
   c.card.classList.toggle("stale",delayed||!!packet?.stale);
-  c.wait.title=p.waitHeld?"前回の待ち表示":packet?.countsHeld?"枚数は一部前回値":"未確認枚数の目安";
+  c.wait.title=furiten&&p.missedRiichi?"立直後の見逃しフリテン（牌譜の進行から推定）":p.waitHeld?"前回の待ち表示":packet?.countsHeld?"枚数は一部前回値":"未確認枚数の目安";
   fitWait(c,p.waits.length);fitMelds(c,p.melds);
   const wanted=new Set(p.waits.map(w=>w.id));
   for(const [id,entry] of c.waitNodes)if(!wanted.has(id)){entry.el.remove();c.waitNodes.delete(id);}

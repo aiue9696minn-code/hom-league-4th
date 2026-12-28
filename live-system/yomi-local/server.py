@@ -39,6 +39,7 @@ ASSETS.update({"/obs-mock":("obs-mock.html","text/html; charset=utf-8"),"/obs-mo
 ASSETS.update({"/obs-rehearsal":("obs-rehearsal.html","text/html; charset=utf-8"),"/obs-rehearsal.js":("obs-rehearsal.js","text/javascript; charset=utf-8"),"/rehearsal.js":("rehearsal.js","text/javascript; charset=utf-8"),"/tile-art.js":("tile-art.js","text/javascript; charset=utf-8"),"/wait-pages.js":("wait-pages.js","text/javascript; charset=utf-8")})
 ASSETS["/yaku-display.js"]=("yaku-display.js","text/javascript; charset=utf-8")
 ASSETS["/yaku-data.js"]=("yaku-data.js","text/javascript; charset=utf-8")
+ASSETS["/replay-furiten.js"]=("replay-furiten.js","text/javascript; charset=utf-8")
 ASSETS["/replay-yaku.js"]=("replay-yaku.js","text/javascript; charset=utf-8")
 ASSETS["/presentation-timing.js"]=("presentation-timing.js","text/javascript; charset=utf-8")
 ASSETS["/league-logo.png"]=("league-logo.png","image/png")
@@ -83,7 +84,7 @@ def valid_snapshot(data):
         if not isinstance(p.get("name"),str) or len(p["name"])>80 or not isinstance(p.get("team",""),str) or len(p.get("team",""))>80:return False
         if p.get("id") is not None and (not isinstance(p["id"],str) or len(p["id"])>120):return False
         if p.get("teamColor") is not None and (not isinstance(p["teamColor"],str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",p["teamColor"])):return False
-        if any(type(p.get(k,False)) is not bool for k in ("riichi","open")):return False
+        if any(type(p.get(k,False)) is not bool for k in ("riichi","open","missedRiichi")):return False
         if any(p.get(k,"unknown") not in ("yes","no","unknown") for k in ("furiten","yakuStatus")):return False
         if p.get("seat") is not None and p["seat"] not in ("東","南","西","北"):return False
         score=p.get("score")
@@ -341,11 +342,11 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs","/api/rehearsal"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8791)
+    parser.add_argument("--port",type=int,default=8792)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.29 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.30 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()
