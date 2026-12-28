@@ -138,4 +138,26 @@
 .win-view{opacity:0;visibility:hidden;pointer-events:none;transform:translateY(8px);transition:opacity .95s ease,transform .95s ease,visibility 0s linear .95s}
 .win-view.visible{opacity:1;visibility:visible;transform:none;transition:opacity .95s ease,transform .95s ease,visibility 0s}
 @media(prefers-reduced-motion:reduce){.wait-content,.wait .score-delta,.win-view{transition:none!important}.riichi-announcement.active,.round-banner.active{animation:none;opacity:1}.player.riichi-enter,.info-panel.round-enter{animation:none}}
-</style></head><body><main id="stage" ><aside class="side"><div class="brand"><img src="/league-logo.png" alt="HOM.LEAGUE"><div class="season">4th Season</div></div><div class="tag" id="tag"></div><div class="info-panel"><div class="round long" id="round">牌譜確認</div><div class="counts"><div class="count"><div class="count-label">本場</div><div class="count-value"><span id="honba">―</span><small>本場</small></div></div><div class="count"><div class="count-label">供託</div><div class="count-value"><span id="sticks">―</span><small>本</small></div></div></div><div class="dora">ドラ<div id="actualDora" class="row"></div></div><div id="roundBanner" class="round-banner"><div class="round-old" id="roundOld"></div><div class="round-arrow">▼</div><div class="round-next" id="roundNext"></div><div class="round-next-honba" id="roundNextHonba"></div></div></div><p class="note" id="notice">認識結果を待機中</p></aside><section id="players" class="bottom"></section><section id="winView" class="win-view" aria-hidden="true"><div id="winWinner" class="win-winner"><div class="win-round" id="winRound"></div><div class="win-team" id="winTeam"></div><div class="win-name" id="winName"></div><div class="win-points" id="winPoints"></div><div class="win-payment" id="winPayment"></div><div class="win-total" id="winTotal"></div></div><div class="win-details"><div class="win-value" id="winValue"></div><div class="win-yaku" id="winYaku"></div></div></section></main><script type="module" src="/obs-rehearsal.js"></script></body></html>
+
+/* v1.36: stable wait visuals and result typography within fixed 334px band. */
+.wait.held .wait-copy,.player.stale .wait-copy{opacity:1}
+.wait.held:not(.furiten):not(.no-yaku) .wait-label{color:var(--gold)}
+.wait-copy .tile{transition:filter .18s ease}
+.wait-new{animation:wait-fade-in .18s ease-out both}
+.wait .row{transition:opacity .18s ease}
+.wait .row.wait-leave{opacity:0}
+@keyframes wait-fade-in{from{opacity:.15}to{opacity:1}}
+.win-winner{min-height:0;gap:4px;padding:12px 22px;line-height:1.1}
+.win-round{font-size:22px;line-height:1.2}
+.win-team{line-height:1.15}
+.win-name{line-height:1.15}
+.win-points{font-size:65px;line-height:1.05}
+.win-payment,.win-total{font-size:19px;line-height:1.2}
+.win-details{min-height:0;padding:12px 20px;gap:8px}
+.win-value{font-size:48px;line-height:1.14;flex:none}
+.win-yaku{min-height:0;gap:6px;align-content:center}
+.yaku-tag{font-size:37px;line-height:1.15;padding:5px 12px}
+.win-yaku.many .yaku-tag{font-size:27px;line-height:1.12;padding:3px 8px}
+.win-yaku.dense .yaku-tag{font-size:23px;line-height:1.1;padding:2px 7px}
+@media(prefers-reduced-motion:reduce){.wait-new{animation:none}.wait .row,.wait-copy .tile{transition:none}}
+</style></head><body><main id="stage" ><aside class="side"><div class="brand"><img src="/league-logo.png" alt="HOM.LEAGUE"><div class="season">4th Season</div></div><div class="tag" id="tag"></div><div class="info-panel"><div class="round long" id="round">牌譜確認</div><div class="counts"><div class="count"><div class="count-label">本場</div><div class="count-value"><span id="honba">―</span><small>本場</small></div></div><div class="count"><div class="count-label">供託</div><div class="count-value"><span id="sticks">―</span><small>本</small></div></div></div><div class="dora">ドラ<div id="actualDora" class="row"></div></div><div id="roundBanner" class="round-banner"><div class="round-old" id="roundOld"></div><div class="round-arrow">▼</div><div class="round-next" id="roundNext"></div><div class="round-next-honba" id="roundNextHonba"></div></div></div><p class="note" id="notice">認識結果を待機中</p></aside><section id="players" class="bottom"></section><section id="winView" class="win-view" aria-hidden="true"><div id="winWinner" class="win-winner"><div class="win-round" id="winRound"></div><div class="win-team" id="winTeam"></div><div class="win-name" id="winName"></div><div class="win-points" id="winPoints"></div><div class="win-payment" id="winPayment"></div><div class="win-total" id="winTotal"></div></div><div class="win-details"><div class="win-value" id="winValue"></div><div class="win-yaku" id="winYaku"></div></div></section></main><script type="module" src="/obs-rehearsal.js?v=136"></script></body></html>

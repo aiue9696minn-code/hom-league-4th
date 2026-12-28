@@ -540,6 +540,7 @@ function renderWin(hand, data) {
     "many",
     names.length > 10
   );
+  yaku.classList.toggle("dense",names.length>18);
 
   names.forEach(name => {
 
@@ -552,6 +553,12 @@ function renderWin(hand, data) {
     yaku.append(tag);
 
   });
+  if(yaku.children.length&&yaku.clientHeight){
+    const tags=[...yaku.children];
+    for(let f=parseFloat(getComputedStyle(tags[0]).fontSize);yaku.scrollHeight>yaku.clientHeight+1&&f>12;){
+      f-=2;for(const tag of tags)tag.style.fontSize=f+"px";
+    }
+  }
 
 }
 

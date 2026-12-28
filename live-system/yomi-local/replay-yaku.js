@@ -1,6 +1,6 @@
 // Completed-replay spectator annotations only. No discard recommendations.
 // Test ordinary (non-event) yaku for every complete interpretation of an
-// open hand. Missing round/seat winds are deliberately treated as unknown.
+// completed hand on ron (menzen-tsumo is conditional). Missing round/seat winds are deliberately treated as unknown.
 import {baseTile,TILE_TYPES,inferMeld} from "./observed-tiles.js";
 const index=id=>TILE_TYPES.indexOf(baseTile(id));
 const terminal=i=>i<27&&(i%9===0||i%9===8);
@@ -22,11 +22,11 @@ function completeGroups(counts,needed,groups,visit){
   counts[i]++;counts[i+1]++;counts[i+2]++;
  }
 }
-function ordinaryYaku(groups,pair,all,winds){
+function ordinaryYaku(groups,pair,all,winds,closed,winningGroup,at){
  const sequences=groups.filter(seq),triples=groups.filter(trip),tripIds=new Set(triples.map(g=>g.at)),seqIds=new Set(sequences.map(g=>g.at));
  // Suited/honor families, tanyao, toitoi, three concealed triplets (tsumo
  // interpretation), three/four kans, dragon and wind yakuman.
- if(all.every(i=>!outside(i))||!sequences.length||triples.filter(g=>g.closed).length>=3||groups.filter(g=>g.kan).length>=3)return "yes";
+ if(all.every(i=>!outside(i))||!sequences.length||triples.filter(g=>g.closed&&g!==winningGroup).length>=3||groups.filter(g=>g.kan).length>=3)return "yes";
  if(triples.some(g=>g.at>=31)||triples.filter(g=>windSet.includes(g.at)).length>=3&&windSet.includes(pair))return "yes";
  if(new Set(all.filter(i=>i<27).map(i=>Math.floor(i/9))).size<=1||all.every(i=>green.has(i)))return "yes";
  // Three-color same sequence/triplet and pure straight.
@@ -37,6 +37,18 @@ function ordinaryYaku(groups,pair,all,winds){
  for(let suit=0;suit<3;suit++)if([0,3,6].every(n=>seqIds.has(9*suit+n)))return "yes";
  // Chanta/junchan: every set and the pair contains a terminal/honor.
  if(sequences.length&&outside(pair)&&groups.every(g=>seq(g)?g.at%9===0||g.at%9===6:outside(g.at)))return "yes";
+ // Closed-only sequence yaku. The winning tile must complete a
+ // ryanmen set for pinfu, with a non-value pair.
+ if(closed){
+  if(sequences.some((g,i)=>sequences.slice(i+1).some(h=>h.at===g.at)))return "yes";
+  const twoSided=winningGroup?.kind==="seq"&&(
+   at===winningGroup.at&&winningGroup.at%9!==6||
+   at===winningGroup.at+2&&winningGroup.at%9!==0);
+  if(sequences.length===4&&twoSided&&pair<31&&!winds.includes(pair)){
+   if(pair<27||winds.length===2)return "yes";
+   return "unknown";
+  }
+ }
  const windTrips=triples.filter(g=>windSet.includes(g.at));
  if(windTrips.some(g=>winds.includes(g.at)))return "yes";
  return windTrips.length&&winds.length<2?"unknown":"no";
@@ -54,19 +66,28 @@ export function classifyReplayWaits(concealed,melds,waits,{roundWind,seatWind}={
  }catch{return output;}
  const hand=concealed.map(index),all=hand.concat(fixed.flatMap(g=>g.ids));
  if(all.some(i=>i<0)||all.some(i=>all.filter(x=>x===i).length>4))return output;
- // Closed hands always have a possible menzen-tsumo yaku. Do not label
- // a damaten hand as unable to win; riichi and situational yaku need events.
- if(!fixed.some(g=>!g.closed))return Object.fromEntries(waits.map(id=>[id,"yes"]));
+ const closed=fixed.every(g=>g.closed);
  const winds=[windIndex(roundWind),windIndex(seatWind)].filter(Number.isInteger);
  for(const id of waits){
   const at=index(id);if(at<0||all.filter(x=>x===at).length>=4)continue;
   const c=Array(34).fill(0);for(const i of [...hand,at])c[i]++;
   let found=false,verdict="no";
+  if(closed&&fixed.length===0){
+   const terminals=[0,8,9,17,18,26,27,28,29,30,31,32,33];
+   if(c.filter(n=>n===2).length===7||terminals.every(i=>c[i]>=1)&&terminals.some(i=>c[i]===2)){output[id]="yes";continue;}
+  }
   for(let pair=0;pair<34;pair++)if(c[pair]>=2){
    c[pair]-=2;
    completeGroups(c,4-fixed.length,[],groups=>{
-    found=true;const role=ordinaryYaku([...fixed,...groups],pair,[...all,at],winds);
-    if(role==="yes"||role==="unknown"&&verdict==="no")verdict=role;
+    found=true;
+    // Enumerate possible winning groups. A ron-completed triplet is not
+    // concealed; a pair completion leaves every triplet concealed.
+    const choices=groups.filter(g=>g.kind==="seq"?at>=g.at&&at<=g.at+2:g.at===at);
+    if(pair===at)choices.push(null);
+    for(const g of choices){
+     const role=ordinaryYaku([...fixed,...groups],pair,[...all,at],winds,closed,g,at);
+     if(role==="yes"||role==="unknown"&&verdict==="no")verdict=role;
+    }
    });c[pair]+=2;
   }
   if(found)output[id]=verdict;

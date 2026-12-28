@@ -27,15 +27,22 @@ export function normalizeMetadata(raw,table){
  if(!Number.isInteger(raw.kyoku)||raw.kyoku<0||!Number.isInteger(raw.honba)||raw.honba<0||raw.honba>999||!Number.isInteger(raw.kyotaku)||raw.kyotaku<0||raw.kyotaku>999)return null;
  const round=raw.status==="finished"?"試合終了":(raw.kyoku<4?"東":"南")+(raw.kyoku%4+1)+"局";
  const key=JSON.stringify([table,raw.matchId,raw.startedAt]);
- return {key,round,honba:raw.honba,sticks:raw.kyotaku,doraIndicators:list(raw.doraIndicators).filter(id=>typeof id==="string"&&/^[0-9][mps]$|^[1-7]z$/.test(id)).slice(0,5),players,event:normalizeEvent(raw,players,key)};
+ return {key,round,honba:raw.honba,sticks:raw.status==="playing"?Math.max(0,raw.kyotaku-players.filter(p=>p.riichi).length):raw.kyotaku,doraIndicators:list(raw.doraIndicators).filter(id=>typeof id==="string"&&/^[0-9][mps]$|^[1-7]z$/.test(id)).slice(0,5),players,event:normalizeEvent(raw,players,key)};
 }
 export function mapMetadata(meta,bottomId){
  if(!meta||!bottomId)return null;
- const bottom=meta.players.find(p=>p.id===bottomId);
+ const bottom=bottomId==="dealer"?meta.players.find(p=>p.seat==="東"):meta.players.find(p=>p.id===bottomId);
  if(!bottom)return null;
  const start=WINDS.indexOf(bottom.seat);
  const players=WINDS.map((_,i)=>meta.players.find(p=>p.seat===WINDS[(start+i)%4]));
- return {key:meta.key,round:meta.round,honba:meta.honba,sticks:meta.sticks,doraIndicators:meta.doraIndicators,players,event:meta.event};
+ return {key:meta.key,round:meta.round,honba:meta.honba,sticks:meta.sticks,doraIndicators:meta.doraIndicators,players,displayOrder:meta.players.map(p=>p.id),event:meta.event};
+}
+
+export const roundIdentity=meta=>meta?JSON.stringify([meta.key,meta.round,meta.honba]):null;
+export function orderByPlayer(players,linked){
+ if(!linked)return players;
+ const byId=new Map(players.map(p=>[p.id,p]));
+ return linked.displayOrder.map(id=>byId.get(id)).filter(Boolean);
 }
 
 // Only the recorded result and authoritative server timestamp can start a

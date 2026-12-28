@@ -713,3 +713,16 @@ html,body{font-family:var(--league-text,system-ui,sans-serif)}
 
 /* Calls are added from the right edge towards the left; preserve tiles inside each group. */
 #players .meld-pack{flex-direction:row-reverse;justify-content:flex-start}
+
+/* v1.36: fit the whole result inside the OBS bottom source. */
+#winner-card,#yaku-card{min-height:0;padding:clamp(5px,3.4vh,12px) 18px;gap:clamp(2px,1.8vh,5px)}
+#win-team,#win-round{line-height:1.15;font-size:clamp(12px,6vh,24px)}
+#win-name{line-height:1.12;font-size:clamp(20px,12vh,42px)}
+#win-points{line-height:1.05;font-size:clamp(25px,min(4vw,23vh),75px)}
+#win-payment,#win-total{line-height:1.16;font-size:clamp(11px,6vh,21px)}
+.win-heading{flex:none;gap:8px;line-height:1.1}
+#win-value{font-size:clamp(22px,15vh,52px);line-height:1.1}
+#win-yaku{min-height:0;gap:clamp(3px,2vh,7px);align-content:center}
+.yaku-tag{font-size:clamp(18px,12vh,40px);line-height:1.13;padding:clamp(2px,1.4vh,5px) 10px;white-space:nowrap}
+#win-yaku.many .yaku-tag{font-size:clamp(15px,9vh,29px);line-height:1.1;padding:2px 7px}
+#win-yaku.dense .yaku-tag{font-size:clamp(12px,7vh,23px);line-height:1.1;padding:2px 6px}

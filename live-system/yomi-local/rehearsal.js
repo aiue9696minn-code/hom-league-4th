@@ -10,8 +10,8 @@ export function buildRehearsal(result,width=0,seatData=null,linked=null){
  const fourSeats=data.every(d=>d.hand.length>0);
  const dora=rows.filter(r=>r.place==="ドラ表示");
  const physical=rows.filter(r=>r.place==="ドラ表示"||SEATS.some(s=>["の手牌","の鳴き","の河"].some(t=>r.place===s+t)));
- const count=new Map(TILE_TYPES.map(t=>[t,0]));
- for(const r of physical)if(valid(r))count.set(baseTile(r.tile),count.get(baseTile(r.tile))+1);
+ const count=new Map(TILE_TYPES.map(t=>[t,0])),strongVisible=new Map(TILE_TYPES.map(t=>[t,0]));
+ for(const r of physical)if(valid(r)){const id=baseTile(r.tile);count.set(id,count.get(id)+1);if(strong(r))strongVisible.set(id,strongVisible.get(id)+1);}
  const windKey=dora.length&&dora.every(strong)?verifiedWindKey(linked,dora.map(r=>r.tile)):null;
  const ready=width>=900&&dora.length>=1&&dora.length<=5&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0)&&data.every(d=>["ready","drawn"].includes(d.state))&&data.filter(d=>d.state==="drawn").length<=1&&physical.every(valid)&&[...count.values()].every(n=>n<=4)&&!result.meta?.roundFinished&&!result.meta?.waitsHold;
  const history=ready&&physical.every(strong)&&result.frameId?{
@@ -24,7 +24,7 @@ export function buildRehearsal(result,width=0,seatData=null,linked=null){
    return {mark,waits:d.state==="ready"?d.waits.slice().sort():[],hand:d.state==="ready"?d.hand.map(r=>baseTile(r.tile)).sort():[],melds:d.melds.map(g=>g.tiles.map(baseTile).sort()).sort()};
   })
  }:null;
- return {history,doraTailClosed:width>=900&&dora.length>=1&&dora.length<=4&&dora.every(strong)&&dora.at(-1)?.doraTailClosed===true,countsReady:ready,strongCounts:ready&&physical.every(strong),strongDora:dora.length>0&&dora.every(strong),doraComplete:dora.length>=1&&dora.length<=5&&dora.every(valid)&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0),riverSizes:data.map(d=>d.river.length),active:fourSeats&&width>=900&&data.every(d=>["ready","drawn"].includes(d.state)),dora:dora.filter(valid).map(r=>r.tile),players:data.map((d,i)=>{
+ return {history,visibleCounts:Object.fromEntries(strongVisible),fullCounts:ready?Object.fromEntries(count):null,doraTailClosed:width>=900&&dora.length>=1&&dora.length<=4&&dora.every(strong)&&dora.at(-1)?.doraTailClosed===true,countsReady:ready,strongCounts:ready&&physical.every(strong),strongDora:dora.length>0&&dora.every(strong),doraComplete:dora.length>=1&&dora.length<=5&&dora.every(valid)&&dora.length===1+data.reduce((n,d)=>n+d.melds.filter(g=>g.tiles.length===4).length,0),riverSizes:data.map(d=>d.river.length),active:fourSeats&&width>=900&&data.every(d=>["ready","drawn"].includes(d.state)),dora:dora.filter(valid).map(r=>r.tile),players:data.map((d,i)=>{
   const state=!fourSeats||width<750||result.meta?.roundFinished||result.meta?.waitsHold?"hold":d.state;
   // A fully visible concealed kan has two identified faces and two marked
   // backs. It is independent of the concealed hand's wait calculation.
@@ -225,7 +225,16 @@ export function createRehearsalStabilizer(){
   let heldCounts=!raw.countsReady,updatePending=rewindCheck||raw.players.some(p=>p.ankanPending||p.openPending);
   // Apply one common count per tile per round, so repeated waits agree.
   const candidates=new Map();
-  if(raw.countsReady)for(const p of raw.players)for(const w of p.waits)if(w.count!==null)candidates.set(w.id,w.count);
+  if(raw.countsReady){
+   for(const [id,n] of Object.entries(raw.fullCounts??{}))candidates.set(id,4-n);
+   for(const p of raw.players)for(const w of p.waits)if(w.count!==null)candidates.set(w.id,w.count);
+  }
+  // Strong visible copies can safely lower the unseen upper bound without
+  // waiting for an unrelated uncertain tile, including during a draw.
+  if(raw.active&&!incompatible)for(const [id,n] of Object.entries(raw.visibleCounts??{})){
+   const last=confirmedCounts.get(id);
+   if(n<=4&&last!==undefined&&4-n<last&&!candidates.has(id)){confirmedCounts.set(id,4-n);countsPending.delete(id);}
+  }
   for(const [id,n] of candidates){
    const last=confirmedCounts.get(id);
    if(last===undefined){confirmedCounts.set(id,n);continue;}
@@ -233,7 +242,7 @@ export function createRehearsalStabilizer(){
    if(n>last&&!allowIncrease){countsPending.delete(id);heldCounts=true;continue;}
    const prev=countsPending.get(id),streak=prev?.n===n?prev.streak+1:1;
    countsPending.set(id,{n,streak});
-   if(raw.strongCounts||streak>=2){confirmedCounts.set(id,n);countsPending.delete(id);}else{heldCounts=true;updatePending=true;}
+   if(raw.strongCounts||n<last&&raw.visibleCounts?.[id]>=4-n||streak>=2){confirmedCounts.set(id,n);countsPending.delete(id);}else{heldCounts=true;updatePending=true;}
   }
   for(const id of countsPending.keys())if(!candidates.has(id))countsPending.delete(id);
   const players=raw.players.map((p,i)=>{
@@ -242,7 +251,7 @@ export function createRehearsalStabilizer(){
    if(prior){
     if(p.state!=="ready"){waits=prior.waits;held=waits.length>0;waitHeld=held;waitsPending[i]=null;}
     else if(!sameWait(prior.waits,p.waits)){
-     if(!p.strongHand&&!confirm(waitsPending,i,p.waits.map(w=>w.id))){waits=prior.waits;held=true;waitHeld=true;updatePending=true;}
+     if(!p.strongHand&&!(p.verifiedLayout&&raw.countsReady)&&!confirm(waitsPending,i,p.waits.map(w=>w.id))){waits=prior.waits;held=true;waitHeld=true;updatePending=true;}
      else waitsPending[i]=null;
     }else waitsPending[i]=null;
     if(p.state==="hold"){melds=prior.melds;held=held||melds.length>0;meldPending[i]=null;}
@@ -274,15 +283,16 @@ export function createRehearsalStabilizer(){
    if(roleMatch){
     const key=[p.concealedIds.slice().sort(),p.melds.map(groupKey).sort(),p.roleEvidence];
     const stable=confirm(rolePending,i,key);
-    if(p.strongHand||stable){autoRoles=p.roleEvidence;if(p.strongHand)rolePending[i].n=Math.max(2,rolePending[i].n);}
+    if(p.verifiedLayout||stable){autoRoles=p.roleEvidence;if(p.strongHand)rolePending[i].n=Math.max(2,rolePending[i].n);}
     else updatePending=true;
    }else rolePending[i]=null;
-   let furiten="unknown";
+   if(waitHeld&&prior&&sameWait(waits,prior.waits)&&sig(melds.map(groupKey))===sig(prior.melds.map(groupKey)))autoRoles=prior.autoRoles;
+   let furiten=waitHeld&&prior&&sameWait(waits,prior.waits)?prior.furiten:"unknown";
    if(!waitHeld&&p.state==="ready"&&sameWait(waits,p.waits)&&p.furitenCandidate?.length){
     const repeat=confirm(furitenPending,i,[p.waits.map(w=>w.id),p.furitenCandidate]);
     if(p.furiten==="yes"||repeat){furiten="yes";if(p.furiten==="yes")furitenPending[i].n=Math.max(2,furitenPending[i].n);}else updatePending=true;
    }else furitenPending[i]=null;
-   const {strongHand,confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,concealedIds,ankanPending,openPending,roleEvidence,furitenCandidate,...display}=p;const missedRiichi=!waitHeld&&p.state==="ready"&&sameWait(waits,p.waits)&&missed[i];
+   const {strongHand,confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,concealedIds,ankanPending,openPending,roleEvidence,furitenCandidate,...display}=p;const missedRiichi=waitHeld?!!prior?.missedRiichi:p.state==="ready"&&sameWait(waits,p.waits)&&missed[i];
    return {...display,autoRoles,furiten:missedRiichi?"yes":furiten,missedRiichi,waits,melds,held,waitHeld};
   });
   let dora=old?.dora??[],doraHeld=false;

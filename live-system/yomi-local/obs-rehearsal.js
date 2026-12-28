@@ -17,7 +17,7 @@ const cards=names.map((name,i)=>{
  const teamLine=node("div","team-line"),flag=node("span","status-flag",""),scoreWrap=node("div","score-wrap"),delta=node("span","score-delta","");
  const announcement=node("div","riichi-announcement","立直"),waitContent=node("div","wait-content");
  waitContent.append(label,row);wait.append(waitContent,delta);identity.append(seat,playerName);teamLine.append(team,flag);heading.append(teamLine,identity);scoreWrap.append(score);card.append(wait,heading,scoreWrap,melds,announcement);$("players").append(card);
- return {card,heading,team,seat,playerName,score,scoreWrap,delta,flag,announcement,previousFlag:"",previousScore:null,id:null,wait,label,row,melds,waitNodes:new Map(),groups:[],pageState:null};
+ return {card,heading,team,seat,playerName,score,scoreWrap,delta,flag,announcement,previousFlag:"",previousScore:null,id:null,wait,label,row,melds,waitNodes:new Map(),emptyTimer:0,groups:[],pageState:null};
 });
 function fitWait(c,n){
  const cols=Math.max(1,Math.min(PAGE_SIZE,n));
@@ -33,7 +33,7 @@ function renderPage(c,animatePage=false){
   const entry=c.waitNodes.get(id);if(!entry)return;
   if(c.row.children[i]!==entry.el)c.row.insertBefore(entry.el,c.row.children[i]??null);
  });
- if(animatePage&&ids.length)animate(c.row,"tile-arrive");
+ // Only new tile nodes fade in; no whole-row flash on count/status updates.
 }
 setInterval(()=>{
  const now=performance.now();
@@ -119,6 +119,14 @@ function eventTick(){
  }
  if(activeEvent)eventTimer=setTimeout(eventTick,resultDelay(e.kind,ms));
 }
+function fitResultTags(el){
+ const tags=[...el.children];for(const t of tags)t.style.fontSize="";
+ if(!tags.length||!el.clientHeight)return;
+ const start=parseFloat(getComputedStyle(tags[0]).fontSize);
+ for(let f=start;el.scrollHeight>el.clientHeight+1&&f>15;){
+  f-=2;for(const t of tags)t.style.fontSize=f+"px";
+ }
+}
 function receiveEvent(packet,delayed){
  const e=packet?.metadata?.event,match=packet?.metadata?.key||"",key=e?match+"|"+e.key:"";
  if(delayed||!match||!e){if(activeEvent)stopEvent();return;}
@@ -133,19 +141,19 @@ function receiveEvent(packet,delayed){
  if(e.kind==="win"){
   $("winWinner").style.setProperty("--team-color",e.color);
   setText($("winRound"),e.round);setText($("winTeam"),e.team);setText($("winName"),e.name);setText($("winPoints"),fmt(e.base)+"点");setText($("winPayment"),e.payment);setText($("winTotal"),"本場・供託込み："+fmt(e.total)+"点");setText($("winValue"),e.value);
-  $("winYaku").replaceChildren(...e.yaku.map(y=>node("span","yaku-tag",y)));$("winYaku").classList.toggle("many",e.yaku.length>10);$("winYaku").classList.toggle("dense",e.yaku.length>18);
+  $("winYaku").replaceChildren(...e.yaku.map(y=>node("span","yaku-tag",y)));$("winYaku").classList.toggle("many",e.yaku.length>10);$("winYaku").classList.toggle("dense",e.yaku.length>18);fitResultTags($("winYaku"));
  }
  eventTick();
 }
 function render(packet,{refresh=false,delayed=false}={}){
- const reset=packet?.epoch!==previousEpoch;
+ const reset=packet?.epoch!==previousEpoch||!!packet?.roundPending;
  previousEpoch=packet?.epoch;
  recentPacket=packet;
  setText($("tag"),table+"卓 ｜ 模擬・牌譜専用");
  setText($("notice"),delayed?"受信遅延・再接続中":!packet?"認識結果を待機中":packet.stale?"認識更新待ち（前回値）":packet.roundPending?"局切り替え確認中":packet.metadataPending?"運営データ確認待ち":packet.doraHeld?"ドラ判定保留":packet.countsReady?"未確認枚数の目安（王牌を含む）":packet.countsHeld?"未確認枚数・一部前回値":"未確認枚数は判定保留");
  cards.forEach((c,i)=>{
   const p=packet?.players[i]??{name:names[i],score:null,state:"hold",waits:[],melds:[],held:false};
-  if(reset){c.waitVisual=null;c.waitNodes.clear();c.row.replaceChildren();c.pageState=null;c.groups=[];c.melds.replaceChildren();}
+  if(reset||c.id!==null&&c.id!==p.id){clearTimeout(c.emptyTimer);c.emptyTimer=0;c.row.classList.remove("wait-leave");c.waitVisual=null;c.waitNodes.clear();c.row.replaceChildren();c.pageState=null;c.groups=[];c.melds.replaceChildren();}
   setText(c.team,p.team||"チーム名");setText(c.seat,p.seat||"");setText(c.playerName,p.name);c.card.classList.toggle("dealer",p.seat==="東");
   const samePlayer=c.id!==null&&c.id===p.id;
   c.id=p.id??null;
@@ -161,11 +169,12 @@ function render(packet,{refresh=false,delayed=false}={}){
   c.previousFlag=flag;
   if(!activeEvent)displayScore(c,p.score);
   if(!activeEvent&&!reset&&!refresh&&c.previousScore!==null&&p.score!==null&&p.score!==c.previousScore&&samePlayer)animate(c.score,"score-tick");c.previousScore=p.score;
-  const validStatus=!delayed&&!packet?.stale&&!packet?.roundPending;
+  const validStatus=!packet?.roundPending;
   const key=sig([packet?.epoch,packet?.metadata?.key,packet?.metadata?.round,packet?.metadata?.honba,p.id??i,p.waits.map(w=>w.id),p.melds]);
-  const canReuse=validStatus&&p.waitHeld&&c.waitVisual?.key===key;
-  const visual=canReuse?c.waitVisual:{key,furiten:validStatus&&!p.waitHeld&&p.waits.length>0&&p.furiten==="yes",
-   gray:validStatus&&!p.waitHeld?p.waits.filter(w=>p.yakuStatus==="no"||w.role==="no").map(w=>w.id):[]};
+  const canReuse=validStatus&&(p.waitHeld||delayed||packet?.stale)&&c.waitVisual?.key===key;
+  const priorVisual=c.waitVisual?.key===key?c.waitVisual:null;
+  const visual=canReuse?c.waitVisual:{key,furiten:validStatus&&p.waits.length>0&&(p.furiten==="yes"||p.furiten==="unknown"&&!!priorVisual?.furiten),
+   gray:validStatus?p.waits.filter(w=>p.yakuStatus==="no"||w.role==="no"||w.role==="unknown"&&p.yakuStatus!=="yes"&&priorVisual?.gray.includes(w.id)).map(w=>w.id):[]};
   if(!validStatus||!p.waits.length)c.waitVisual=null;
   else if(!p.waitHeld)c.waitVisual=visual;
   const furiten=visual.furiten,noYaku=p.waits.length>0&&visual.gray.length===p.waits.length;
@@ -179,25 +188,32 @@ function render(packet,{refresh=false,delayed=false}={}){
   c.wait.title=furiten&&p.missedRiichi?"立直後の見逃しフリテン（牌譜の進行から推定）":p.waitHeld?"前回の待ち表示":packet?.countsHeld?"枚数は一部前回値":"未確認枚数の目安";
   fitWait(c,p.waits.length);fitMelds(c,p.melds);
   const wanted=new Set(p.waits.map(w=>w.id));
-  for(const [id,entry] of c.waitNodes)if(!wanted.has(id)){entry.el.remove();c.waitNodes.delete(id);}
+  if(c.emptyTimer&&wanted.size){clearTimeout(c.emptyTimer);c.emptyTimer=0;c.row.classList.remove("wait-leave");}
+  const fadeEmpty=!reset&&!wanted.size&&c.waitNodes.size>0;
+  if(fadeEmpty&&!c.emptyTimer){
+   c.row.classList.add("wait-leave");
+   c.emptyTimer=setTimeout(()=>{c.emptyTimer=0;c.row.replaceChildren();c.waitNodes.clear();c.row.classList.remove("wait-leave");c.pageState=null;},180);
+  }
+  c.wait.classList.toggle("has-tiles",wanted.size>0);
+  for(const [id,entry] of c.waitNodes)if(!fadeEmpty&&!wanted.has(id)){entry.el.remove();c.waitNodes.delete(id);}
   for(const w of p.waits){
    let entry=c.waitNodes.get(w.id);
    if(!entry){
     const el=node("div","wait-copy"),n=node("span","wait-num",""),tile=art(w.id);
-    el.dataset.tileId=w.id;el.append(tile,n);entry={el,n,tile,count:undefined};c.waitNodes.set(w.id,entry);
+    el.dataset.tileId=w.id;el.append(tile,n);if(!refresh&&!reset)el.classList.add("wait-new");entry={el,n,tile,count:undefined};c.waitNodes.set(w.id,entry);
     
    }else if(refresh){const tile=art(w.id);entry.tile.replaceWith(tile);entry.tile=tile;}
    entry.el.classList.toggle("no-yaku",visual.gray.includes(w.id));
-   entry.el.title=visual.gray.includes(w.id)?"通常役なし（偶然役は未判定）":"";
+   entry.el.title=visual.gray.includes(w.id)?"通常のロン役なし（門前ツモ・偶然役は別）":"";
    // Keep the original tile DOM; only mutate the number that changed.
    if(entry.count!==w.count){
     const changed=entry.count!==undefined&&entry.count!==null&&w.count!==null&&w.count!==entry.count;
     setText(entry.n,w.count===null?"―":String(w.count));entry.count=w.count;
-    if(changed&&!refresh&&entry.el.isConnected)animate(entry.n,"count-tick");
+    // A changed number is immediately visible, without flashing or rescaling.
    }
      }
-  const previousPage=c.pageState;c.pageState=setWaitPage(previousPage,p.waits,performance.now());
-  renderPage(c,!refresh&&previousPage!==c.pageState&&!!p.waits.length);
+  if(!fadeEmpty){const previousPage=c.pageState;c.pageState=setWaitPage(previousPage,p.waits,performance.now());
+  renderPage(c,false);}
   while(c.groups.length>p.melds.length){c.groups.pop().el.remove();}
   p.melds.forEach((g,j)=>{
    const key=sig(g),prior=c.groups[j];

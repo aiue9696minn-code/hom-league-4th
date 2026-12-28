@@ -1,5 +1,5 @@
 import {summarizeRoles,verifiedWindKey,replayWindSelection,selectReplayRoles} from "./replay-yaku.js";
-import {rehearsalMetadataURL,normalizeMetadata,mapMetadata,linkedWaitStatus} from "./rehearsal-metadata.js";
+import {rehearsalMetadataURL,normalizeMetadata,mapMetadata,linkedWaitStatus,roundIdentity,orderByPlayer} from "./rehearsal-metadata.js";
 import {buildRehearsal,createRehearsalStabilizer} from "./rehearsal.js";
 import {inferSeat,POSITIONS,SEATS,nextDora} from "./analysis.js";
 import {importObserverData} from "./observer-data.js";
@@ -19,11 +19,14 @@ const settings=Array.from({length:4},(_,i)=>{
  $("mockPlayers").append(wrap);return {team,name,score,noYaku,roleStatus,roleKey:null};
 });
 let metaSession=null,meta=null,metaTimer=null,metaController=null,metaMatchKey=null;
+let dataScope=null;
+const currentScope=()=>metaSession?JSON.stringify([roundIdentity(meta),$("metadataBottom").value]):null;
+function invalidateRound(){stabilizer.reset();rehearsalData=null;dataScope=null;}
 function refreshMetadataUI(){
  const select=$("metadataBottom"),selected=select.value;
- select.replaceChildren(new Option("画面下側の選手を選択",""));
+ select.replaceChildren(new Option("自動：現在の親が下側","dealer"));
  if(meta)for(const p of meta.players)select.add(new Option(p.name+(p.team?" / "+p.team:""),p.id));
- if(meta?.players.some(p=>p.id===selected))select.value=selected;
+ if(meta?.players.some(p=>p.id===selected))select.value=selected;else select.value="dealer";
  select.disabled=!meta;
 }
 function stopMetadata(){
@@ -35,7 +38,7 @@ async function pollMetadata(session){
  if(metaSession!==session||rehearsal!==session.rehearsal)return;
  const ctrl=new AbortController();metaController=ctrl;
  const timeout=setTimeout(()=>ctrl.abort(),6000);
- const before=JSON.stringify(meta);
+ const before=JSON.stringify(meta),beforeScope=currentScope();
  try{
   const r=await fetch(rehearsalMetadataURL(session.rehearsal.table),{method:"GET",cache:"no-store",credentials:"omit",signal:ctrl.signal,referrerPolicy:"no-referrer"});
   if(!r.ok)throw Error(r.status===401||r.status===403?"読み取り権限なし":"通信エラー");
@@ -54,19 +57,20 @@ async function pollMetadata(session){
  }finally{
   clearTimeout(timeout);
   if(metaSession===session){
-   metaController=null;if(before!==JSON.stringify(meta))sendRehearsal(rehearsalData);
+   metaController=null;if(beforeScope!==currentScope())invalidateRound();if(before!==JSON.stringify(meta))sendRehearsal(rehearsalData);
    metaTimer=setTimeout(()=>pollMetadata(session),1000);
   }
  }
 }
 $("metadataToggle").onclick=()=>{
- if(metaSession){stopMetadata();sendRehearsal(rehearsalData);return;}
+ if(metaSession){stopMetadata();invalidateRound();sendRehearsal(rehearsalData);return;}
  if(!rehearsal){$("metadataStatus").textContent="先に牌譜を模擬画面に反映してください";return;}
  if(!confirm(rehearsal.table+"卓の模擬運営データのみ読み取ります。牌譜と同じ選手・局で検証してください。場風・座風は運営データから取得します（ドラ入力不要）。牌譜を別の局に移動した場合は運営も同期するか牌譜の風を指定してください。"))return;
  metaSession={rehearsal};$("metadataToggle").textContent="運営データ連携を停止";
  $("metadataStatus").textContent="接続中…";pollMetadata(metaSession);
 };
 $("metadataBottom").onchange=()=>{
+ invalidateRound();
  $("metadataStatus").textContent=mapMetadata(meta,$("metadataBottom").value)?"模擬運営データ連携中":"画面下側の選手を選択してください";
  sendRehearsal(rehearsalData);
 };
@@ -102,12 +106,12 @@ function presentation(data){
  const linked=metaSession?mapMetadata(meta,$("metadataBottom").value):null;
  // Finished match scores are authoritative even if recognition is paused,
  // absent, or looking at a different replay frame. No old waits/melds.
- if(linked?.round==="試合終了"){
-  return {epoch:data?.epoch??0,countsReady:false,countsHeld:false,doraHeld:false,dora:data?.dora??[],stale:false,roundPending:false,
+ if(linked&&(linked.round==="試合終了"||!data||dataScope!==currentScope())){
+  return {epoch:data?.epoch??0,countsReady:false,countsHeld:false,doraHeld:false,dora:[],stale:false,roundPending:linked.round!=="試合終了",
    metadata:{key:linked.key,round:linked.round,honba:linked.honba,sticks:linked.sticks,event:linked.event},metadataPending:false,
-   players:linked.players.map(m=>({id:m.id,team:m.team,teamColor:m.teamColor,name:m.name,score:m.score,seat:m.seat,state:"hold",held:false,waitHeld:false,waits:[],melds:[],riichi:false,open:false,furiten:"unknown",yakuStatus:"unknown"}))};
+   players:orderByPlayer(linked.players.map(m=>({id:m.id,team:m.team,teamColor:m.teamColor,name:m.name,score:m.score,seat:m.seat,state:"hold",held:false,waitHeld:false,waits:[],melds:[],riichi:false,open:false,furiten:"unknown",yakuStatus:"unknown"})),linked)};
  }
- if(!data){settings.forEach(f=>{f.roleStatus.textContent="役判定待ち";f.noYaku.checked=false;f.noYaku.disabled=true;f.roleKey=null;});return null;}
+ if(!data||metaSession&&!linked){settings.forEach(f=>{f.roleStatus.textContent="役判定待ち";f.noYaku.checked=false;f.noYaku.disabled=true;f.roleKey=null;});return null;}
  const stale=recognitionFailed||!!(stream&&!$("paused").checked&&Date.now()-lastRecognitionAt>15000);
  const windKey=!data.doraHeld&&!data.roundPending?verifiedWindKey(linked,data.dora):null;
  const manualWinds=replayWindContext(data,linked);
@@ -115,11 +119,11 @@ function presentation(data){
  $("windStatus").textContent=manualWinds?"牌譜指定の風を使用":operatorWinds?
  "運営の場風・座風を使用（ドラ入力不要）"+(linked.doraIndicators?.length&&!windKey?" ／ ドラ手動値と認識が未一致・局を確認":""):
  "風牌の役は保留（運営連携または牌譜の風を指定）";
- return {...data,stale,metadata:linked?{key:linked.key,round:linked.round,honba:linked.honba,sticks:linked.sticks,event:linked.event}:null,metadataPending:!!metaSession&&!linked,players:data.players.map((p,i)=>{
+ return {...data,stale,metadata:linked?{key:linked.key,round:linked.round,honba:linked.honba,sticks:linked.sticks,event:linked.event}:null,metadataPending:!!metaSession&&!linked,players:orderByPlayer(data.players.map((p,i)=>{
   const override=syncRole(i,data,linked);
   const {autoRoles,...display}=p;
   const m=linked?.players[i],status=m?linkedWaitStatus(p,m):{furiten:p.furiten??"unknown",yakuStatus:"unknown"};
-  const auto=!stale&&!p.waitHeld&&!data.roundPending&&p.state==="ready"?autoRoles:null;
+  const auto=!stale&&!data.roundPending?autoRoles:null;
   const wind=!data.roundPending?replayWindSelection(linked,manualWinds,i):null;
   const roles=selectReplayRoles(auto,wind);
   let waits=p.waits.map(w=>({...w,role:roles?.[w.id]??"unknown"}));
@@ -136,7 +140,7 @@ function presentation(data){
   if(metaSession)return {...annotated,team:"",score:null};
   const field=settings[i],v=field.score.value,n=Number(v);
   return {...annotated,team:field.team.value.trim(),name:field.name.value.trim()||p.name,score:v!==""&&Number.isInteger(n)&&n>=-200000&&n<=200000?n:null};
- })};
+ }),linked)};
 }
 async function sendRehearsal(data,session=rehearsal,action="update"){
  if(!session)return false;
@@ -158,7 +162,7 @@ async function sendRehearsal(data,session=rehearsal,action="update"){
 }
 function updateRehearsal(result,seatData=null){
  if(!rehearsal)return;
- try{if(result?.frameId&&lastFrame&&!result.meta){lastRecognitionAt=Date.now();recognitionFailed=false;rehearsalData=stabilizer.push(buildRehearsal(result,lastFrame.width,seatData,metaSession?mapMetadata(meta,$("metadataBottom").value):null),{allowIncrease:$("allowIncrease").checked});}else{stabilizer.reset();rehearsalData=null;recognitionFailed=false;}}catch{recognitionFailed=true;}
+ try{if(result?.frameId&&lastFrame&&!result.meta){if(result.captureScope!==undefined&&result.captureScope!==currentScope())return;dataScope=currentScope();lastRecognitionAt=Date.now();recognitionFailed=false;rehearsalData=stabilizer.push(buildRehearsal(result,lastFrame.width,seatData,metaSession?mapMetadata(meta,$("metadataBottom").value):null),{allowIncrease:$("allowIncrease").checked});}else{stabilizer.reset();rehearsalData=null;recognitionFailed=false;}}catch{recognitionFailed=true;}
  sendRehearsal(rehearsalData);
 }
 $("mockPlayers").addEventListener("input",()=>{if(rehearsal&&rehearsalData)sendRehearsal(rehearsalData)});
@@ -231,18 +235,18 @@ async function frameRequest(frame){
  if(!blob)throw Error("画像の作成に失敗");
  return {format:"PNG",headers:{"Content-Type":"image/png"},body:blob};
 }
-async function recognize(frame,token){if(token!==generation)return;controller=new AbortController();const active=controller;const started=performance.now(),wasHidden=document.hidden;try{const input=await frameRequest(frame);if(token!==generation)return;const requestStart=performance.now();const response=await fetch("/api/recognize",{method:"POST",headers:input.headers,body:input.body,signal:active.signal});const result=await response.json();const responseTime=performance.now();if(token!==generation)return;if(response.status===429){say("前の認識が完了するまで待機中…");return;}if(!response.ok)throw Error(result.error||"認識失敗");lastFrame=frame;result.clientTiming={format:input.format,captureMs:frame.captureMs??0,bodyMs:requestStart-started,requestMs:responseTime-requestStart,background:wasHidden||document.hidden};show(result,responseTime-started+(frame.captureMs??0));say(stream&&$("paused").checked?"AI認識を一時停止中（映像は継続）":stream?"観戦画面を連続認識中（本番未反映）":"画像の認識が完了しました（本番未反映）");}catch(e){if(token===generation){lastFrame=frame;lastResult=null;recognitionFailed=true;if(rehearsal)sendRehearsal(rehearsalData);updateCorrection();draw();$("players").replaceChildren();$("dora").replaceChildren();$("actualDora").replaceChildren();$("metrics").textContent="";say(e.message,true);}}finally{if(controller===active)controller=null;sampleSelection();}}
+async function recognize(frame,token){if(token!==generation)return;controller=new AbortController();const active=controller;const started=performance.now(),wasHidden=document.hidden,captureScope=currentScope();try{const input=await frameRequest(frame);if(token!==generation)return;const requestStart=performance.now();const response=await fetch("/api/recognize",{method:"POST",headers:input.headers,body:input.body,signal:active.signal});const result=await response.json();const responseTime=performance.now();if(token!==generation)return;if(response.status===429){say("前の認識が完了するまで待機中…");return;}if(!response.ok)throw Error(result.error||"認識失敗");lastFrame=frame;result.captureScope=captureScope;result.clientTiming={format:input.format,captureMs:frame.captureMs??0,bodyMs:requestStart-started,requestMs:responseTime-requestStart,background:wasHidden||document.hidden};show(result,responseTime-started+(frame.captureMs??0));say(stream&&$("paused").checked?"AI認識を一時停止中（映像は継続）":stream?"観戦画面を連続認識中（本番未反映）":"画像の認識が完了しました（本番未反映）");}catch(e){if(token===generation){lastFrame=frame;lastResult=null;recognitionFailed=true;if(rehearsal)sendRehearsal(rehearsalData);updateCorrection();draw();$("players").replaceChildren();$("dora").replaceChildren();$("actualDora").replaceChildren();$("metrics").textContent="";say(e.message,true);}}finally{if(controller===active)controller=null;sampleSelection();}}
 async function loop(token){if(token!==generation||!stream)return;if($("paused").checked){say("AI認識を一時停止中（映像は継続）");timer=setTimeout(()=>loop(token),300);return;}const frameStarted=performance.now();if(video.videoWidth&&video.videoHeight)await recognize(capture(video,video.videoWidth,video.videoHeight),token);if(token===generation&&stream){
- const normal=Math.max(1,Math.min(10,Number($("interval").value)||2))*1000;
+ const normal=Math.max(.5,Math.min(10,Number($("interval").value)||1))*1000;
  const fast=!!rehearsal&&$("fastRehearsal").checked;
  // Preserve the conservative state checks but confirm an uncertain changed
  // replay frame sooner. There is still only one inference at a time.
- const quick=!!rehearsal&&(rehearsalData?.roundPending||rehearsalData?.updatePending||(fast&&rehearsalData?.doraHeld))&&Date.now()-lastQuickRetry>=(fast?3000:8000);
+ const quick=!!rehearsal&&(rehearsalData?.roundPending||rehearsalData?.updatePending||(fast&&rehearsalData?.doraHeld))&&Date.now()-lastQuickRetry>=(fast?1200:8000);
  if(quick)lastQuickRetry=Date.now();
  // Always capture the newest video frame when the previous request has
  // finished; never queue historical frames when the replay is scrubbed.
- const delay=rehearsal?Math.max(fast?400:1200,normal-(performance.now()-frameStarted)):normal;
- timer=setTimeout(()=>loop(token),quick?(fast?250:600):delay);
+ const delay=rehearsal?Math.max(fast?180:1200,normal-(performance.now()-frameStarted)):normal;
+ timer=setTimeout(()=>loop(token),quick?(fast?120:600):delay);
 }}
 $("share").onclick=async()=>{stop();const token=generation;try{if(!navigator.mediaDevices?.getDisplayMedia)throw Error("画面共有はChrome・Edgeの通常タブで開いてください。");const s=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:12,max:15}},audio:false});if(token!==generation){s.getTracks().forEach(t=>t.stop());return;}stream=s;video.srcObject=s;lastFrame=null;lastResult=null;updateCorrection();$("saveFrame").disabled=true;ctx.clearRect(0,0,canvas.width,canvas.height);$("players").replaceChildren();$("dora").replaceChildren();$("actualDora").replaceChildren();$("metrics").textContent="";$("matchData").textContent="";$("paused").checked=false;$("boxes").checked=false;updatePreview();await video.play();if(token!==generation)return;s.getVideoTracks()[0].addEventListener("ended",()=>{if(stream===s){stop();say("共有終了");}},{once:true});$("share").disabled=true;$("stop").disabled=false;say("認識中…");loop(token);}catch(e){if(token===generation){stop();say(e.message,true);}}};
 const sampleSelect=$("correctIndex"),sampleTile=$("correctTile");
