@@ -64,6 +64,8 @@ let doraKey="",previousEpoch=null;
 function render(packet,{refresh=false,delayed=false}={}){
  const reset=packet?.epoch!==previousEpoch;
  previousEpoch=packet?.epoch;
+ setText($("round"),packet?.metadata?.round??"牌譜確認");
+ setText($("roundDetails"),packet?.metadata?packet.metadata.honba+"本場　供託 "+packet.metadata.sticks+"本":packet?.metadataPending?"運営データ確認待ち":"");
  setText($("tag"),table+"卓 ｜ 模擬・牌譜専用");
  setText($("notice"),delayed?"受信遅延・再接続中":!packet?"認識結果を待機中":packet.stale?"認識更新待ち（前回値）":packet.roundPending?"局切り替え確認中":packet.doraHeld?"ドラ判定保留":packet.countsReady?"未確認枚数の目安（王牌を含む）":packet.countsHeld?"未確認枚数・一部前回値":"未確認枚数は判定保留");
  const dora=packet?.dora??[],key=sig(dora);
@@ -73,7 +75,7 @@ function render(packet,{refresh=false,delayed=false}={}){
  cards.forEach((c,i)=>{
   const p=packet?.players[i]??{name:names[i],score:null,state:"hold",waits:[],melds:[],held:false};
   if(reset){c.waitNodes.clear();c.row.replaceChildren();c.pageState=null;c.groups=[];c.melds.replaceChildren();}
-  setText(c.team,p.team||"チーム名");setText(c.playerName,p.name);setText(c.score,p.score===null?"―":p.score.toLocaleString("ja-JP"));
+  setText(c.team,p.team||"チーム名");setText(c.playerName,(p.seat?p.seat+"　":"")+p.name);setText(c.score,p.score===null?"―":p.score.toLocaleString("ja-JP"));
   setText(c.label,p.waits.length?"待ち":"");c.wait.classList.toggle("held",!!(p.waitHeld&&p.state==="hold"));
   c.card.classList.toggle("stale",delayed||!!packet?.stale);
   c.wait.title=p.waitHeld?"前回の待ち表示":packet?.countsHeld?"枚数は一部前回値":"未確認枚数の目安";

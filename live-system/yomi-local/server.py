@@ -30,6 +30,7 @@ MOCK_SESSIONS={}
 ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/analysis.js":("analysis.js","text/javascript; charset=utf-8"),"/observed-tiles.js":("observed-tiles.js","text/javascript; charset=utf-8"),"/observer-data.js":("observer-data.js","text/javascript; charset=utf-8"),"/kansen-data.js":("kansen-data.js","text/javascript; charset=utf-8")}
 ASSETS.update({"/obs-mock":("obs-mock.html","text/html; charset=utf-8"),"/obs-mock.js":("obs-mock.js","text/javascript; charset=utf-8")})
 ASSETS.update({"/obs-rehearsal":("obs-rehearsal.html","text/html; charset=utf-8"),"/obs-rehearsal.js":("obs-rehearsal.js","text/javascript; charset=utf-8"),"/rehearsal.js":("rehearsal.js","text/javascript; charset=utf-8"),"/tile-art.js":("tile-art.js","text/javascript; charset=utf-8"),"/wait-pages.js":("wait-pages.js","text/javascript; charset=utf-8")})
+ASSETS["/rehearsal-metadata.js"]=("rehearsal-metadata.js","text/javascript; charset=utf-8")
 TILE_RE=re.compile(r"(?:[0-9][mps]|[1-7]z)")
 SESSION_RE=re.compile(r"[0-9a-f-]{36}")
 def rehearsal_key(params):
@@ -39,6 +40,11 @@ def rehearsal_key(params):
 def valid_snapshot(data):
     if data is None:return True
     if not isinstance(data,dict) or type(data.get("countsReady")) is not bool or type(data.get("countsHeld")) is not bool or type(data.get("epoch")) is not int or type(data.get("doraHeld")) is not bool:return False
+    metadata=data.get("metadata")
+    if metadata is not None:
+        if not isinstance(metadata,dict) or not isinstance(metadata.get("round"),str) or not re.fullmatch(r"(?:[東南][1-4]局|試合終了)",metadata["round"]):return False
+        if any(type(metadata.get(k)) is not int or not 0<=metadata[k]<=999 for k in ("honba","sticks")):return False
+    if type(data.get("metadataPending",False)) is not bool:return False
     def tile(t):return isinstance(t,str) and TILE_RE.fullmatch(t) is not None
     dora=data.get("dora");players=data.get("players")
     if not isinstance(dora,list) or len(dora)>5 or not all(map(tile,dora)):return False
@@ -46,6 +52,7 @@ def valid_snapshot(data):
     for p in players:
         if not isinstance(p,dict) or p.get("state") not in ("ready","drawn","hold") or type(p.get("held")) is not bool:return False
         if not isinstance(p.get("name"),str) or len(p["name"])>80 or not isinstance(p.get("team",""),str) or len(p.get("team",""))>80:return False
+        if p.get("seat") is not None and p["seat"] not in ("東","南","西","北"):return False
         score=p.get("score")
         if score is not None and (type(score) is not int or not -200000<=score<=200000):return False
         waits=p.get("waits");melds=p.get("melds")
@@ -73,7 +80,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length",str(len(body)))
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
-        self.send_header("Content-Security-Policy","default-src 'self'; connect-src 'self' http://127.0.0.1:8766 https://aiue9696minn-code.github.io; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy","default-src 'self'; connect-src 'self' http://127.0.0.1:8766 https://aiue9696minn-code.github.io https://homleague-4th-season-default-rtdb.asia-southeast1.firebasedatabase.app; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(body)
     def json(self,status,data):
@@ -259,7 +266,7 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs","/api/rehearsal"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8779)
+    parser.add_argument("--port",type=int,default=8780)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:

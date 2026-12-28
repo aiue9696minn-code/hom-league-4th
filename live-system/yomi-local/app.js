@@ -1,3 +1,4 @@
+import {rehearsalMetadataURL,normalizeMetadata,mapMetadata} from "./rehearsal-metadata.js";
 import {buildRehearsal,createRehearsalStabilizer} from "./rehearsal.js";
 import {inferSeat,POSITIONS,SEATS,nextDora} from "./analysis.js";
 import {importObserverData} from "./observer-data.js";
@@ -14,10 +15,64 @@ const settings=Array.from({length:4},(_,i)=>{
  wrap.append(label);const team=input("チーム名"),name=input("選手名"),score=input("持ち点","number");
  $("mockPlayers").append(wrap);return {team,name,score};
 });
+let metaSession=null,meta=null,metaTimer=null,metaController=null,metaMatchKey=null;
+function refreshMetadataUI(){
+ const select=$("metadataBottom"),selected=select.value;
+ select.replaceChildren(new Option("画面下側の選手を選択",""));
+ if(meta)for(const p of meta.players)select.add(new Option(p.name+(p.team?" / "+p.team:""),p.id));
+ if(meta?.players.some(p=>p.id===selected))select.value=selected;
+ select.disabled=!meta;
+}
+function stopMetadata(){
+ metaSession=null;clearTimeout(metaTimer);metaController?.abort();metaController=null;
+ meta=null;metaMatchKey=null;refreshMetadataUI();
+ $("metadataToggle").textContent="模擬運営データを連携";$("metadataStatus").textContent="手動設定を使用";
+}
+async function pollMetadata(session){
+ if(metaSession!==session||rehearsal!==session.rehearsal)return;
+ const ctrl=new AbortController();metaController=ctrl;
+ const timeout=setTimeout(()=>ctrl.abort(),6000);
+ try{
+  const r=await fetch(rehearsalMetadataURL(session.rehearsal.table),{method:"GET",cache:"no-store",credentials:"omit",signal:ctrl.signal,referrerPolicy:"no-referrer"});
+  if(!r.ok)throw Error(r.status===401||r.status===403?"読み取り権限なし":"通信エラー");
+  const next=normalizeMetadata(await r.json(),session.rehearsal.table);
+  if(metaSession!==session)return;
+  const changed=metaMatchKey!==next?.key;
+  if(changed){$("metadataBottom").value="";metaMatchKey=next?.key??null;}
+  meta=next;
+  // Do not reset the dropdown every poll; dealer rotations keep player IDs.
+  if(changed||$("metadataBottom").disabled!==!meta)refreshMetadataUI();
+  $("metadataStatus").textContent=!meta?"模擬運営データ待ち":mapMetadata(meta,$("metadataBottom").value)?"模擬運営データ連携中":"画面下側の選手を選択してください";
+ }catch(e){
+  if(metaSession!==session)return;
+  meta=null;metaMatchKey=null;refreshMetadataUI();
+  $("metadataStatus").textContent="取得できません（"+(e.name==="AbortError"?"タイムアウト":e.message)+"）";
+ }finally{
+  clearTimeout(timeout);
+  if(metaSession===session){
+   metaController=null;sendRehearsal(rehearsalData);
+   metaTimer=setTimeout(()=>pollMetadata(session),2000);
+  }
+ }
+}
+$("metadataToggle").onclick=()=>{
+ if(metaSession){stopMetadata();sendRehearsal(rehearsalData);return;}
+ if(!rehearsal){$("metadataStatus").textContent="先に牌譜を模擬画面に反映してください";return;}
+ if(!confirm(rehearsal.table+"卓の模擬運営データのみ読み取ります。牌譜と同じ選手・局で検証してください。"))return;
+ metaSession={rehearsal};$("metadataToggle").textContent="運営データ連携を停止";
+ $("metadataStatus").textContent="接続中…";pollMetadata(metaSession);
+};
+$("metadataBottom").onchange=()=>{
+ $("metadataStatus").textContent=mapMetadata(meta,$("metadataBottom").value)?"模擬運営データ連携中":"画面下側の選手を選択してください";
+ sendRehearsal(rehearsalData);
+};
 function presentation(data){
  if(!data)return null;
  const stale=recognitionFailed||!!(stream&&!$("paused").checked&&Date.now()-lastRecognitionAt>15000);
- return {...data,stale,players:data.players.map((p,i)=>{
+ const linked=metaSession?mapMetadata(meta,$("metadataBottom").value):null;
+ return {...data,stale,metadata:linked?{round:linked.round,honba:linked.honba,sticks:linked.sticks}:null,metadataPending:!!metaSession&&!linked,players:data.players.map((p,i)=>{
+  if(linked){const m=linked.players[i];return {...p,team:m.team,name:m.name,score:m.score,seat:m.seat};}
+  if(metaSession)return {...p,team:"",score:null};
   const field=settings[i],v=field.score.value,n=Number(v);
   return {...p,team:field.team.value.trim(),name:field.name.value.trim()||p.name,score:v!==""&&Number.isInteger(n)&&n>=-200000&&n<=200000?n:null};
  })};
@@ -40,7 +95,7 @@ $("mockPlayers").addEventListener("input",()=>{if(rehearsal&&rehearsalData)sendR
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&rehearsal)sendRehearsal(rehearsalData)});
 window.addEventListener("online",()=>{if(rehearsal)sendRehearsal(rehearsalData)});
 $("rehearsalStart").onclick=()=>{
- if(rehearsal){sendRehearsal(null);rehearsal=null;rehearsalData=null;stabilizer.reset();$("rehearsalReset").disabled=true;$("rehearsalStart").textContent="牌譜を模擬画面に反映";$("rehearsalLink").hidden=true;$("rehearsalStatus").textContent="自動反映停止";return;}
+ if(rehearsal){stopMetadata();sendRehearsal(null);rehearsal=null;rehearsalData=null;stabilizer.reset();$("rehearsalReset").disabled=true;$("rehearsalStart").textContent="牌譜を模擬画面に反映";$("rehearsalLink").hidden=true;$("rehearsalStatus").textContent="自動反映停止";return;}
  if(!confirm("観戦者専用の牌譜再生で検証します。対局者・本番配信には反映しません。続けますか？"))return;
  stabilizer.reset();rehearsal={table:$("kansenTable").value,id:crypto.randomUUID()};$("rehearsalReset").disabled=false;
  const link=$("rehearsalLink");link.href="/obs-rehearsal?table="+rehearsal.table+"&session="+rehearsal.id;link.hidden=false;
