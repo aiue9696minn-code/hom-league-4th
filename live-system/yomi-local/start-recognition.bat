@@ -15,7 +15,7 @@ if errorlevel 1 (
   ".venv\Scripts\python.exe" -m pip install -r requirements.txt
   if errorlevel 1 goto fail
 )
-".venv\Scripts\python.exe" server.py --port 8781
+".venv\Scripts\python.exe" server.py --port 8782
 if errorlevel 1 goto fail
 exit /b 0
 :fail
