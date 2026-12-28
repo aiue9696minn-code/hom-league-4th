@@ -9,16 +9,16 @@ const names=["下側選手","右側選手","上側選手","左側選手"];
 const sig=JSON.stringify;
 const motion=!matchMedia("(prefers-reduced-motion: reduce)").matches;
 function animate(el,cls){if(!motion)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);el.addEventListener("animationend",()=>el.classList.remove(cls),{once:true});}
-function setText(el,text){if(el.textContent!==text)el.textContent=text;}
+function setText(el,text){const value=String(text);if(el.textContent!==value)el.textContent=value;}
 const cards=names.map((name,i)=>{
- const card=node("article","player"),heading=node("div","heading"),team=node("div","team","チーム名"),playerName=node("div","player-name",name),score=node("div","score","―"),wait=node("div","wait"),label=node("div","wait-label",""),row=node("div","row"),melds=node("div","melds");
- wait.append(label,row);heading.append(team,playerName);card.append(wait,heading,score,melds);$("players").append(card);
- return {card,heading,team,playerName,score,wait,label,row,melds,waitNodes:new Map(),groups:[],pageState:null};
+ const card=node("article","player"),heading=node("div","heading"),team=node("div","team","チーム名"),identity=node("div","identity"),seat=node("span","seat",""),playerName=node("div","player-name",name),score=node("div","score","―"),wait=node("div","wait"),label=node("div","wait-label",""),row=node("div","row"),melds=node("div","melds");
+ wait.append(label,row);identity.append(seat,playerName);heading.append(team,identity);card.append(wait,heading,score,melds);$("players").append(card);
+ return {card,heading,team,seat,playerName,score,previousScore:null,wait,label,row,melds,waitNodes:new Map(),groups:[],pageState:null};
 });
 function fitWait(c,n){
  const cols=Math.max(1,Math.min(PAGE_SIZE,n));
  // A pair consists of the face (0.75h) and one digit (~0.62h).
- const h=Math.min(64,Math.floor((383-5*(cols-1))/(1.45*cols)));
+ const h=Math.min(66,Math.floor((393-4*(cols-1))/(1.55*cols)));
  c.row.style.setProperty("--cols",String(cols));c.row.style.setProperty("--h",h+"px");
 }
 function renderPage(c,animatePage=false){
@@ -40,7 +40,7 @@ setInterval(()=>{
 function fitMelds(c,groups){
  const units=groups.reduce((n,g)=>n+g.tiles.filter(t=>!t.stacked).reduce((sum,t)=>sum+(t.turned?1:.75),0),0);
  const stacked=groups.some(g=>g.tiles.some(t=>t.stacked));
- const h=Math.min(stacked?39:45,Math.floor((433-Math.max(0,groups.length-1)*5-16)/Math.max(1,units)));
+ const h=Math.min(stacked?35:58,Math.floor((433-Math.max(0,groups.length-1)*5-16)/Math.max(1,units)));
  c.melds.style.setProperty("--mh",Math.max(25,h)+"px");
 }
 function tileNode(t){
@@ -65,9 +65,10 @@ function render(packet,{refresh=false,delayed=false}={}){
  const reset=packet?.epoch!==previousEpoch;
  previousEpoch=packet?.epoch;
  setText($("round"),packet?.metadata?.round??"牌譜確認");
- setText($("roundDetails"),packet?.metadata?packet.metadata.honba+"本場　供託 "+packet.metadata.sticks+"本":packet?.metadataPending?"運営データ確認待ち":"");
+ $("round").classList.toggle("long",!!(packet?.metadata?.round?.length>3)||!packet?.metadata);
+ setText($("honba"),packet?.metadata?.honba??"―");setText($("sticks"),packet?.metadata?.sticks??"―");
  setText($("tag"),table+"卓 ｜ 模擬・牌譜専用");
- setText($("notice"),delayed?"受信遅延・再接続中":!packet?"認識結果を待機中":packet.stale?"認識更新待ち（前回値）":packet.roundPending?"局切り替え確認中":packet.doraHeld?"ドラ判定保留":packet.countsReady?"未確認枚数の目安（王牌を含む）":packet.countsHeld?"未確認枚数・一部前回値":"未確認枚数は判定保留");
+ setText($("notice"),delayed?"受信遅延・再接続中":!packet?"認識結果を待機中":packet.stale?"認識更新待ち（前回値）":packet.roundPending?"局切り替え確認中":packet.metadataPending?"運営データ確認待ち":packet.doraHeld?"ドラ判定保留":packet.countsReady?"未確認枚数の目安（王牌を含む）":packet.countsHeld?"未確認枚数・一部前回値":"未確認枚数は判定保留");
  const dora=packet?.dora??[],key=sig(dora);
  if(refresh||reset||key!==doraKey){
   $("actualDora").replaceChildren(...dora.map(nextDora).filter(Boolean).map(id=>art(id)));doraKey=key;
@@ -75,7 +76,10 @@ function render(packet,{refresh=false,delayed=false}={}){
  cards.forEach((c,i)=>{
   const p=packet?.players[i]??{name:names[i],score:null,state:"hold",waits:[],melds:[],held:false};
   if(reset){c.waitNodes.clear();c.row.replaceChildren();c.pageState=null;c.groups=[];c.melds.replaceChildren();}
-  setText(c.team,p.team||"チーム名");setText(c.playerName,(p.seat?p.seat+"　":"")+p.name);setText(c.score,p.score===null?"―":p.score.toLocaleString("ja-JP"));
+  setText(c.team,p.team||"チーム名");setText(c.seat,p.seat||"");setText(c.playerName,p.name);c.card.classList.toggle("dealer",p.seat==="東");
+  const scoreText=p.score===null?"―":p.score.toLocaleString("ja-JP");setText(c.score,scoreText);
+  c.score.classList.toggle("long",scoreText.length>=7);c.score.classList.toggle("negative",p.score!==null&&p.score<0);
+  if(!reset&&!refresh&&c.previousScore!==null&&p.score!==null&&p.score!==c.previousScore)animate(c.score,"score-tick");c.previousScore=p.score;
   setText(c.label,p.waits.length?"待ち":"");c.wait.classList.toggle("held",!!(p.waitHeld&&p.state==="hold"));
   c.card.classList.toggle("stale",delayed||!!packet?.stale);
   c.wait.title=p.waitHeld?"前回の待ち表示":packet?.countsHeld?"枚数は一部前回値":"未確認枚数の目安";

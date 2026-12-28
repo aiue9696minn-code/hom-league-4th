@@ -37,6 +37,7 @@ MOCK_SESSIONS={}
 ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/analysis.js":("analysis.js","text/javascript; charset=utf-8"),"/observed-tiles.js":("observed-tiles.js","text/javascript; charset=utf-8"),"/observer-data.js":("observer-data.js","text/javascript; charset=utf-8"),"/kansen-data.js":("kansen-data.js","text/javascript; charset=utf-8")}
 ASSETS.update({"/obs-mock":("obs-mock.html","text/html; charset=utf-8"),"/obs-mock.js":("obs-mock.js","text/javascript; charset=utf-8")})
 ASSETS.update({"/obs-rehearsal":("obs-rehearsal.html","text/html; charset=utf-8"),"/obs-rehearsal.js":("obs-rehearsal.js","text/javascript; charset=utf-8"),"/rehearsal.js":("rehearsal.js","text/javascript; charset=utf-8"),"/tile-art.js":("tile-art.js","text/javascript; charset=utf-8"),"/wait-pages.js":("wait-pages.js","text/javascript; charset=utf-8")})
+ASSETS["/league-logo.png"]=("league-logo.png","image/png")
 ASSETS["/rehearsal-metadata.js"]=("rehearsal-metadata.js","text/javascript; charset=utf-8")
 TILE_RE=re.compile(r"(?:[0-9][mps]|[1-7]z)")
 SESSION_RE=re.compile(r"[0-9a-f-]{36}")
@@ -87,7 +88,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length",str(len(body)))
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
-        self.send_header("Content-Security-Policy","default-src 'self'; connect-src 'self' http://127.0.0.1:8766 https://aiue9696minn-code.github.io https://homleague-4th-season-default-rtdb.asia-southeast1.firebasedatabase.app; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy","default-src 'self'; connect-src 'self' http://127.0.0.1:8766 https://aiue9696minn-code.github.io https://homleague-4th-season-default-rtdb.asia-southeast1.firebasedatabase.app; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(body)
     def json(self,status,data):
@@ -314,11 +315,11 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs","/api/rehearsal"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8787)
+    parser.add_argument("--port",type=int,default=8788)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.25 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.26 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()
