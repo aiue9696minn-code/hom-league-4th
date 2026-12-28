@@ -12,8 +12,9 @@ function animate(el,cls){if(!motion)return;el.classList.remove(cls);void el.offs
 function setText(el,text){const value=String(text);if(el.textContent!==value)el.textContent=value;}
 const cards=names.map((name,i)=>{
  const card=node("article","player"),heading=node("div","heading"),team=node("div","team","チーム名"),identity=node("div","identity"),seat=node("span","seat",""),playerName=node("div","player-name",name),score=node("div","score","―"),wait=node("div","wait"),label=node("div","wait-label",""),row=node("div","row"),melds=node("div","melds");
- wait.append(label,row);identity.append(seat,playerName);heading.append(team,identity);card.append(wait,heading,score,melds);$("players").append(card);
- return {card,heading,team,seat,playerName,score,previousScore:null,wait,label,row,melds,waitNodes:new Map(),groups:[],pageState:null};
+ const teamLine=node("div","team-line"),flag=node("span","status-flag",""),scoreWrap=node("div","score-wrap"),delta=node("span","score-delta","");
+ wait.append(label,row);identity.append(seat,playerName);teamLine.append(team,flag);heading.append(teamLine,identity);scoreWrap.append(score,delta);card.append(wait,heading,scoreWrap,melds);$("players").append(card);
+ return {card,heading,team,seat,playerName,score,scoreWrap,delta,flag,previousFlag:"",previousScore:null,id:null,wait,label,row,melds,waitNodes:new Map(),groups:[],pageState:null};
 });
 function fitWait(c,n){
  const cols=Math.max(1,Math.min(PAGE_SIZE,n));
@@ -40,7 +41,7 @@ setInterval(()=>{
 function fitMelds(c,groups){
  const units=groups.reduce((n,g)=>n+g.tiles.filter(t=>!t.stacked).reduce((sum,t)=>sum+(t.turned?1:.75),0),0);
  const stacked=groups.some(g=>g.tiles.some(t=>t.stacked));
- const h=Math.min(stacked?35:58,Math.floor((433-Math.max(0,groups.length-1)*5-16)/Math.max(1,units)));
+ const h=Math.min(stacked?56:58,Math.floor((433-Math.max(0,groups.length-1)*5-16)/Math.max(1,units)));
  c.melds.style.setProperty("--mh",Math.max(25,h)+"px");
 }
 function tileNode(t){
@@ -54,16 +55,60 @@ function meldNode(g){
  for(let i=0;i<g.tiles.length;i++){
   const t=g.tiles[i],lower=g.tiles[i+1];
   if(t.stacked&&lower?.turned&&!lower.stacked&&baseTile(t.id)===baseTile(lower.id)){
-   const stack=node("div","called-stack");stack.append(tileNode(t),tileNode(lower));r.append(stack);i++;continue;
+   const stack=node("div","called-stack");stack.append(tileNode({...t,turned:true}),tileNode(lower));r.append(stack);i++;continue;
   }
   r.append(tileNode(t));
  }
  group.append(r);return group;
 }
-let doraKey="",previousEpoch=null;
+let doraKey="",previousEpoch=null,previousRound="",previousMatch=null;
+const fmt=n=>n==null?"―":n.toLocaleString("ja-JP");
+function displayScore(c,n){const text=fmt(n);setText(c.score,text);c.score.classList.toggle("long",text.length>=7);c.score.classList.toggle("negative",n!==null&&n<0);}
+function clearTransfer(c){c.scoreWrap.classList.remove("transfer");c.delta.className="score-delta";setText(c.delta,"");}
+let activeEvent=null,eventTimer=0,seenEvents=new Set();
+function stopEvent(){
+ if(eventTimer){clearInterval(eventTimer);eventTimer=0;}
+ activeEvent=null;$("winView").hidden=true;
+ for(const c of cards){clearTransfer(c);displayScore(c,c.previousScore);}
+}
+function eventTick(){
+ const e=activeEvent;if(!e)return;
+ const ms=Date.now()-e.at-350,end=e.kind==="win"?9000:3500;
+ if(ms>=end){stopEvent();return;}
+ const progress=1-(1-Math.min(1,Math.max(0,(ms-2200)/1000)))**3;
+ const win=e.kind==="win"&&ms>=3500;
+ if(win&&$("winView").hidden){$("winView").hidden=false;animate($("winView"),"arrive");}
+ for(const c of cards){
+  const row=e.rows.find(r=>r.id===c.id);if(!row)continue;
+  const diff=row.to-row.from,show=!win&&diff!==0&&ms>=(diff>0?0:1100);
+  displayScore(c,Math.round(row.from+diff*progress));c.scoreWrap.classList.toggle("transfer",show);
+  if(show){c.delta.className="score-delta "+(diff>0?"gain":"loss");setText(c.delta,(diff>0?"+":"")+fmt(diff));}
+ }
+}
+function receiveEvent(packet,delayed){
+ const e=packet?.metadata?.event,match=packet?.metadata?.key||"",key=e?match+"|"+e.key:"";
+ if(delayed||!match||!e){if(activeEvent)stopEvent();return;}
+ if(activeEvent&&(activeEvent.key!==e.key||activeEvent.match!==match))stopEvent();
+ if(activeEvent){eventTick();return;}
+ if(seenEvents.has(key))return;
+ seenEvents.add(key);if(seenEvents.size>80)seenEvents.delete(seenEvents.values().next().value);
+ const age=Date.now()-e.at;if(age< -5000||age>=(e.kind==="win"?9350:3850))return;
+ if(!cards.every(c=>e.rows.some(r=>r.id===c.id)))return;
+ activeEvent=e;
+ if(e.kind==="win"){
+  $("winWinner").style.setProperty("--team-color",e.color);
+  setText($("winRound"),e.round);setText($("winTeam"),e.team);setText($("winName"),e.name);setText($("winPoints"),fmt(e.base)+"点");setText($("winPayment"),e.payment);setText($("winTotal"),"本場・供託込み："+fmt(e.total)+"点");setText($("winValue"),e.value);
+  $("winYaku").replaceChildren(...e.yaku.map(y=>node("span","yaku-tag",y)));$("winYaku").classList.toggle("many",e.yaku.length>10);$("winYaku").classList.toggle("dense",e.yaku.length>18);
+ }
+ eventTick();if(activeEvent)eventTimer=setInterval(eventTick,80);
+}
 function render(packet,{refresh=false,delayed=false}={}){
  const reset=packet?.epoch!==previousEpoch;
  previousEpoch=packet?.epoch;
+ const matchKey=packet?.metadata?.key??null,roundKey=packet?.metadata?sig([packet.metadata.round,packet.metadata.honba]):"";
+ const sameMatch=!!matchKey&&matchKey===previousMatch;
+ if(!refresh&&sameMatch&&previousRound&&roundKey&&previousRound!==roundKey)animate(document.querySelector(".info-panel"),"round-enter");
+ previousRound=roundKey;previousMatch=matchKey;
  setText($("round"),packet?.metadata?.round??"牌譜確認");
  $("round").classList.toggle("long",!!(packet?.metadata?.round?.length>3)||!packet?.metadata);
  setText($("honba"),packet?.metadata?.honba??"―");setText($("sticks"),packet?.metadata?.sticks??"―");
@@ -77,10 +122,20 @@ function render(packet,{refresh=false,delayed=false}={}){
   const p=packet?.players[i]??{name:names[i],score:null,state:"hold",waits:[],melds:[],held:false};
   if(reset){c.waitNodes.clear();c.row.replaceChildren();c.pageState=null;c.groups=[];c.melds.replaceChildren();}
   setText(c.team,p.team||"チーム名");setText(c.seat,p.seat||"");setText(c.playerName,p.name);c.card.classList.toggle("dealer",p.seat==="東");
-  const scoreText=p.score===null?"―":p.score.toLocaleString("ja-JP");setText(c.score,scoreText);
-  c.score.classList.toggle("long",scoreText.length>=7);c.score.classList.toggle("negative",p.score!==null&&p.score<0);
-  if(!reset&&!refresh&&c.previousScore!==null&&p.score!==null&&p.score!==c.previousScore)animate(c.score,"score-tick");c.previousScore=p.score;
-  setText(c.label,p.waits.length?"待ち":"");c.wait.classList.toggle("held",!!(p.waitHeld&&p.state==="hold"));
+  const samePlayer=c.id!==null&&c.id===p.id;
+  c.id=p.id??null;
+  const color=/^#[0-9a-f]{6}$/i.test(p.teamColor||"")?p.teamColor:"#354761";
+  c.card.style.setProperty("--team-color",color);
+  const hasOpen=p.open===true||p.melds.some(g=>g.type!=="ankan"),flag=p.riichi===true?"riichi":hasOpen?"open":"";
+  c.flag.className="status-flag"+(flag?" "+flag:"");setText(c.flag,flag==="riichi"?"立直":flag==="open"?"副露":"");c.card.classList.toggle("riichi",flag==="riichi");
+  if(!refresh&&!reset&&flag&&flag!==c.previousFlag&&samePlayer)animate(c.flag,"status-flag-enter");
+  c.previousFlag=flag;
+  if(!activeEvent)displayScore(c,p.score);
+  if(!activeEvent&&!reset&&!refresh&&c.previousScore!==null&&p.score!==null&&p.score!==c.previousScore&&samePlayer)animate(c.score,"score-tick");c.previousScore=p.score;
+  const furiten=p.waits.length>0&&p.furiten==="yes"&&!p.waitHeld&&!delayed&&!packet?.stale;
+  const noYaku=p.waits.length>0&&p.yakuStatus==="no"&&!p.waitHeld&&!delayed&&!packet?.stale;
+  c.wait.classList.toggle("furiten",furiten);c.wait.classList.toggle("no-yaku",noYaku);
+  setText(c.label,p.waits.length?(furiten&&noYaku?"フリテン・役なし":furiten?"フリテン":noYaku?"役なし":"待ち"):"");c.wait.classList.toggle("held",!!(p.waitHeld&&p.state==="hold"));
   c.card.classList.toggle("stale",delayed||!!packet?.stale);
   c.wait.title=p.waitHeld?"前回の待ち表示":packet?.countsHeld?"枚数は一部前回値":"未確認枚数の目安";
   fitWait(c,p.waits.length);fitMelds(c,p.melds);
@@ -108,9 +163,10 @@ function render(packet,{refresh=false,delayed=false}={}){
    if(prior&&prior.key===key&&!refresh)return;
    const el=meldNode(g);
    if(prior)prior.el.replaceWith(el);else c.melds.append(el);
-   c.groups[j]={key,el};if(!refresh)animate(el,"meld-enter");
+   c.groups[j]={key,el,type:g.type};if(!refresh){animate(el,"meld-enter");if(flag==="open"&&g.type!=="ankan"&&(!prior||prior.type==="pon"&&g.type==="kakan")&&!reset)animate(c.flag,"status-flag-enter");}
   });
  });
+ receiveEvent(packet,delayed);
 }
 function scale(){const s=Math.min(innerWidth/1920,innerHeight/1080);$("stage").style.transform="scale("+s+")"}scale();addEventListener("resize",scale);
 let last="",latest=null,lastOK=0,lastDelay=false,lastSeq=-2;

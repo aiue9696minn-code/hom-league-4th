@@ -24,6 +24,7 @@ export function buildRehearsal(result,width=0,seatData=null){
    ankanPending:width>=900&&fourSeats&&d.rawMeld.some(r=>r.concealedBack)&&confirmedAnkan.length*2<d.rawMeld.filter(r=>r.concealedBack).length,
    name:result.meta?.players[SEATS[i]]?.name??["下側選手","右側選手","上側選手","左側選手"][i],
    score:result.meta?.players[SEATS[i]]?.score??null,state,strongHand:fourSeats&&width>=900&&state!=="hold"&&[...d.hand,...d.rawMeld].every(strong),
+   furiten:state==="ready"&&d.furiten==="discard"&&d.river.some(r=>strong(r)&&d.waits.includes(baseTile(r.tile)))?"yes":"unknown",
    waits:state==="ready"?d.waits.map(id=>({id,count:ready?4-count.get(id):null})):[],
    melds:state!=="hold"?d.melds.map(g=>displayMeld(g,!!result.explicitMelds?.[SEATS[i]])):[]};
  })};
@@ -176,7 +177,7 @@ export function createRehearsalStabilizer(){
   }else if(closedTailRewind||(raw.active&&raw.doraComplete))seekDoraPending=null;
   function pendingRound(){
    return {...previous,dora:[],doraHeld:true,roundPending:true,updatePending:true,countsReady:false,countsHeld:true,
-    players:previous.players.map(p=>({...p,waits:[],melds:[],held:true,waitHeld:false,state:"hold"}))};
+    players:previous.players.map(p=>({...p,waits:[],melds:[],furiten:"unknown",held:true,waitHeld:false,state:"hold"}))};
   }
   if(raw.active&&rivers){
    const drops=raw.riverSizes.map((n,i)=>rivers[i]-n);
@@ -241,7 +242,7 @@ export function createRehearsalStabilizer(){
    if(newDirect&&(p.state!=="ready"||waitHeld)){waits=[];waitHeld=false;held=true;}
    waits=waits.map(w=>({id:w.id,count:confirmedCounts.get(w.id)??null}));
    if(held&&waits.length)heldCounts=true;
-   const {strongHand,confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,concealedIds,ankanPending,openPending,...display}=p;return {...display,waits,melds,held,waitHeld};
+   const {strongHand,confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,concealedIds,ankanPending,openPending,...display}=p;return {...display,furiten:!waitHeld&&p.state==="ready"?p.furiten:"unknown",waits,melds,held,waitHeld};
   });
   let dora=old?.dora??[],doraHeld=false;
   if((raw.doraComplete||raw.doraTailClosed)&&raw.dora.length){

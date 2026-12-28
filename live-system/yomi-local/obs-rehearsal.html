@@ -50,4 +50,56 @@
 .note{color:#dde7f1;font-size:12px;text-align:center;line-height:1.45;margin:12px 0 0}.side .note{margin-top:auto;padding:10px 2px 6px}.hidden{visibility:hidden}
 .tile-arrive{animation:tile-in .25s ease-out both}.meld-enter{animation:meld-in .32s ease-out both}.count-tick{animation:count-down .5s ease-out both}.score-tick{animation:score-change .4s ease-out both}@keyframes score-change{from{color:var(--gold)}to{color:inherit}}
 @keyframes tile-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}@keyframes meld-in{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:translateX(0)}}@keyframes count-down{0%{color:#f9d678;transform:scale(1.17)}100%{color:inherit;transform:scale(1)}}@media(prefers-reduced-motion:reduce){.tile-arrive,.meld-enter,.count-tick,.score-tick{animation:none}}
-</style></head><body><main id="stage" ><aside class="side"><div class="brand"><img src="/league-logo.png" alt="HOM.LEAGUE"><div class="season">4th Season</div></div><div class="tag" id="tag"></div><div class="info-panel"><div class="round long" id="round">牌譜確認</div><div class="counts"><div class="count"><div class="count-label">本場</div><div class="count-value"><span id="honba">―</span><small>本場</small></div></div><div class="count"><div class="count-label">供託</div><div class="count-value"><span id="sticks">―</span><small>本</small></div></div></div><div class="dora">ドラ<div id="actualDora" class="row"></div></div></div><p class="note" id="notice">認識結果を待機中</p></aside><section id="players" class="bottom"></section></main><script type="module" src="/obs-rehearsal.js"></script></body></html>
+
+/* 模擬OBS演出：通常の待ち背景は固定、チーム色は選手情報・点数・副露のみ。 */
+.player{position:relative;--team-color:#354761;border-color:color-mix(in srgb,var(--team-color) 65%,#7890ad)}
+.player.dealer{border-color:var(--gold)}
+.heading{background:linear-gradient(110deg,color-mix(in srgb,var(--team-color) 70%,#101e36),color-mix(in srgb,var(--team-color) 43%,#101e36));position:relative}
+.team{flex:1;min-width:0;color:#fff;text-shadow:0 1px 2px #0009}
+.team-line{display:flex;align-items:center;gap:6px;min-width:0}
+.status-flag{display:none;flex:none;font:400 17px/1.2 var(--heading);border-radius:3px;padding:2px 8px;white-space:nowrap}
+.status-flag.riichi{display:block;background:#b31433;border:1px solid #ff91a4;color:#fff}
+.status-flag.open{display:block;background:#076c58;border:1px solid #83f0cc;color:#fff}
+.player.riichi{border-color:#f77a8e}
+.player.riichi .heading{box-shadow:inset 0 0 0 2px #ff7b90}
+.score-wrap{position:relative;min-width:0;background:color-mix(in srgb,var(--team-color) 22%,#101e36)}
+.score{height:100%;background:transparent}
+.melds{background:color-mix(in srgb,var(--team-color) 16%,#0b1724)}
+.wait.furiten{background:linear-gradient(105deg,#541d38,#7f3048);border-color:#ec8ea4}
+.wait.furiten .wait-label{color:#ffd6de}
+.wait.no-yaku .tile{filter:brightness(.38) saturate(.65)}
+.wait.no-yaku .wait-num{color:#a6b0bd}
+.wait.furiten .wait-label,.wait.no-yaku .wait-label{font-size:15px;white-space:normal;line-height:1.25}
+.wait.furiten.no-yaku .wait-label{font-size:13px}
+.status-flag-enter{animation:flag-enter .58s cubic-bezier(.18,.8,.2,1)}
+@keyframes flag-enter{0%{transform:translateX(25px);opacity:.2}45%{transform:scale(1.15);opacity:1}100%{transform:none;opacity:1}}
+.info-panel.round-enter{animation:round-change .65s ease-out both}
+@keyframes round-change{0%{opacity:.2;transform:translateY(15px)}55%{opacity:1;transform:translateY(-3px);border-color:#fff3c3}100%{transform:translateY(0);opacity:1}}
+.called-stack .tile+.tile{margin-top:calc(var(--mh,56px)*-.29)}
+.called-stack .tile:first-child{z-index:1}
+.called-stack{gap:0}
+.score-delta{display:none;position:absolute;bottom:3px;left:50%;transform:translateX(-50%);border:1px solid currentColor;border-radius:4px;background:#0d182a;color:#a6f0d0;padding:1px 12px;font:900 20px/1 var(--number);white-space:nowrap}
+.score-delta.loss{color:#ffafb9;background:#481e30}
+.score-delta.gain{color:#bbffe4;background:#074b40}
+.score-wrap.transfer .score{font-size:54px;padding-bottom:24px}
+.score-wrap.transfer .score.long{font-size:48px}
+.score-wrap.transfer .score-delta{display:block}
+#players{position:relative}
+.win-view{grid-area:2/1/3/3;z-index:5;margin:10px 8px 8px;display:grid;grid-template-columns:580px minmax(0,1fr);gap:12px;background:#101e36;border-radius:10px;overflow:hidden;border:2px solid #a89162}
+.win-view[hidden]{display:none!important}
+.win-winner{display:flex;flex-direction:column;justify-content:center;gap:8px;padding:20px 25px;background:linear-gradient(115deg,color-mix(in srgb,var(--team-color,#354761) 62%,#101e36),#101e36)}
+.win-round{font:400 23px var(--heading);color:var(--gold)}
+.win-team{font:800 24px var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.win-name{font:400 36px var(--heading);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.win-points{font:900 70px/1.12 var(--number);color:white;white-space:nowrap}
+.win-payment,.win-total{font:700 20px var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win-details{display:flex;flex-direction:column;padding:18px 20px;justify-content:center;gap:12px;min-width:0;overflow:hidden}
+.win-value{font:400 30px var(--heading);color:var(--gold)}
+.win-yaku{display:flex;flex-wrap:wrap;align-content:center;gap:8px;overflow:hidden}
+.yaku-tag{font:400 28px/1.35 var(--heading);background:#263b55;border:1px solid #71839e;border-radius:6px;padding:5px 14px;white-space:nowrap}
+.win-yaku.many .yaku-tag{font-size:20px;padding:3px 9px}
+.win-yaku.dense .yaku-tag{font-size:16px;padding:2px 7px}
+.win-view.arrive{animation:win-in .35s ease-out both}
+@keyframes win-in{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.status-flag-enter,.round-enter,.win-view.arrive{animation:none!important}}
+</style></head><body><main id="stage" ><aside class="side"><div class="brand"><img src="/league-logo.png" alt="HOM.LEAGUE"><div class="season">4th Season</div></div><div class="tag" id="tag"></div><div class="info-panel"><div class="round long" id="round">牌譜確認</div><div class="counts"><div class="count"><div class="count-label">本場</div><div class="count-value"><span id="honba">―</span><small>本場</small></div></div><div class="count"><div class="count-label">供託</div><div class="count-value"><span id="sticks">―</span><small>本</small></div></div></div><div class="dora">ドラ<div id="actualDora" class="row"></div></div></div><p class="note" id="notice">認識結果を待機中</p></aside><section id="players" class="bottom"></section><section id="winView" class="win-view" hidden><div id="winWinner" class="win-winner"><div class="win-round" id="winRound"></div><div class="win-team" id="winTeam"></div><div class="win-name" id="winName"></div><div class="win-points" id="winPoints"></div><div class="win-payment" id="winPayment"></div><div class="win-total" id="winTotal"></div></div><div class="win-details"><div class="win-value" id="winValue"></div><div class="win-yaku" id="winYaku"></div></div></section></main><script type="module" src="/obs-rehearsal.js"></script></body></html>

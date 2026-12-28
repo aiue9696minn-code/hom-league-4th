@@ -37,6 +37,8 @@ MOCK_SESSIONS={}
 ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/analysis.js":("analysis.js","text/javascript; charset=utf-8"),"/observed-tiles.js":("observed-tiles.js","text/javascript; charset=utf-8"),"/observer-data.js":("observer-data.js","text/javascript; charset=utf-8"),"/kansen-data.js":("kansen-data.js","text/javascript; charset=utf-8")}
 ASSETS.update({"/obs-mock":("obs-mock.html","text/html; charset=utf-8"),"/obs-mock.js":("obs-mock.js","text/javascript; charset=utf-8")})
 ASSETS.update({"/obs-rehearsal":("obs-rehearsal.html","text/html; charset=utf-8"),"/obs-rehearsal.js":("obs-rehearsal.js","text/javascript; charset=utf-8"),"/rehearsal.js":("rehearsal.js","text/javascript; charset=utf-8"),"/tile-art.js":("tile-art.js","text/javascript; charset=utf-8"),"/wait-pages.js":("wait-pages.js","text/javascript; charset=utf-8")})
+ASSETS["/yaku-display.js"]=("yaku-display.js","text/javascript; charset=utf-8")
+ASSETS["/yaku-data.js"]=("yaku-data.js","text/javascript; charset=utf-8")
 ASSETS["/league-logo.png"]=("league-logo.png","image/png")
 ASSETS["/rehearsal-metadata.js"]=("rehearsal-metadata.js","text/javascript; charset=utf-8")
 TILE_RE=re.compile(r"(?:[0-9][mps]|[1-7]z)")
@@ -45,6 +47,21 @@ def rehearsal_key(params):
     table=params.get("table",[""])[0]
     session=params.get("session",[""])[0]
     return (table,session) if table in ("A","B") and SESSION_RE.fullmatch(session) else None
+def valid_event(e, match):
+    if e is None:return True
+    if not isinstance(e,dict) or e.get("match")!=match or e.get("kind") not in ("win","draw") or not isinstance(e.get("key"),str) or len(e["key"])>80:return False
+    if type(e.get("at")) not in (int,float) or not 0<e["at"]<1e15:return False
+    rows=e.get("rows")
+    if not isinstance(rows,list) or len(rows)!=4:return False
+    if any(not isinstance(r,dict) or not isinstance(r.get("id"),str) or len(r["id"])>120 or any(type(r.get(k)) is not int or abs(r[k])>200000 for k in ("from","to")) for r in rows):return False
+    if len(set(r["id"] for r in rows))!=4:return False
+    if e["kind"]=="draw":return True
+    if e.get("winner") not in [r["id"] for r in rows]:return False
+    if any(not isinstance(e.get(k),str) or len(e[k])>160 for k in ("round","name","team","payment","value")):return False
+    if not isinstance(e.get("color"),str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",e["color"]):return False
+    if any(type(e.get(k)) is not int or not 0<=e[k]<=200000 for k in ("base","total")):return False
+    y=e.get("yaku")
+    return isinstance(y,list) and len(y)<=24 and all(isinstance(t,str) and len(t)<=80 for t in y)
 def valid_snapshot(data):
     if data is None:return True
     if not isinstance(data,dict) or type(data.get("countsReady")) is not bool or type(data.get("countsHeld")) is not bool or type(data.get("epoch")) is not int or type(data.get("doraHeld")) is not bool:return False
@@ -52,6 +69,8 @@ def valid_snapshot(data):
     if metadata is not None:
         if not isinstance(metadata,dict) or not isinstance(metadata.get("round"),str) or not re.fullmatch(r"(?:[東南][1-4]局|試合終了)",metadata["round"]):return False
         if any(type(metadata.get(k)) is not int or not 0<=metadata[k]<=999 for k in ("honba","sticks")):return False
+        if "key" in metadata and (not isinstance(metadata["key"],str) or len(metadata["key"])>500):return False
+        if not valid_event(metadata.get("event"),metadata.get("key")):return False
     if type(data.get("metadataPending",False)) is not bool:return False
     def tile(t):return isinstance(t,str) and TILE_RE.fullmatch(t) is not None
     dora=data.get("dora");players=data.get("players")
@@ -60,6 +79,10 @@ def valid_snapshot(data):
     for p in players:
         if not isinstance(p,dict) or p.get("state") not in ("ready","drawn","hold") or type(p.get("held")) is not bool:return False
         if not isinstance(p.get("name"),str) or len(p["name"])>80 or not isinstance(p.get("team",""),str) or len(p.get("team",""))>80:return False
+        if p.get("id") is not None and (not isinstance(p["id"],str) or len(p["id"])>120):return False
+        if p.get("teamColor") is not None and (not isinstance(p["teamColor"],str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",p["teamColor"])):return False
+        if any(type(p.get(k,False)) is not bool for k in ("riichi","open")):return False
+        if any(p.get(k,"unknown") not in ("yes","no","unknown") for k in ("furiten","yakuStatus")):return False
         if p.get("seat") is not None and p["seat"] not in ("東","南","西","北"):return False
         score=p.get("score")
         if score is not None and (type(score) is not int or not -200000<=score<=200000):return False
@@ -315,11 +338,11 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs","/api/rehearsal"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8788)
+    parser.add_argument("--port",type=int,default=8789)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.26 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.27 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()

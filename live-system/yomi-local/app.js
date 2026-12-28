@@ -1,4 +1,4 @@
-import {rehearsalMetadataURL,normalizeMetadata,mapMetadata} from "./rehearsal-metadata.js";
+import {rehearsalMetadataURL,normalizeMetadata,mapMetadata,linkedWaitStatus} from "./rehearsal-metadata.js";
 import {buildRehearsal,createRehearsalStabilizer} from "./rehearsal.js";
 import {inferSeat,POSITIONS,SEATS,nextDora} from "./analysis.js";
 import {importObserverData} from "./observer-data.js";
@@ -71,8 +71,8 @@ function presentation(data){
  if(!data)return null;
  const stale=recognitionFailed||!!(stream&&!$("paused").checked&&Date.now()-lastRecognitionAt>15000);
  const linked=metaSession?mapMetadata(meta,$("metadataBottom").value):null;
- return {...data,stale,metadata:linked?{round:linked.round,honba:linked.honba,sticks:linked.sticks}:null,metadataPending:!!metaSession&&!linked,players:data.players.map((p,i)=>{
-  if(linked){const m=linked.players[i];return {...p,team:m.team,name:m.name,score:m.score,seat:m.seat};}
+ return {...data,stale,metadata:linked?{key:linked.key,round:linked.round,honba:linked.honba,sticks:linked.sticks,event:linked.event}:null,metadataPending:!!metaSession&&!linked,players:data.players.map((p,i)=>{
+  if(linked){const m=linked.players[i];return {...p,id:m.id,team:m.team,teamColor:m.teamColor,name:m.name,score:m.score,seat:m.seat,riichi:m.riichi,open:m.open,...linkedWaitStatus(p,m)};}
   if(metaSession)return {...p,team:"",score:null};
   const field=settings[i],v=field.score.value,n=Number(v);
   return {...p,team:field.team.value.trim(),name:field.name.value.trim()||p.name,score:v!==""&&Number.isInteger(n)&&n>=-200000&&n<=200000?n:null};
