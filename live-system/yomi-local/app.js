@@ -13,7 +13,8 @@ const settings=Array.from({length:4},(_,i)=>{
  const label=document.createElement("strong");label.textContent=POSITIONS[i];
  const input=(placeholder,type="text")=>{const n=document.createElement("input");n.placeholder=placeholder;n.type=type;n.setAttribute("aria-label",POSITIONS[i]+" "+placeholder);if(type==="text")n.maxLength=80;else{n.min=-200000;n.max=200000;n.step=100;}wrap.append(n);return n;};
  wrap.append(label);const team=input("チーム名"),name=input("選手名"),score=input("持ち点","number");
- $("mockPlayers").append(wrap);return {team,name,score};
+ const roleLabel=document.createElement("label"),noYaku=document.createElement("input");noYaku.type="checkbox";noYaku.disabled=true;noYaku.style.width="auto";roleLabel.append(noYaku,document.createTextNode(" 役なし聴牌（確認済み）"));wrap.append(roleLabel);
+ $("mockPlayers").append(wrap);return {team,name,score,noYaku,roleKey:null};
 });
 let metaSession=null,meta=null,metaTimer=null,metaController=null,metaMatchKey=null;
 function refreshMetadataUI(){
@@ -67,15 +68,34 @@ $("metadataBottom").onchange=()=>{
  $("metadataStatus").textContent=mapMetadata(meta,$("metadataBottom").value)?"模擬運営データ連携中":"画面下側の選手を選択してください";
  sendRehearsal(rehearsalData);
 };
+function roleKey(i,data,linked){
+ const p=data?.players?.[i],tiles=lastResult?.tiles;
+ if(!p||p.state!=="ready"||!p.waits.length||p.waitHeld||data.roundPending||recognitionFailed||!Array.isArray(tiles)||linked?.players[i]?.riichi)return null;
+ const hand=tiles.filter(r=>r.place===SEATS[i]+"の手牌"||r.place===SEATS[i]+"の鳴き");
+ if(!hand.length||hand.some(r=>!r.tile||Number(r.p)<.8))return null;
+ return JSON.stringify([rehearsal?.id,data.epoch,linked?.key,linked?.round,linked?.honba,linked?.players[i]?.id,p.waits.map(w=>w.id),p.melds,hand.map(r=>[r.place,r.tile]).sort()]);
+}
+function syncRole(i,data,linked){
+ const f=settings[i],key=roleKey(i,data,linked);
+ if(!key||f.roleKey!==key){f.noYaku.checked=false;f.roleKey=null;}
+ f.noYaku.disabled=!key;
+ return !!key&&f.noYaku.checked;
+}
+for(let i=0;i<settings.length;i++)settings[i].noYaku.addEventListener("input",()=>{
+ const linked=metaSession?mapMetadata(meta,$("metadataBottom").value):null;
+ settings[i].roleKey=settings[i].noYaku.checked?roleKey(i,rehearsalData,linked):null;
+ if(!settings[i].roleKey)settings[i].noYaku.checked=false;
+});
 function presentation(data){
- if(!data)return null;
+ if(!data){settings.forEach(f=>{f.noYaku.checked=false;f.noYaku.disabled=true;f.roleKey=null;});return null;}
  const stale=recognitionFailed||!!(stream&&!$("paused").checked&&Date.now()-lastRecognitionAt>15000);
  const linked=metaSession?mapMetadata(meta,$("metadataBottom").value):null;
  return {...data,stale,metadata:linked?{key:linked.key,round:linked.round,honba:linked.honba,sticks:linked.sticks,event:linked.event}:null,metadataPending:!!metaSession&&!linked,players:data.players.map((p,i)=>{
-  if(linked){const m=linked.players[i];return {...p,id:m.id,team:m.team,teamColor:m.teamColor,name:m.name,score:m.score,seat:m.seat,riichi:m.riichi,open:m.open,...linkedWaitStatus(p,m)};}
+  const override=syncRole(i,data,linked);
+  if(linked){const m=linked.players[i],status=linkedWaitStatus(p,m);return {...p,id:m.id,team:m.team,teamColor:m.teamColor,name:m.name,score:m.score,seat:m.seat,riichi:m.riichi,open:m.open,...status,yakuStatus:override?"no":status.yakuStatus};}
   if(metaSession)return {...p,team:"",score:null};
   const field=settings[i],v=field.score.value,n=Number(v);
-  return {...p,team:field.team.value.trim(),name:field.name.value.trim()||p.name,score:v!==""&&Number.isInteger(n)&&n>=-200000&&n<=200000?n:null};
+  return {...p,yakuStatus:override?"no":"unknown",team:field.team.value.trim(),name:field.name.value.trim()||p.name,score:v!==""&&Number.isInteger(n)&&n>=-200000&&n<=200000?n:null};
  })};
 }
 function sendRehearsal(data,session=rehearsal){

@@ -1,3 +1,4 @@
+import {RESULT_TIMING,resultFrame} from "./presentation-timing.js";
 import {setWaitPage,advanceWaitPage,visibleWaitIds,PAGE_SIZE} from "./wait-pages.js";
 import {art,preloadTiles} from "./tile-art.js";
 import {nextDora} from "./analysis.js";
@@ -8,18 +9,21 @@ const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.classNa
 const names=["下側選手","右側選手","上側選手","左側選手"];
 const sig=JSON.stringify;
 const motion=!matchMedia("(prefers-reduced-motion: reduce)").matches;
-function animate(el,cls){if(!motion)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);el.addEventListener("animationend",()=>el.classList.remove(cls),{once:true});}
+const animations=new WeakMap();
+function animate(el,cls,duration=1500){if(!motion&&cls!=="active")return;let timers=animations.get(el);if(!timers){timers=new Map();animations.set(el,timers);}clearTimeout(timers.get(cls));el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);timers.set(cls,setTimeout(()=>{el.classList.remove(cls);timers.delete(cls);},duration));}
 function setText(el,text){const value=String(text);if(el.textContent!==value)el.textContent=value;}
 const cards=names.map((name,i)=>{
  const card=node("article","player"),heading=node("div","heading"),team=node("div","team","チーム名"),identity=node("div","identity"),seat=node("span","seat",""),playerName=node("div","player-name",name),score=node("div","score","―"),wait=node("div","wait"),label=node("div","wait-label",""),row=node("div","row"),melds=node("div","melds");
  const teamLine=node("div","team-line"),flag=node("span","status-flag",""),scoreWrap=node("div","score-wrap"),delta=node("span","score-delta","");
- wait.append(label,row);identity.append(seat,playerName);teamLine.append(team,flag);heading.append(teamLine,identity);scoreWrap.append(score,delta);card.append(wait,heading,scoreWrap,melds);$("players").append(card);
- return {card,heading,team,seat,playerName,score,scoreWrap,delta,flag,previousFlag:"",previousScore:null,id:null,wait,label,row,melds,waitNodes:new Map(),groups:[],pageState:null};
+ const announcement=node("div","riichi-announcement","立直"),waitContent=node("div","wait-content");
+ waitContent.append(label,row);wait.append(waitContent,delta);identity.append(seat,playerName);teamLine.append(team,flag);heading.append(teamLine,identity);scoreWrap.append(score);card.append(wait,heading,scoreWrap,melds,announcement);$("players").append(card);
+ return {card,heading,team,seat,playerName,score,scoreWrap,delta,flag,announcement,previousFlag:"",previousScore:null,id:null,wait,label,row,melds,waitNodes:new Map(),groups:[],pageState:null};
 });
 function fitWait(c,n){
  const cols=Math.max(1,Math.min(PAGE_SIZE,n));
  // A pair consists of the face (0.75h) and one digit (~0.62h).
- const h=Math.min(66,Math.floor((393-4*(cols-1))/(1.55*cols)));
+ const available=c.wait.classList.contains("furiten")||c.wait.classList.contains("no-yaku")?373:393;
+ const h=Math.min(66,Math.floor((available-4*(cols-1))/(1.55*cols)));
  c.row.style.setProperty("--cols",String(cols));c.row.style.setProperty("--h",h+"px");
 }
 function renderPage(c,animatePage=false){
@@ -41,7 +45,7 @@ setInterval(()=>{
 function fitMelds(c,groups){
  const units=groups.reduce((n,g)=>n+g.tiles.filter(t=>!t.stacked).reduce((sum,t)=>sum+(t.turned?1:.75),0),0);
  const stacked=groups.some(g=>g.tiles.some(t=>t.stacked));
- const h=Math.min(stacked?56:58,Math.floor((433-Math.max(0,groups.length-1)*5-16)/Math.max(1,units)));
+ const h=Math.min(stacked?45:58,Math.floor((433-Math.max(0,groups.length-1)*5-16)/Math.max(1,units)));
  c.melds.style.setProperty("--mh",Math.max(25,h)+"px");
 }
 function tileNode(t){
@@ -61,28 +65,56 @@ function meldNode(g){
  }
  group.append(r);return group;
 }
-let doraKey="",previousEpoch=null,previousRound="",previousMatch=null;
+let doraKey="",previousEpoch=null,previousRound="",previousMatch=null,recentPacket=null;
 const fmt=n=>n==null?"―":n.toLocaleString("ja-JP");
 function displayScore(c,n){const text=fmt(n);setText(c.score,text);c.score.classList.toggle("long",text.length>=7);c.score.classList.toggle("negative",n!==null&&n<0);}
-function clearTransfer(c){c.scoreWrap.classList.remove("transfer");c.delta.className="score-delta";setText(c.delta,"");}
-let activeEvent=null,eventTimer=0,seenEvents=new Set();
+function clearTransfer(c){c.wait.classList.remove("result-hide");c.delta.className="score-delta";setText(c.delta,"");}
+let activeEvent=null,eventTimer=0,seenEvents=new Set(),phaseWin=false;
+function showWin(show){
+ if(phaseWin===show)return;
+ phaseWin=show;
+ const win=$("winView");
+ win.classList.toggle("visible",show);
+ win.setAttribute("aria-hidden",String(!show));
+}
+function renderRound(packet,refresh=false){
+ const matchKey=packet?.metadata?.key??null,roundKey=packet?.metadata?sig([packet.metadata.round,packet.metadata.honba]):"";
+ const sameMatch=!!matchKey&&matchKey===previousMatch;
+ if(!refresh&&sameMatch&&previousRound&&roundKey&&previousRound!==roundKey){
+  const prior=JSON.parse(previousRound);
+  setText($("roundOld"),prior[0]+(prior[1]?" "+prior[1]+"本場":""));
+  setText($("roundNext"),packet.metadata.round);
+  setText($("roundNextHonba"),packet.metadata.honba+"本場");
+  animate($("roundBanner"),"active",3000);animate(document.querySelector(".info-panel"),"round-enter",3000);
+ }
+ previousRound=roundKey;previousMatch=matchKey;
+ setText($("round"),packet?.metadata?.round??"牌譜確認");
+ $("round").classList.toggle("long",!!(packet?.metadata?.round?.length>3)||!packet?.metadata);
+ setText($("honba"),packet?.metadata?.honba??"―");setText($("sticks"),packet?.metadata?.sticks??"―");
+ const dora=packet?.dora??[],key=sig(dora);
+ if(refresh||key!==doraKey){$("actualDora").replaceChildren(...dora.map(nextDora).filter(Boolean).map(id=>art(id)));doraKey=key;}
+}
 function stopEvent(){
  if(eventTimer){clearInterval(eventTimer);eventTimer=0;}
- activeEvent=null;$("winView").hidden=true;
+ activeEvent=null;showWin(false);
  for(const c of cards){clearTransfer(c);displayScore(c,c.previousScore);}
+ renderRound(recentPacket);
 }
 function eventTick(){
  const e=activeEvent;if(!e)return;
- const ms=Date.now()-e.at-350,end=e.kind==="win"?9000:3500;
- if(ms>=end){stopEvent();return;}
- const progress=1-(1-Math.min(1,Math.max(0,(ms-2200)/1000)))**3;
- const win=e.kind==="win"&&ms>=3500;
- if(win&&$("winView").hidden){$("winView").hidden=false;animate($("winView"),"arrive");}
+ const ms=Date.now()-e.start-350,frame=resultFrame(e.kind,ms);
+ if(frame.done){stopEvent();return;}
+ showWin(frame.showWin);
  for(const c of cards){
   const row=e.rows.find(r=>r.id===c.id);if(!row)continue;
-  const diff=row.to-row.from,show=!win&&diff!==0&&ms>=(diff>0?0:1100);
-  displayScore(c,Math.round(row.from+diff*progress));c.scoreWrap.classList.toggle("transfer",show);
-  if(show){c.delta.className="score-delta "+(diff>0?"gain":"loss");setText(c.delta,(diff>0?"+":"")+fmt(diff));}
+  const diff=row.to-row.from,show=!frame.restore&&diff!==0&&(diff>0?frame.gains:frame.losses);
+  // The 70px score never moves; the transfer lives in the reserved wait row.
+  displayScore(c,Math.round(row.from+diff*frame.progress));
+  c.wait.classList.toggle("result-hide",frame.waitHidden);
+  c.delta.classList.toggle("visible",show);
+  c.delta.classList.toggle("gain",diff>0);c.delta.classList.toggle("loss",diff<0);
+  if(show)setText(c.delta,(diff>0?"+":"")+fmt(diff));
+  
  }
 }
 function receiveEvent(packet,delayed){
@@ -92,9 +124,10 @@ function receiveEvent(packet,delayed){
  if(activeEvent){eventTick();return;}
  if(seenEvents.has(key))return;
  seenEvents.add(key);if(seenEvents.size>80)seenEvents.delete(seenEvents.values().next().value);
- const age=Date.now()-e.at;if(age< -5000||age>=(e.kind==="win"?9350:3850))return;
+ const age=Date.now()-e.at;if(age< -5000||age>=(e.kind==="win"?RESULT_TIMING.end+350:RESULT_TIMING.drawEnd+350))return;
  if(!cards.every(c=>e.rows.some(r=>r.id===c.id)))return;
- activeEvent=e;
+ activeEvent={...e,start:age<=5000?Date.now():e.at};
+ for(const c of cards){c.announcement.classList.remove("active");c.card.classList.remove("riichi-enter");}
  if(e.kind==="win"){
   $("winWinner").style.setProperty("--team-color",e.color);
   setText($("winRound"),e.round);setText($("winTeam"),e.team);setText($("winName"),e.name);setText($("winPoints"),fmt(e.base)+"点");setText($("winPayment"),e.payment);setText($("winTotal"),"本場・供託込み："+fmt(e.total)+"点");setText($("winValue"),e.value);
@@ -105,19 +138,9 @@ function receiveEvent(packet,delayed){
 function render(packet,{refresh=false,delayed=false}={}){
  const reset=packet?.epoch!==previousEpoch;
  previousEpoch=packet?.epoch;
- const matchKey=packet?.metadata?.key??null,roundKey=packet?.metadata?sig([packet.metadata.round,packet.metadata.honba]):"";
- const sameMatch=!!matchKey&&matchKey===previousMatch;
- if(!refresh&&sameMatch&&previousRound&&roundKey&&previousRound!==roundKey)animate(document.querySelector(".info-panel"),"round-enter");
- previousRound=roundKey;previousMatch=matchKey;
- setText($("round"),packet?.metadata?.round??"牌譜確認");
- $("round").classList.toggle("long",!!(packet?.metadata?.round?.length>3)||!packet?.metadata);
- setText($("honba"),packet?.metadata?.honba??"―");setText($("sticks"),packet?.metadata?.sticks??"―");
+ recentPacket=packet;
  setText($("tag"),table+"卓 ｜ 模擬・牌譜専用");
  setText($("notice"),delayed?"受信遅延・再接続中":!packet?"認識結果を待機中":packet.stale?"認識更新待ち（前回値）":packet.roundPending?"局切り替え確認中":packet.metadataPending?"運営データ確認待ち":packet.doraHeld?"ドラ判定保留":packet.countsReady?"未確認枚数の目安（王牌を含む）":packet.countsHeld?"未確認枚数・一部前回値":"未確認枚数は判定保留");
- const dora=packet?.dora??[],key=sig(dora);
- if(refresh||reset||key!==doraKey){
-  $("actualDora").replaceChildren(...dora.map(nextDora).filter(Boolean).map(id=>art(id)));doraKey=key;
- }
  cards.forEach((c,i)=>{
   const p=packet?.players[i]??{name:names[i],score:null,state:"hold",waits:[],melds:[],held:false};
   if(reset){c.waitNodes.clear();c.row.replaceChildren();c.pageState=null;c.groups=[];c.melds.replaceChildren();}
@@ -127,15 +150,19 @@ function render(packet,{refresh=false,delayed=false}={}){
   const color=/^#[0-9a-f]{6}$/i.test(p.teamColor||"")?p.teamColor:"#354761";
   c.card.style.setProperty("--team-color",color);
   const hasOpen=p.open===true||p.melds.some(g=>g.type!=="ankan"),flag=p.riichi===true?"riichi":hasOpen?"open":"";
-  c.flag.className="status-flag"+(flag?" "+flag:"");setText(c.flag,flag==="riichi"?"立直":flag==="open"?"副露":"");c.card.classList.toggle("riichi",flag==="riichi");
-  if(!refresh&&!reset&&flag&&flag!==c.previousFlag&&samePlayer)animate(c.flag,"status-flag-enter");
+  c.flag.classList.toggle("riichi",flag==="riichi");c.flag.classList.toggle("open",flag==="open");setText(c.flag,flag==="riichi"?"立直":flag==="open"?"副露":"");c.card.classList.toggle("riichi",flag==="riichi");
+  if(!refresh&&flag&&flag!==c.previousFlag&&samePlayer&&!activeEvent){
+   if(flag==="riichi"){animate(c.announcement,"active",3000);animate(c.card,"riichi-enter",3000);}
+   else if(!reset)animate(c.flag,"status-flag-enter",1200);
+  }
+  if(flag!=="riichi")c.announcement.classList.remove("active");
   c.previousFlag=flag;
   if(!activeEvent)displayScore(c,p.score);
   if(!activeEvent&&!reset&&!refresh&&c.previousScore!==null&&p.score!==null&&p.score!==c.previousScore&&samePlayer)animate(c.score,"score-tick");c.previousScore=p.score;
   const furiten=p.waits.length>0&&p.furiten==="yes"&&!p.waitHeld&&!delayed&&!packet?.stale;
   const noYaku=p.waits.length>0&&p.yakuStatus==="no"&&!p.waitHeld&&!delayed&&!packet?.stale;
   c.wait.classList.toggle("furiten",furiten);c.wait.classList.toggle("no-yaku",noYaku);
-  setText(c.label,p.waits.length?(furiten&&noYaku?"フリテン・役なし":furiten?"フリテン":noYaku?"役なし":"待ち"):"");c.wait.classList.toggle("held",!!(p.waitHeld&&p.state==="hold"));
+  setText(c.label,p.waits.length?(furiten&&noYaku?"フリテン\n役なし":furiten?"フリテン":noYaku?"役なし":"待ち"):"");c.wait.classList.toggle("held",!!(p.waitHeld&&p.state==="hold"));
   c.card.classList.toggle("stale",delayed||!!packet?.stale);
   c.wait.title=p.waitHeld?"前回の待ち表示":packet?.countsHeld?"枚数は一部前回値":"未確認枚数の目安";
   fitWait(c,p.waits.length);fitMelds(c,p.melds);
@@ -163,10 +190,11 @@ function render(packet,{refresh=false,delayed=false}={}){
    if(prior&&prior.key===key&&!refresh)return;
    const el=meldNode(g);
    if(prior)prior.el.replaceWith(el);else c.melds.append(el);
-   c.groups[j]={key,el,type:g.type};if(!refresh){animate(el,"meld-enter");if(flag==="open"&&g.type!=="ankan"&&(!prior||prior.type==="pon"&&g.type==="kakan")&&!reset)animate(c.flag,"status-flag-enter");}
+   c.groups[j]={key,el,type:g.type};if(!refresh){animate(el,"meld-enter");if(flag==="open"&&g.type!=="ankan"&&(!prior||prior.type==="pon"&&g.type==="kakan")&&!reset)animate(c.flag,"status-flag-enter",1200);}
   });
  });
  receiveEvent(packet,delayed);
+ if(!activeEvent||!previousRound)renderRound(packet,refresh);
 }
 function scale(){const s=Math.min(innerWidth/1920,innerHeight/1080);$("stage").style.transform="scale("+s+")"}scale();addEventListener("resize",scale);
 let last="",latest=null,lastOK=0,lastDelay=false,lastSeq=-2;
