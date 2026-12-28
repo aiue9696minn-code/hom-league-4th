@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from collections import OrderedDict
 from PIL import Image
-import json, threading, time, webbrowser, argparse, hashlib, copy, re
+import json, threading, time, webbrowser, argparse, hashlib, copy, re, uuid
 from urllib.parse import urlsplit, parse_qs
 import recognition
 import samples
@@ -32,6 +32,9 @@ MOCK_LOCK=threading.Lock()
 REHEARSAL_LOCK=threading.Lock()
 REHEARSAL_CHANGED=threading.Condition(REHEARSAL_LOCK)
 REHEARSAL_STATES={}
+REHEARSAL_OWNERS={}
+REHEARSAL_REVISION={"A":0,"B":0}
+SERVER_INSTANCE=uuid.uuid4().hex
 MOCK_STATES={}
 MOCK_SESSIONS={}
 ASSETS={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/analysis.js":("analysis.js","text/javascript; charset=utf-8"),"/observed-tiles.js":("observed-tiles.js","text/javascript; charset=utf-8"),"/observer-data.js":("observer-data.js","text/javascript; charset=utf-8"),"/kansen-data.js":("kansen-data.js","text/javascript; charset=utf-8")}
@@ -104,6 +107,10 @@ def valid_snapshot(data):
     return True
 def expire_rehearsals():
     now=time.monotonic()
+    for table,key in list(REHEARSAL_OWNERS.items()):
+        if now-REHEARSAL_STATES[key]["at"]>20:
+            REHEARSAL_OWNERS.pop(table,None)
+            REHEARSAL_REVISION[table]+=1
     for k,v in list(REHEARSAL_STATES.items()):
         if now-v["at"]>100:REHEARSAL_STATES.pop(k,None)
 class Handler(BaseHTTPRequestHandler):
@@ -125,8 +132,10 @@ class Handler(BaseHTTPRequestHandler):
         url=urlsplit(self.path)
         params=parse_qs(url.query)
         if url.path=="/api/rehearsal":
+            table=params.get("table",[""])[0]
+            fixed="session" not in params
             key=rehearsal_key(params)
-            if not key:return self.json(400,{"error":"Invalid rehearsal session"})
+            if table not in ("A","B") or (not fixed and not key):return self.json(400,{"error":"Invalid rehearsal session"})
             # A local receiver can wait until a new sequence is posted.
             # The condition releases the state lock, so recognition and
             # other sessions never wait for a receiver's network I/O.
@@ -138,14 +147,16 @@ class Handler(BaseHTTPRequestHandler):
             with REHEARSAL_CHANGED:
                 while True:
                     expire_rehearsals()
-                    state=REHEARSAL_STATES.get(key)
-                    seq=state["seq"] if state else -1
+                    owner=REHEARSAL_OWNERS.get(table)
+                    active=owner if fixed or owner==key else None
+                    state=REHEARSAL_STATES.get(active)
+                    seq=REHEARSAL_REVISION[table] if fixed else state["seq"] if state else -1
                     remaining=deadline-time.monotonic()
                     if not should_wait or seq!=since or remaining<=0:break
                     REHEARSAL_CHANGED.wait(remaining)
                 data=state["data"] if state else None
                 age_ms=round((time.monotonic()-state["at"])*1000) if state else None
-            return self.json(200,{"data":data,"rehearsal":True,"ageMs":age_ms,"seq":seq})
+            return self.json(200,{"data":data,"rehearsal":True,"ageMs":age_ms,"seq":seq,"session":active[1] if active else None,"instance":SERVER_INSTANCE})
         if url.path in {"/api/mock-kansen","/api/mock-obs"}:
             table=params.get("table",["A"])[0]
             if table not in ("A","B"):return self.json(400,{"error":"Invalid table"})
@@ -295,13 +306,27 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<length<=20000:return self.json(413,{"error":"Invalid length"})
             obj=json.loads(self.rfile.read(length))
             if not isinstance(obj,dict) or type(obj.get("seq")) is not int or not 0<=obj["seq"]<2**53 or not valid_snapshot(obj.get("data")):raise ValueError()
+            action=obj.get("action","update")
+            if action not in ("claim","update","release"):raise ValueError()
             with REHEARSAL_CHANGED:
                 expire_rehearsals()
                 old=REHEARSAL_STATES.get(key)
-                if old and old["seq"]>=obj["seq"]:return self.json(409,{"error":"Old snapshot"})
-                if not old and len(REHEARSAL_STATES)>=16:return self.json(429,{"error":"Too many rehearsal sessions"})
-                REHEARSAL_STATES[key]={"seq":obj["seq"],"data":obj.get("data"),"at":time.monotonic()}
-                REHEARSAL_CHANGED.notify_all()
+                owner=REHEARSAL_OWNERS.get(key[0])
+                if old and old["seq"]>=obj["seq"]:return self.json(409,{"error":"Old snapshot","code":"old"})
+                if action=="claim":
+                    if old and old.get("released"):return self.json(409,{"error":"Session closed","code":"closed"})
+                    if owner and owner!=key:return self.json(409,{"error":"Table already in use","code":"busy"})
+                    if not old and len(REHEARSAL_STATES)>=128:return self.json(429,{"error":"Too many rehearsal sessions"})
+                    REHEARSAL_OWNERS[key[0]]=key
+                elif action=="update":
+                    if owner!=key:return self.json(409,{"error":"Session not active","code":"not_active"})
+                else:
+                    # Leave a short-lived tombstone so a delayed claim cannot reopen the source.
+                    if owner==key:REHEARSAL_OWNERS.pop(key[0],None)
+                REHEARSAL_STATES[key]={"seq":obj["seq"],"data":None if action=="release" else obj.get("data"),"at":time.monotonic(),"released":action=="release"}
+                if action!="release" or owner==key:
+                    REHEARSAL_REVISION[key[0]]+=1
+                    REHEARSAL_CHANGED.notify_all()
             return self.json(200,{"ok":True})
         except (ValueError,TypeError,OSError):return self.json(400,{"error":"Invalid rehearsal snapshot"})
     def correct(self):
@@ -342,11 +367,11 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path not in {"/api/recognize","/api/mock-obs","/api/rehearsal"}: super().log_message(fmt,*args)
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--port",type=int,default=8795)
+    parser.add_argument("--port",type=int,default=8796)
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.33 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.34 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()

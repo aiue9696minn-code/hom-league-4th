@@ -131,14 +131,23 @@ function presentation(data){
   return {...annotated,team:field.team.value.trim(),name:field.name.value.trim()||p.name,score:v!==""&&Number.isInteger(n)&&n>=-200000&&n<=200000?n:null};
  })};
 }
-function sendRehearsal(data,session=rehearsal){
- if(!session)return;
+async function sendRehearsal(data,session=rehearsal,action="update"){
+ if(!session)return false;
  const seq=++rehearsalSeq,ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),5000);
- const payload=presentation(data);
- fetch("/api/rehearsal?table="+session.table+"&session="+session.id,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seq,data:payload}),signal:ctrl.signal,keepalive:!data})
- .then(r=>{if(!r.ok&&r.status!==409)throw Error("連携エラー");if(rehearsal===session&&seq===rehearsalSeq)$("rehearsalStatus").textContent=data?session.table+"卓・"+(payload.stale?"認識更新待ち":"自動反映中"):session.table+"卓・認識結果待ち";})
- .catch(()=>{if(rehearsal===session&&seq===rehearsalSeq)$("rehearsalStatus").textContent="模擬連携・再接続中…";})
- .finally(()=>clearTimeout(timeout));
+ const payload=action==="release"?null:presentation(data);
+ try{
+  const r=await fetch("/api/rehearsal?table="+session.table+"&session="+session.id,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seq,data:payload,action}),signal:ctrl.signal,keepalive:action==="release"});
+  const result=await r.json();
+  if(!r.ok){
+   if(result.code==="old")return false;
+   if(result.code==="not_active"&&action==="update"&&rehearsal===session&&seq===rehearsalSeq)return sendRehearsal(rehearsalData,session,"claim");
+   if(rehearsal===session&&seq===rehearsalSeq)$("rehearsalStatus").textContent=result.code==="busy"?"同じ卓は別の認識画面で使用中":"模擬連携・再接続中…";
+   return false;
+  }
+  if(rehearsal===session&&seq===rehearsalSeq&&action!=="release")$("rehearsalStatus").textContent=data?session.table+"卓・"+(payload.stale?"認識更新待ち":"自動反映中"):session.table+"卓・認識結果待ち";
+  return true;
+ }catch{if(rehearsal===session&&seq===rehearsalSeq)$("rehearsalStatus").textContent="模擬連携・再接続中…";return false;}
+ finally{clearTimeout(timeout);}
 }
 function updateRehearsal(result,seatData=null){
  if(!rehearsal)return;
@@ -148,17 +157,32 @@ function updateRehearsal(result,seatData=null){
 $("mockPlayers").addEventListener("input",()=>{if(rehearsal&&rehearsalData)sendRehearsal(rehearsalData)});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&rehearsal)sendRehearsal(rehearsalData)});
 window.addEventListener("online",()=>{if(rehearsal)sendRehearsal(rehearsalData)});
-$("rehearsalStart").onclick=()=>{
- if(rehearsal){stopMetadata();sendRehearsal(null);rehearsal=null;rehearsalData=null;stabilizer.reset();$("rehearsalReset").disabled=true;$("rehearsalStart").textContent="牌譜を模擬画面に反映";$("rehearsalLink").hidden=true;$("rehearsalStatus").textContent="自動反映停止";return;}
+function closeRehearsal(){
+ const old=rehearsal;if(!old)return;
+ rehearsal=null;stopMetadata();sendRehearsal(null,old,"release");rehearsalData=null;stabilizer.reset();$("rehearsalReset").disabled=true;$("rehearsalStart").textContent="牌譜を模擬画面に反映";$("kansenTable").disabled=false;$("rehearsalStatus").textContent="自動反映停止";
+}
+$("rehearsalStart").onclick=async()=>{
+ if(rehearsal){closeRehearsal();return;}
  if(!confirm("観戦者専用の牌譜再生で検証します。対局者・本番配信には反映しません。続けますか？"))return;
- stabilizer.reset();rehearsal={table:$("kansenTable").value,id:crypto.randomUUID()};$("rehearsalReset").disabled=false;
- const link=$("rehearsalLink");link.href="/obs-rehearsal?table="+rehearsal.table+"&session="+rehearsal.id;link.hidden=false;
- $("rehearsalStart").textContent="模擬反映を停止";$("rehearsalStatus").textContent=rehearsal.table+"卓・牌譜専用の自動反映中";
- updateRehearsal(lastResult);
- link.click();
+ const button=$("rehearsalStart");button.disabled=true;
+ const session={table:$("kansenTable").value,id:crypto.randomUUID()};$("kansenTable").disabled=true;
+ $("rehearsalStatus").textContent="模擬連携を開始中…";
+ try{
+  const ok=await sendRehearsal(null,session,"claim");
+  if(!ok){sendRehearsal(null,session,"release");$("kansenTable").disabled=false;$("rehearsalStatus").textContent="開始できません。同じ卓の別画面を停止して再試行してください。";return;}
+  stabilizer.reset();rehearsal=session;$("rehearsalReset").disabled=false;
+  button.textContent="模擬反映を停止";$("rehearsalStatus").textContent=session.table+"卓・牌譜専用の自動反映中";
+  updateRehearsal(lastResult);
+ }finally{button.disabled=false;}
 };
 $("rehearsalReset").onclick=()=>{if(!rehearsal)return;stabilizer.reset();rehearsalData=null;sendRehearsal(null);$("rehearsalStatus").textContent=rehearsal.table+"卓・局をリセット（次の認識待ち）";};
-setInterval(()=>{if(rehearsal&&rehearsalData)sendRehearsal(rehearsalData)},5000);
+for(const table of ["A","B"]){
+ const url=new URL("/obs-rehearsal?table="+table,location.origin).href;
+ $("obsUrl"+table).value=url;
+ $("copyObs"+table).onclick=async()=>{const field=$("obsUrl"+table);try{await navigator.clipboard.writeText(url);$("rehearsalStatus").textContent=table+"卓のOBS URLをコピーしました";}catch{field.focus();field.select();$("rehearsalStatus").textContent="Ctrl+CでURLをコピーしてください";}};
+}
+window.addEventListener("pagehide",closeRehearsal);
+setInterval(()=>{if(rehearsal)sendRehearsal(rehearsalData)},5000);
 const label=id=>id?(/z$/.test(id)?"東南西北白發中"[Number(id[0])-1]:(id[0]==="0"?"赤五":"一二三四五六七八九"[Number(id[0])-1])+({m:"萬",p:"筒",s:"索"}[id[1]]||"")):"?";
 function tile(id,p,manual=false,back=false){const n=document.createElement("span");n.className="tile"+(!id?" unknown":id[0]==="0"?" red":"");if(back){n.className+=" back";n.textContent=id?"裏":"?";n.title=id?"暗槓の裏面："+label(id)+"（表牌から推定）":"裏面・判定保留";return n;}n.textContent=label(id);if(manual)n.title="登録見本と一致";else if(p!=null)n.title="信頼度 "+(p*100).toFixed(1)+"%";return n}
 function row(parent,title,entries){const h=document.createElement("h3");h.textContent=title;const d=document.createElement("div");d.className="row";for(const item of entries)d.append(tile(typeof item==="string"?item:item.tile,typeof item==="string"?null:item.p,typeof item==="object"&&item.manual,typeof item==="object"&&item.concealedBack));parent.append(h,d);return d}

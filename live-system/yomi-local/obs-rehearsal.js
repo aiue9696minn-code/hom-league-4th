@@ -211,15 +211,21 @@ function render(packet,{refresh=false,delayed=false}={}){
  if(!activeEvent||!previousRound)renderRound(packet,refresh);
 }
 function scale(){const s=Math.min(innerWidth/1920,innerHeight/1080);$("stage").style.transform="scale("+s+")"}scale();addEventListener("resize",scale);
-let last="",latest=null,lastOK=0,lastDelay=false,lastSeq=-2;
+let last="",latest=null,lastOK=0,lastDelay=false,lastSeq=-2,sourceIdentity=null;
 render(null);
 preloadTiles().then(()=>render(latest,{refresh:true,delayed:lastDelay}));
 async function poll(){
  const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),4500);
  let retryDelay=0;
  try{
-  const r=await fetch("/api/rehearsal?table="+table+"&session="+encodeURIComponent(session)+"&wait=1&since="+lastSeq,{cache:"no-store",signal:ctrl.signal});if(!r.ok)throw Error();
+  const r=await fetch("/api/rehearsal?table="+table+(session?"&session="+encodeURIComponent(session):"")+"&wait=1&since="+lastSeq,{cache:"no-store",signal:ctrl.signal});if(!r.ok)throw Error();
   const p=await r.json();lastOK=Date.now();
+  const identity=sig([p.instance,p.session]);
+  if(identity!==sourceIdentity){
+   sourceIdentity=identity;recentPacket=null;previousRound="";previousMatch=null;
+   stopEvent();seenEvents.clear();previousEpoch=null;latest=null;last="";
+   render(null,{refresh:true});
+  }
   if(Number.isSafeInteger(p.seq))lastSeq=p.seq;else retryDelay=300;
   const delayed=p.ageMs!==null&&p.ageMs>15000;
   const data=sig(p.data);if(data!==last||delayed!==lastDelay){latest=p.data;render(latest,{delayed});last=data;lastDelay=delayed;}
