@@ -1,3 +1,4 @@
+import {createConditionsPanel} from "./conditions-panel.js";
 import {RESULT_TIMING,resultFrame,resultDelay} from "./presentation-timing.js";
 import {setWaitPage,advanceWaitPage,visibleWaitIds,PAGE_SIZE} from "./wait-pages.js";
 import {art,preloadTiles} from "./tile-art.js";
@@ -77,6 +78,7 @@ function showWin(show){
  win.classList.toggle("visible",show);
  win.setAttribute("aria-hidden",String(!show));
 }
+const showConditions=createConditionsPanel(document.getElementById("conditionsPanel"));
 function renderRound(packet,refresh=false){
  const matchKey=packet?.metadata?.key??null,roundKey=packet?.metadata?sig([packet.metadata.round,packet.metadata.honba]):"";
  const sameMatch=!!matchKey&&matchKey===previousMatch;
@@ -87,6 +89,7 @@ function renderRound(packet,refresh=false){
   setText($("roundNextHonba"),packet.metadata.honba+"本場");
   animate($("roundBanner"),"active",3000);animate(document.querySelector(".info-panel"),"round-enter",3000);
  }
+ showConditions(packet?.metadata?.round==="南4局"?matchKey+roundKey:null,packet?.metadata?.conditions);
  previousRound=roundKey;previousMatch=matchKey;
  setText($("round"),packet?.metadata?.round??"牌譜確認");
  $("round").classList.toggle("long",!!(packet?.metadata?.round?.length>3)||!packet?.metadata);
@@ -97,7 +100,7 @@ function renderRound(packet,refresh=false){
 function stopEvent(){
  if(eventTimer){clearTimeout(eventTimer);eventTimer=0;}
  activeEvent=null;showWin(false);
- for(const c of cards){clearTransfer(c);displayScore(c,c.previousScore);}
+ for(const c of cards){clearTransfer(c);displayScore(c,c.previousScore);const p=recentPacket?.players.find(p=>p.id===c.id);if(p){setText(c.seat,p.seat||"");c.card.classList.toggle("dealer",p.seat==="東");}}
  renderRound(recentPacket);
 }
 function eventTick(){
@@ -147,6 +150,10 @@ function receiveEvent(packet,delayed){
 }
 function render(packet,{refresh=false,delayed=false}={}){
  const reset=packet?.epoch!==previousEpoch||!!packet?.roundPending;
+ const incoming=packet?.metadata?.event,match=packet?.metadata?.key;
+ const age=incoming?Date.now()-incoming.at:Infinity;
+ const freshEvent=incoming&&!delayed&&age>=-5000&&age<(incoming.kind==="win"?RESULT_TIMING.end+350:RESULT_TIMING.drawEnd+350)&&!seenEvents.has(match+"|"+incoming.key)?incoming:null;
+ const freeze=activeEvent?.match===match?activeEvent:freshEvent;
  previousEpoch=packet?.epoch;
  recentPacket=packet;
  setText($("tag"),table+"卓 ｜ 模擬・牌譜専用");
@@ -154,7 +161,7 @@ function render(packet,{refresh=false,delayed=false}={}){
  cards.forEach((c,i)=>{
   const p=packet?.players[i]??{name:names[i],score:null,state:"hold",waits:[],melds:[],held:false};
   if(reset||c.id!==null&&c.id!==p.id){clearTimeout(c.emptyTimer);c.emptyTimer=0;c.row.classList.remove("wait-leave");c.waitVisual=null;c.waitNodes.clear();c.row.replaceChildren();c.pageState=null;c.groups=[];c.melds.replaceChildren();}
-  setText(c.team,p.team||"チーム名");setText(c.seat,p.seat||"");setText(c.playerName,p.name);c.card.classList.toggle("dealer",p.seat==="東");
+  const seat=freeze?.rows.find(r=>r.id===p.id)?.seat||p.seat||"";setText(c.team,p.team||"チーム名");setText(c.seat,seat);setText(c.playerName,p.name);c.card.classList.toggle("dealer",seat==="東");
   const samePlayer=c.id!==null&&c.id===p.id;
   c.id=p.id??null;
   const color=/^#[0-9a-f]{6}$/i.test(p.teamColor||"")?p.teamColor:"#354761";
@@ -167,8 +174,8 @@ function render(packet,{refresh=false,delayed=false}={}){
   }
   if(flag!=="riichi")c.announcement.classList.remove("active");
   c.previousFlag=flag;
-  if(!activeEvent)displayScore(c,p.score);
-  if(!activeEvent&&!reset&&!refresh&&c.previousScore!==null&&p.score!==null&&p.score!==c.previousScore&&samePlayer)animate(c.score,"score-tick");c.previousScore=p.score;
+  if(!freeze)displayScore(c,p.score);
+  if(!freeze&&!reset&&!refresh&&c.previousScore!==null&&p.score!==null&&p.score!==c.previousScore&&samePlayer)animate(c.score,"score-tick");c.previousScore=p.score;
   const validStatus=!packet?.roundPending;
   const key=sig([packet?.epoch,packet?.metadata?.key,packet?.metadata?.round,packet?.metadata?.honba,p.id??i,p.waits.map(w=>w.id),p.melds]);
   const canReuse=validStatus&&(p.waitHeld||delayed||packet?.stale)&&c.waitVisual?.key===key;
@@ -213,7 +220,7 @@ function render(packet,{refresh=false,delayed=false}={}){
    }
      }
   if(!fadeEmpty){const previousPage=c.pageState;c.pageState=setWaitPage(previousPage,p.waits,performance.now());
-  renderPage(c,false);}
+  renderPage(c,false);if(!refresh&&!reset&&previousPage&&previousPage.key!==c.pageState.key&&p.waits.length)animate(c.row,"wait-swap",240);}
   while(c.groups.length>p.melds.length){c.groups.pop().el.remove();}
   p.melds.forEach((g,j)=>{
    const key=sig(g),prior=c.groups[j];

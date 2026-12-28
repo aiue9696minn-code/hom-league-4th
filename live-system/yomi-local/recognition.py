@@ -11,14 +11,18 @@ def read(data):
     im,full=yomi.prepare(data)
     return read_prepared(im,full)
 
-def read_prepared(im,full,content=None,offset=None,profile=None):
+def read_prepared(im,full,content=None,offset=None,profile=None,fast=False):
     with yomi.crop_scope():
-        return _read_prepared(im,full,content,offset,profile)
+        return _read_prepared(im,full,content,offset,profile,fast)
 
-def _read_prepared(im,full,content=None,offset=None,profile=None):
-    rows=yomi.tiles_prepared(im,full,content,offset,profile)
+def _read_prepared(im,full,content=None,offset=None,profile=None,fast=False):
+    rows=yomi.tiles_prepared(im,full,content,offset,profile,fast)
     recheck_start=time.perf_counter()
     pending=[r for r in rows if r["tile"] is None and not r.get("concealedBack") and (.65<=r["p"]<yomi.SURE or (r["place"].endswith("河") and .45<=r["p"]<yomi.SURE))]
+    if fast:
+        # Waits and calls are the priority; uncertain discards are left unknown.
+        pending.sort(key=lambda r:(r["place"].endswith("河"),-r["p"]))
+        pending=pending[:16]
     if not pending:
         if profile is not None:profile["recheckMs"]=0
         return rows

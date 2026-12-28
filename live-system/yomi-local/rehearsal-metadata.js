@@ -20,14 +20,14 @@ export function normalizeMetadata(raw,table){
  const str=v=>typeof v==="string"?v.trim().slice(0,80):"";
  const players=raw.players.map(p=>{
   if(!p||!["number","string"].includes(typeof p.id)||!String(p.id)||!WINDS.includes(p.seat)||!str(p.name)||!Number.isInteger(p.score)||Math.abs(p.score)>200000)return null;
-  return {id:String(p.id),seat:p.seat,name:str(p.name),team:str(p.teamName),teamColor:color(p.teamColor),score:p.score,
+  return {id:String(p.id),teamId:typeof p.teamId==="string"?p.teamId:String(p.teamId??""),seat:p.seat,name:str(p.name),team:str(p.teamName),teamColor:color(p.teamColor),score:p.score,
    riichi:p.riichi===true,open:p.open===true,waits:list(p.waits).filter(validTile).slice(0,13),furiten:state(p.furiten),yakuStatus:state(p.yakuStatus)};
  });
  if(players.some(p=>!p)||new Set(players.map(p=>p.id)).size!==4||new Set(players.map(p=>p.seat)).size!==4)return null;
  if(!Number.isInteger(raw.kyoku)||raw.kyoku<0||!Number.isInteger(raw.honba)||raw.honba<0||raw.honba>999||!Number.isInteger(raw.kyotaku)||raw.kyotaku<0||raw.kyotaku>999)return null;
  const round=raw.status==="finished"?"試合終了":(raw.kyoku<4?"東":"南")+(raw.kyoku%4+1)+"局";
  const key=JSON.stringify([table,raw.matchId,raw.startedAt]);
- return {key,round,honba:raw.honba,sticks:raw.status==="playing"?Math.max(0,raw.kyotaku-players.filter(p=>p.riichi).length):raw.kyotaku,doraIndicators:list(raw.doraIndicators).filter(id=>typeof id==="string"&&/^[0-9][mps]$|^[1-7]z$/.test(id)).slice(0,5),players,event:normalizeEvent(raw,players,key)};
+ return {key,round,season:raw.season,stage:raw.stage,matchNumber:raw.matchNumber,matchId:raw.matchId,kyotaku:raw.kyotaku,honba:raw.honba,sticks:raw.status==="playing"?Math.max(0,raw.kyotaku-players.filter(p=>p.riichi).length):raw.kyotaku,doraIndicators:list(raw.doraIndicators).filter(id=>typeof id==="string"&&/^[0-9][mps]$|^[1-7]z$/.test(id)).slice(0,5),players,event:normalizeEvent(raw,players,key)};
 }
 export function mapMetadata(meta,bottomId){
  if(!meta||!bottomId)return null;
@@ -35,7 +35,7 @@ export function mapMetadata(meta,bottomId){
  if(!bottom)return null;
  const start=WINDS.indexOf(bottom.seat);
  const players=WINDS.map((_,i)=>meta.players.find(p=>p.seat===WINDS[(start+i)%4]));
- return {key:meta.key,round:meta.round,honba:meta.honba,sticks:meta.sticks,doraIndicators:meta.doraIndicators,players,displayOrder:meta.players.map(p=>p.id),event:meta.event};
+ return {...meta,key:meta.key,round:meta.round,honba:meta.honba,sticks:meta.sticks,doraIndicators:meta.doraIndicators,players,displayOrder:meta.players.map(p=>p.id),event:meta.event};
 }
 
 export const roundIdentity=meta=>meta?JSON.stringify([meta.key,meta.round,meta.honba]):null;
@@ -56,7 +56,7 @@ function normalizeEvent(raw,players,match){
  if(before.length!==4||after.length!==4)return null;
  const rows=before.map((p,i)=>{
   const live=players.find(x=>x.id===String(p?.id)),to=raw.status==="finished"?live?.score:after[i];
-  return live&&score(p.score)&&score(to)?{id:live.id,from:p.score,to}:null;
+  return live&&score(p.score)&&score(to)?{id:live.id,from:p.score,to,seat:WINDS.includes(p.seat)?p.seat:null}:null;
  });
  if(rows.some(x=>!x)||new Set(rows.map(x=>x.id)).size!==4)return null;
  const event={key,match,at:pres.at,kind:r.type,rows,round:words(h.round)};

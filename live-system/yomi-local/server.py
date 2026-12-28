@@ -22,6 +22,7 @@ LOCK=threading.Lock()
 LAST_DIGEST=None
 LAST_CONTENT=None
 LAST_GEOMETRY=None
+LAST_PARTIAL=False
 LAST_RESULT=None
 LAST_CROPS=[]
 REPLAY_CACHE=OrderedDict()
@@ -46,6 +47,7 @@ ASSETS["/replay-furiten.js"]=("replay-furiten.js","text/javascript; charset=utf-
 ASSETS["/replay-yaku.js"]=("replay-yaku.js","text/javascript; charset=utf-8")
 ASSETS["/presentation-timing.js"]=("presentation-timing.js","text/javascript; charset=utf-8")
 ASSETS["/league-logo.png"]=("league-logo.png","image/png")
+ASSETS.update({"/match-conditions.js":("match-conditions.js","text/javascript; charset=utf-8"),"/mahjong-engine.js":("mahjong-engine.js","text/javascript; charset=utf-8"),"/conditions-panel.js":("conditions-panel.js","text/javascript; charset=utf-8")})
 ASSETS["/rehearsal-metadata.js"]=("rehearsal-metadata.js","text/javascript; charset=utf-8")
 TILE_RE=re.compile(r"(?:[0-9][mps]|[1-7]z)")
 SESSION_RE=re.compile(r"[0-9a-f-]{36}")
@@ -61,6 +63,7 @@ def valid_event(e, match):
     if not isinstance(rows,list) or len(rows)!=4:return False
     if any(not isinstance(r,dict) or not isinstance(r.get("id"),str) or len(r["id"])>120 or any(type(r.get(k)) is not int or abs(r[k])>200000 for k in ("from","to")) for r in rows):return False
     if len(set(r["id"] for r in rows))!=4:return False
+    if any(r.get("seat") is not None and r.get("seat") not in ("東","南","西","北") for r in rows):return False
     if e["kind"]=="draw":return True
     if e.get("winner") not in [r["id"] for r in rows]:return False
     if any(not isinstance(e.get(k),str) or len(e[k])>160 for k in ("round","name","team","payment","value")):return False
@@ -113,6 +116,15 @@ def expire_rehearsals():
             REHEARSAL_REVISION[table]+=1
     for k,v in list(REHEARSAL_STATES.items()):
         if now-v["at"]>100:REHEARSAL_STATES.pop(k,None)
+CONTROL_ORIGIN="https://aiue9696minn-code.github.io"
+def confirmed_open_flags(data,now_ms):
+    if not data or data.get("stale") or data.get("roundPending") or data.get("metadataPending"):return None
+    at=data.get("recognizedAt")
+    if type(at) not in (int,float) or not 0<=now_ms-at<=15000:return None
+    meta=data.get("metadata")
+    if not meta or meta.get("round")=="試合終了":return None
+    flags=[p["id"] for p in data.get("players",[]) if p.get("id") and not p.get("riichi") and any(g.get("type") in ("chi","pon","kakan","daiminkan") and not g.get("uncertain") for g in p.get("melds",[]))]
+    return {"key":meta.get("key"),"round":meta.get("round"),"honba":meta.get("honba"),"recognizedAt":at,"openIds":flags}
 class Handler(BaseHTTPRequestHandler):
     def allowed_host(self):
         return self.headers.get("Host","") in {f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}"}
@@ -121,16 +133,39 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type",ctype)
         self.send_header("Content-Length",str(len(body)))
         self.send_header("Cache-Control","no-store")
+        if urlsplit(self.path).path=="/api/control-open" and self.headers.get("Origin")==CONTROL_ORIGIN:
+            self.send_header("Access-Control-Allow-Origin",CONTROL_ORIGIN)
+            self.send_header("Access-Control-Allow-Private-Network","true")
+            self.send_header("Vary","Origin")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Content-Security-Policy","default-src 'self'; connect-src 'self' http://127.0.0.1:8766 https://aiue9696minn-code.github.io https://homleague-4th-season-default-rtdb.asia-southeast1.firebasedatabase.app; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(body)
     def json(self,status,data):
         self.reply(status,json.dumps(data,ensure_ascii=False,allow_nan=False).encode("utf-8"))
+    def do_OPTIONS(self):
+        if self.allowed_host() and urlsplit(self.path).path=="/api/control-open" and self.headers.get("Origin")==CONTROL_ORIGIN:
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin",CONTROL_ORIGIN)
+            self.send_header("Access-Control-Allow-Methods","GET, OPTIONS")
+            self.send_header("Access-Control-Allow-Private-Network","true")
+            self.send_header("Vary","Origin")
+            self.send_header("Content-Length","0")
+            self.end_headers()
+        else:self.json(403,{"error":"Not allowed"})
     def do_GET(self):
         if not self.allowed_host(): return self.json(403,{"error":"Local host only"})
         url=urlsplit(self.path)
         params=parse_qs(url.query)
+        if url.path=="/api/control-open":
+            if self.headers.get("Origin")!=CONTROL_ORIGIN:return self.json(403,{"error":"Not allowed"})
+            table=params.get("table",[""])[0]
+            if table not in ("A","B"):return self.json(400,{"error":"Invalid table"})
+            with REHEARSAL_CHANGED:
+                expire_rehearsals()
+                state=REHEARSAL_STATES.get(REHEARSAL_OWNERS.get(table))
+                result=confirmed_open_flags(state["data"],time.time()*1000) if state else None
+            return self.json(200,{"data":result})
         if url.path=="/api/rehearsal":
             table=params.get("table",[""])[0]
             fixed="session" not in params
@@ -180,6 +215,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type","text/event-stream; charset=utf-8")
         self.send_header("Cache-Control","no-store")
+        if urlsplit(self.path).path=="/api/control-open" and self.headers.get("Origin")==CONTROL_ORIGIN:
+            self.send_header("Access-Control-Allow-Origin",CONTROL_ORIGIN)
+            self.send_header("Access-Control-Allow-Private-Network","true")
+            self.send_header("Vary","Origin")
         self.send_header("Connection","close")
         self.send_header("X-Content-Type-Options","nosniff")
         self.end_headers()
@@ -223,7 +262,7 @@ class Handler(BaseHTTPRequestHandler):
                     MOCK_SESSIONS.pop(table,None)
                     MOCK_STATES.pop(table,None)
     def do_POST(self):
-        global LAST_DIGEST, LAST_RESULT, LAST_CROPS, SAMPLE_BANK, LAST_CONTENT, LAST_GEOMETRY
+        global LAST_DIGEST, LAST_RESULT, LAST_CROPS, SAMPLE_BANK, LAST_CONTENT, LAST_GEOMETRY, LAST_PARTIAL
         if not self.allowed_host() or self.headers.get("Origin") not in {f"http://127.0.0.1:{self.server.server_port}",f"http://localhost:{self.server.server_port}"}:
             return self.json(403,{"error":"Only the local recognition page may submit images"})
         if urlsplit(self.path).path=="/api/rehearsal":return self.rehearsal_post()
@@ -231,6 +270,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path!="/api/recognize":return self.json(404,{"error":"Not found"})
         content_type=self.headers.get("Content-Type","").split(";")[0]
         is_raw=content_type=="application/octet-stream"
+        fast=self.headers.get("X-Recognition-Mode")=="fast"
         if not is_raw and content_type not in {"image/jpeg","image/png","image/webp"}:return self.json(415,{"error":"画像またはRGBA形式のみ対応"})
         try: length=int(self.headers.get("Content-Length","0"))
         except ValueError: return self.json(400,{"error":"Invalid length"})
@@ -253,6 +293,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(data)!=length: raise ValueError("Incomplete image")
             start=time.perf_counter()
             hasher=hashlib.sha256()
+            hasher.update(b"fast:" if fast else b"full:")
             if is_raw:hasher.update(f"RGBA:{width}x{height}:".encode("ascii"))
             hasher.update(data)
             digest=hasher.digest()
@@ -260,35 +301,37 @@ class Handler(BaseHTTPRequestHandler):
             cache_kind=None
             read_ms=0
             profile={}
-            if digest==LAST_DIGEST:
+            if digest==LAST_DIGEST and not LAST_PARTIAL:
                 result=LAST_RESULT
                 cache_kind="image"
             elif digest in REPLAY_CACHE:
                 # Exact encoded image match only; no pixels are retained.
                 LAST_CONTENT,LAST_GEOMETRY,result,LAST_CROPS=REPLAY_CACHE[digest]
+                LAST_PARTIAL=False
                 LAST_DIGEST,LAST_RESULT=digest,result
                 REPLAY_CACHE.move_to_end(digest)
                 cache_kind="replay"
             else:
                 im,full=yomi.prepare(Image.frombytes("RGBA",raw_size,data) if is_raw else data)
                 content,offset=yomi.window_content(im)
-                geometry=(full,im.width,im.height,offset,content.width,content.height)
+                geometry=(full,im.width,im.height,offset,content.width,content.height,fast)
                 signature=hashlib.sha256(content.tobytes()).digest()
-                if signature==LAST_CONTENT and geometry==LAST_GEOMETRY:
+                if signature==LAST_CONTENT and geometry==LAST_GEOMETRY and not LAST_PARTIAL:
                     result=LAST_RESULT
                     cache_kind="playfield"
                 else:
                     read_start=time.perf_counter()
-                    result=recognition.read_prepared(im,full,content,offset,profile)
+                    result=recognition.read_prepared(im,full,content,offset,profile,fast)
+                    LAST_PARTIAL=bool(profile.get("partialCounts"))
                     read_ms=round((time.perf_counter()-read_start)*1000)
                 crops=samples.fingerprints_prepared(im,full,result)
                 LAST_DIGEST,LAST_RESULT,LAST_CROPS=digest,result,crops
                 LAST_CONTENT,LAST_GEOMETRY=signature,geometry
-                REPLAY_CACHE[digest]=(signature,geometry,result,crops)
+                if not LAST_PARTIAL:REPLAY_CACHE[digest]=(signature,geometry,result,crops)
                 while len(REPLAY_CACHE)>REPLAY_CACHE_LIMIT:REPLAY_CACHE.popitem(last=False)
             tiles=samples.apply(result,LAST_CROPS,SAMPLE_BANK)
             elapsed=round((time.perf_counter()-start)*1000)
-            self.json(200,{"tiles":tiles,"elapsedMs":elapsed,"timing":{"readMs":read_ms,"otherMs":max(0,elapsed-read_ms),"receiveMs":receive_ms,**profile},"cached":bool(cache_kind),"cacheKind":cache_kind,"frameId":digest.hex(),"sampleCount":len(SAMPLE_BANK)})
+            self.json(200,{"tiles":tiles,"elapsedMs":elapsed,"timing":{"readMs":read_ms,"otherMs":max(0,elapsed-read_ms),"receiveMs":receive_ms,**profile},"cached":bool(cache_kind),"cacheKind":cache_kind,"partialCounts":LAST_PARTIAL,"frameId":digest.hex(),"sampleCount":len(SAMPLE_BANK)})
 
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -371,7 +414,7 @@ def main():
     parser.add_argument("--no-browser",action="store_true")
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        print(f"HOM.LEAGUE v1.36 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
+        print(f"HOM.LEAGUE v1.37 観戦用牌認識: http://127.0.0.1:{args.port}/",flush=True)
         print("停止するには Ctrl+C。画像はPC内のみで処理します。",flush=True)
         if not args.no_browser: threading.Timer(.4,lambda:webbrowser.open(f"http://127.0.0.1:{args.port}/")).start()
         try:server.serve_forever()

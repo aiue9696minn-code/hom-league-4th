@@ -410,7 +410,7 @@
 
       </div>
 
-      <div id="obs-ai-input-mode" hidden class="panel"><label><input type="checkbox" id="obs-ai-hide-manual" checked> AI観戦表示を使用（ドラ表示牌・待ち・副露牌の手動入力を隠す）</label><p class="help-text">模擬OBSは別途AI牌認識ブラウザを接続してください。認識停止時はチェックを外すと手動入力を戻せます。立直・副露の状態、和了役、ドラ枚数、点数は運営が入力します。</p></div>
+      <div id="obs-ai-input-mode" hidden class="panel"><label><input type="checkbox" id="obs-ai-hide-manual" checked> AI観戦表示を使用（ドラ表示牌・待ち・副露牌の手動入力を隠す）</label><label><input type="checkbox" id="obs-ai-open" checked> AI副露を和了・流局入力に反映</label><small id="obs-ai-open-status" role="status"></small><p class="help-text">模擬OBSは別途AI牌認識ブラウザを接続してください。認識停止時はチェックを外すと手動入力を戻せます。立直・和了役・ドラ枚数・点数は運営が入力します。AI副露は接続時のみ自動候補として採用します。</p></div>
       <div id="player-cards"></div>
 
       <section class="panel">
@@ -481,7 +481,7 @@
 
     <dialog id="win-dialog">
 
-      <h2 id="win-title">
+      <p id="win-ai-open-status" class="help-text" hidden></p><h2 id="win-title">
         和了入力
       </h2>
 
@@ -758,7 +758,7 @@
   <div id="status" role="status"></div>
 
   <script type="module"
-          src="./control.js?v=23"></script>
+          src="./control.js?v=24"></script>
 
 </body>
 </html>

@@ -171,7 +171,7 @@ main {
 @keyframes notice-in{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
 @keyframes notice-out{from{opacity:1;transform:none}to{opacity:0;transform:translateX(18px)}}
 @media(prefers-reduced-motion:reduce){#round-notice{animation:none!important}}
-</style>
+#conditionsPanel{position:absolute;inset:0;z-index:5;background:#15283e;border:1px solid #e6c477;border-radius:8px;padding:9px;display:flex;flex-direction:column;gap:5px;color:white;text-align:left;overflow:hidden}#conditionsPanel[hidden]{display:none}.condition-heading{font-size:23px;color:#e6c477}.condition-name{font-size:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.condition-label{font-size:16px;color:#e6c477}.condition-line{font-size:18px;line-height:1.25;overflow-wrap:anywhere}.condition-note{font-size:11px;color:#bac9da;margin-top:auto}</style>
 <link rel="stylesheet" href="./obs-lightweight.css?v=2">
 </head>
 
@@ -179,7 +179,7 @@ main {
 
 <main>
   <section class="info-panel">
-    <div id="round-notice" hidden><strong id="notice-title"></strong><span id="notice-next"></span><small id="notice-dealer" hidden></small></div>
+    <div id="conditionsPanel" hidden></div><div id="round-notice" hidden><strong id="notice-title"></strong><span id="notice-next"></span><small id="notice-dealer" hidden></small></div>
 
     <div id="round" class="small">
       試合開始前
@@ -221,6 +221,8 @@ import {
   subscribeLive,
   subscribeConnection,subscribeServerClock
 } from "./firebase-sync.js?v=16";
+import {allLastConditions,readConditionBaseline} from "./match-conditions.js?v=1";
+import {createConditionsPanel} from "./conditions-panel.js?v=1";
 import {createHandGate,dealerChanged} from "./obs-hand-presentation.js?v=2";
 import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
 import {fullWidthDigits,renderObsRound} from "./obs-round-format.js?v=2";
@@ -389,6 +391,15 @@ function renderDora(ids, handKey) {
 
 // Firebaseからデータを受信
 
+const showConditions=createConditionsPanel($("conditionsPanel"));
+let conditionKey=null,conditionBaseline=null,conditionData=null;
+function renderConditions(data){
+ if(!data||data.status==="finished"||data.kyoku!==7){conditionKey=null;conditionData=null;showConditions(null);return;}
+ const key=JSON.stringify([data.matchId,data.honba]);conditionData=data;
+ const calc=()=>showConditions(key,allLastConditions({players:conditionData.players,honba:conditionData.honba,kyotaku:conditionData.kyotaku,teamTotals:conditionBaseline}));
+ if(conditionKey!==key){conditionKey=key;conditionBaseline=null;readConditionBaseline(data,REHEARSAL).then(v=>{if(conditionKey===key&&conditionData){conditionBaseline=v;calc();}});}
+ calc();
+}
 function renderSide(data) {
 
   received = true;
@@ -443,6 +454,7 @@ function renderSide(data) {
 
   // ドラの更新
   renderDora(actualDora(data), key);
+  if(!data?.presentationActive)renderConditions(data);else showConditions(null);
 
   updateConnection();
 
@@ -453,7 +465,7 @@ const gate=createHandGate({now,
  onStart:(event,data)=>{
    clearNotice();
    const hand=event.hand;
-   renderSide({...data,status:"playing",kyoku:hand.kyoku,honba:hand.honba,kyotaku:hand.kyotaku,players:hand.players,doraIndicators:hand.doraIndicators});
+   renderSide({...data,status:"playing",presentationActive:true,kyoku:hand.kyoku,honba:hand.honba,kyotaku:hand.kyotaku,players:hand.players,doraIndicators:hand.doraIndicators});
  },
  onFinish:(data,event)=>{
    renderSide(data);

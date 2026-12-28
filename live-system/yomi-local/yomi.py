@@ -306,7 +306,7 @@ class Table:
         got = self.read([q for _, q in options])
         return max(((p, tag, t, q) for (tag, _), (t, p, q) in zip(options, got)), key=lambda r: r[0])
 
-def river(tb, k, n_max=30):
+def river(tb, k, n_max=30, deadline=None):
     f, out, x, y = (RIVER[k], [], 0.0, 0.0)
     right, down = (direction(f, (-1, 0, 0)), direction(f, (0, 0, -1)))
 
@@ -321,6 +321,9 @@ def river(tb, k, n_max=30):
         moved = np.mean(np.array(q) - (side if turned else up), 0) @ way / (way @ way) * TW
         return (p, turned, t, q, moved, confirmed)
     while len(out) < n_max:
+        if deadline is not None and time.perf_counter()>=deadline:
+            tb.partial_rivers=True
+            break
         p, turned, t, q, moved, confirmed = look(x, y)
         if p < 0.5:
             last = len(out) % 6 == 5 and len(out) < 12
@@ -354,7 +357,7 @@ def hand(tb, k):
         break
     return out
 
-def recover_top_hand(tb, groups):
+def recover_top_hand(tb, groups, deadline=None):
     # For a closed top hand, an early low-confidence tile must not hide the
     # rest of the row. Only retry a short, non-empty hand with no detected melds.
     idx = next((i for i, (place, _) in enumerate(groups) if place == '対面の手牌'), None)
@@ -380,13 +383,16 @@ def recover_top_hand(tb, groups):
         at = world(f, (TW * i * 1.01, (TT - TH) / 2, (TH + TT) / 2))
         q = np.asarray(tb.face(at, right, down))
         opts = [q + np.array([dx, dy]) * tb.s
-                for dx in (0, -2, 2) for dy in (0, -3, 3, -6, 6)]
+                for dx in (0, -2, 2) for dy in ((0, -3, 3) if deadline is not None else (0, -3, 3, -6, 6))]
         found = [(t, p, moved) for t, p, moved in fit(tb.im, opts) if t != 'none']
         if not found:
             return (None, 0.0, q)
         return max(found, key=lambda r: r[1])
 
-    got = [look(i) for i in range(13)]
+    got = []
+    for i in range(13):
+        if deadline is not None and time.perf_counter()>=deadline:return
+        got.append(look(i))
     # In small captures the face pattern may be unreadable even though the
     # physical row is clearly visible. Keep those slots unknown rather than
     # discarding the entire recovered row. Require evidence of all 13 faces.
@@ -410,10 +416,11 @@ def recover_top_hand(tb, groups):
     groups[idx] = (groups[idx][0], got)
 
 
-def recover_small_hands(tb, groups):
+def recover_small_hands(tb, groups, deadline=None):
     if tb.s > .50:
         return
     for k in (1,2,3):
+        if deadline is not None and time.perf_counter()>=deadline:return
         idx=next((i for i,(place,_) in enumerate(groups) if place==SEAT[k]+'の手牌'),None)
         if idx is None:continue
         earlier=groups[idx][1]
@@ -439,6 +446,7 @@ def recover_small_hands(tb, groups):
         # Fit several consistent whole-row offsets; use only the best global fit.
         candidates=[]
         for dx,dy in ((0,0),(-1,0),(1,0),(0,-1),(0,1),(-1,-1),(1,1)):
+            if deadline is not None and time.perf_counter()>=deadline:return
             shifted=[q+np.array([dx,dy])*max(.7,tb.s*3) for q in quads[:n]]
             got=fit(tb.im,shifted)
             score=sum(p for t,p,_ in got if t!='none' and p>=SURE)
@@ -634,7 +642,17 @@ def settle(im, s, cx, top):
         cx, top, s = (cb[0] + k * (cx - ca[0]), cb[1] + k * (top - ca[1]), s * k)
     return (s, cx, top)
 
-def table_groups(tb):
+def table_groups(tb, deadline=None):
+    if deadline is not None:
+        # Complete all four hands/melds before expensive river scans.
+        hands={k:hand(tb,k) for k in range(4) if HAND[k]}
+        calls={k:melds(tb,MELD[k]) for k in range(4)}
+        groups=[]
+        for k in range(4):
+            groups.append((SEAT[k]+'の河',river(tb,k,deadline=deadline)))
+            if HAND[k]:groups.append((SEAT[k]+'の手牌',hands[k]))
+            groups.append((SEAT[k]+'の鳴き',calls[k]))
+        return groups
     groups = []
     for k in range(4):
         groups.append((SEAT[k] + 'の河', river(tb, k)))
@@ -662,14 +680,15 @@ def four(tiles):
             out[i] = (out[i][0], None, *out[i][2:])
     return out
 
-def read_table(im, profile=None):
+def read_table(im, profile=None, fast=False):
     scan_start=time.perf_counter()
     s = min(im.height / 1080, im.width / 1920)
     tb = Table(im, s, im.width / 2, (im.height - 1080 * s) / 2)
-    own, groups = (own_hand(tb), table_groups(tb))
+    deadline=scan_start+3.5 if fast else None
+    own, groups = (own_hand(tb), table_groups(tb,deadline))
     if profile is not None:profile["scanMs"]=round((time.perf_counter()-scan_start)*1000)
     recover_start=time.perf_counter()
-    if sum((p >= SURE for _, p, _ in own)) < max(1, len(own) - 1):
+    if (deadline is None or time.perf_counter()<deadline) and sum((p >= SURE for _, p, _ in own)) < max(1, len(own) - 1):
         boxes = read(im)
         if boxes:
             x, y, w, h = boxes[0][0]
@@ -677,12 +696,12 @@ def read_table(im, profile=None):
             row = row[:-1] if len(row) % 3 == 2 else row
             z = (row[-1][0] + row[-1][2] - x) / len(row) / 94.6
             other = Table(im, *settle(im, z, x + 737 * z, y + h - 1072 * z))
-            again = table_groups(other)
+            again = table_groups(other,deadline)
             if sure(again) > sure(groups) or not sure(groups):
                 tb, groups, s = (other, again, other.s)
             own = [(t, p, box_quad(*b)) for b, t, p in boxes]
-    recover_top_hand(tb, groups)
-    recover_small_hands(tb, groups)
+    recover_top_hand(tb, groups,deadline)
+    recover_small_hands(tb, groups,deadline)
     if profile is not None:profile["recoveryMs"]=round((time.perf_counter()-recover_start)*1000)
     dora_start=time.perf_counter()
     out = [('自分の手牌', t if p >= SURE else None, p, q, {}) for t, p, q in own]
@@ -690,7 +709,9 @@ def read_table(im, profile=None):
     dora = read_dora(tb,left,left+460*s)
     tail_closed=closed_dora_tail(tb,left,dora)
     groups.append(('ドラ表示', dora))
-    if profile is not None:profile["doraMs"]=round((time.perf_counter()-dora_start)*1000)
+    if profile is not None:
+        profile["doraMs"]=round((time.perf_counter()-dora_start)*1000)
+        profile["partialCounts"]=bool(getattr(tb,"partial_rivers",False))
     # Waits are calculated from recognized hands, not the truncated game label.
     for place, got in groups:
         i=0
@@ -723,10 +744,10 @@ def prepare(data):
     im.thumbnail((MAX_SIDE,MAX_SIDE),Image.LANCZOS)
     return im,full
 
-def tiles_prepared(im,full,content=None,offset=None,profile=None):
+def tiles_prepared(im,full,content=None,offset=None,profile=None,fast=False):
     if content is None:content,offset=window_content(im)
     k=full/im.width
-    return [{'place': place, 'tile': t, 'name': name(t) if t else None, 'p': round(float(p), 3), 'quad': ((np.array(q)+np.array([0,offset])) * k).round(1).tolist(), **meta} for place,t,p,q,meta in read_table(content,profile)]
+    return [{'place': place, 'tile': t, 'name': name(t) if t else None, 'p': round(float(p), 3), 'quad': ((np.array(q)+np.array([0,offset])) * k).round(1).tolist(), **meta} for place,t,p,q,meta in read_table(content,profile,fast)]
 
 def tiles(data):
     im,full=prepare(data)

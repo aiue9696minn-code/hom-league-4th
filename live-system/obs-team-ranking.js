@@ -1,7 +1,8 @@
 import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {SEASON3_TEAMS,SEASON3_REGULAR_URL,readSeason3Regular} from "./standings-engine.js";
-import {OFFICIAL_STAGES,STAGE_LABELS,teamRankTier} from "./competition-config.js?v=5";
+import {pregameConditions} from "./match-conditions.js?v=1";
+import {OFFICIAL_STAGES,STAGE_LABELS,teamRankTier,getCompetitionSettings} from "./competition-config.js?v=5";
 import {buildRanking,rowDeltas,rankingSignature,matchSignature,sampleInputs,samplePlayerInputs,rankChanges,rankingPage,rankingContext,seasonLabel} from "./obs-ranking-engine.js?v=6";
 import {stageProgress,progressText} from "./match-progress.js?v=2";
 import {playAligned} from "./obs-cue-playback.js?v=1";
@@ -98,6 +99,7 @@ function setNumber(container,value){
   if(u.hidden===valid)u.hidden=!valid;
 }
 function numberBox(cls){const p=el("div",cls);p.append(el("span"),el("span","unit","pt"));setNumber(p,null);return p;}
+let conditionRows=new Map();
 function makeRow(t){
   const node=el("article","team-row no-move");
   const rank=el("span","rank",t.rank??"—");
@@ -115,7 +117,7 @@ function makeRow(t){
   if(kind==="player"){
     const games=el("div","player-games",Number.isInteger(t.games)?t.games:"—");
     node.append(ghost,rankCell,info,total,games);
-  }else if(pregame)node.append(ghost,rankCell,info,total);
+  }else if(pregame){node.append(ghost,rankCell,info,total);if(conditionRows.size){const cell=el("div","qualification");for(const line of conditionRows.get(t.id)||[])cell.append(el("div",null,line));node.append(cell);}}
   else node.append(ghost,rankCell,info,delta,total);
   const light=!t.eliminated&&(t.teamName||t.name).toLowerCase()==="mavericks";
   node.classList.toggle("light",light);node.classList.toggle("eliminated",!!t.eliminated);
@@ -200,9 +202,17 @@ function showEmpty(message){
   setPhase("データ待機中");$("status").textContent=message;
 }
 function staticView(model,enter=false){
+  conditionRows=new Map();
+  if(pregame){try{
+   const config=getCompetitionSettings(season,data.settings?.[season]),max=config.stages[stage].maxMatches;
+   const done=new Set(model.games.map(m=>m.matchNumber));let next=matchNumber??1;while(matchNumber==null&&done.has(next))next++;
+   if(query.get("conditions")==="1"||(!REHEARSAL&&data.settings?.[season]&&max&&next<=max&&Math.ceil(next/2)===Math.ceil(max/2)))conditionRows=pregameConditions(model.after,stage,config.stages.semifinal.enabled);
+  }catch{}}
+  $("canvas").dataset.conditions=conditionRows.size?"1":"0";
+  if(conditionRows.size)setPhase("進出・優勝条件（他チーム変動なし）");
   if(autoPage)page=Math.min(page,Math.max(1,Math.ceil(model.after.length/10)));
   $("match-label").textContent=(kind==="player"||pregame)&&matchNumber===null?"公式成績":matchLabel(model);
-  setPhase(model.waiting?"結果確定待ち":kind==="player"||pregame?"現在の順位":model.target?"終了時点":season===3&&stage==="final"?"持ち越しポイント":"現在の順位");
+  setPhase(conditionRows.size?"進出・優勝条件（他チーム変動なし）":model.waiting?"結果確定待ち":kind==="player"||pregame?"現在の順位":model.target?"終了時点":season===3&&stage==="final"?"持ち越しポイント":"現在の順位");
   pageStatus(model.after);
   if(!viewRows(model.after).length){showEmpty(model.after.length?"このページに該当する選手はいません":"公式成績・対戦カードの公開をお待ちください");updateProgress(model);if(onAir)window.homReleaseRankingStartup?.();return;}
   mountRows(model.after,model.after);
