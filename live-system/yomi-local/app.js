@@ -149,15 +149,16 @@ async function frameRequest(frame){
 }
 async function recognize(frame,token){if(token!==generation)return;controller=new AbortController();const active=controller;const started=performance.now(),wasHidden=document.hidden;try{const input=await frameRequest(frame);if(token!==generation)return;const requestStart=performance.now();const response=await fetch("/api/recognize",{method:"POST",headers:input.headers,body:input.body,signal:active.signal});const result=await response.json();const responseTime=performance.now();if(token!==generation)return;if(response.status===429){say("前の認識が完了するまで待機中…");return;}if(!response.ok)throw Error(result.error||"認識失敗");lastFrame=frame;result.clientTiming={format:input.format,captureMs:frame.captureMs??0,bodyMs:requestStart-started,requestMs:responseTime-requestStart,background:wasHidden||document.hidden};show(result,responseTime-started+(frame.captureMs??0));say(stream&&$("paused").checked?"AI認識を一時停止中（映像は継続）":stream?"観戦画面を連続認識中（本番未反映）":"画像の認識が完了しました（本番未反映）");}catch(e){if(token===generation){lastFrame=frame;lastResult=null;recognitionFailed=true;if(rehearsal)sendRehearsal(rehearsalData);updateCorrection();draw();$("players").replaceChildren();$("dora").replaceChildren();$("actualDora").replaceChildren();$("metrics").textContent="";say(e.message,true);}}finally{if(controller===active)controller=null;sampleSelection();}}
 async function loop(token){if(token!==generation||!stream)return;if($("paused").checked){say("AI認識を一時停止中（映像は継続）");timer=setTimeout(()=>loop(token),300);return;}const frameStarted=performance.now();if(video.videoWidth&&video.videoHeight)await recognize(capture(video,video.videoWidth,video.videoHeight),token);if(token===generation&&stream){
- const normal=Math.max(1,Math.min(10,Number($("interval").value)||3))*1000;
- // Only one quicker verification in an eight-second window, never
- // overlap inference or continuously spin while the game is animating.
- const quick=(rehearsalData?.roundPending||rehearsalData?.updatePending)&&Date.now()-lastQuickRetry>=8000;
+ const normal=Math.max(1,Math.min(10,Number($("interval").value)||2))*1000;
+ const fast=!!rehearsal&&$("fastRehearsal").checked;
+ // Preserve the conservative state checks but confirm an uncertain changed
+ // replay frame sooner. There is still only one inference at a time.
+ const quick=!!rehearsal&&(rehearsalData?.roundPending||rehearsalData?.updatePending||(fast&&rehearsalData?.doraHeld))&&Date.now()-lastQuickRetry>=(fast?3000:8000);
  if(quick)lastQuickRetry=Date.now();
- // In rehearsal, target the configured start-to-start cadence, with a
- // minimum rest to avoid running the CPU continuously.
- const delay=rehearsal?Math.max(1200,normal-(performance.now()-frameStarted)):normal;
- timer=setTimeout(()=>loop(token),quick?600:delay);
+ // Always capture the newest video frame when the previous request has
+ // finished; never queue historical frames when the replay is scrubbed.
+ const delay=rehearsal?Math.max(fast?400:1200,normal-(performance.now()-frameStarted)):normal;
+ timer=setTimeout(()=>loop(token),quick?(fast?250:600):delay);
 }}
 $("share").onclick=async()=>{stop();const token=generation;try{if(!navigator.mediaDevices?.getDisplayMedia)throw Error("画面共有はChrome・Edgeの通常タブで開いてください。");const s=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:12,max:15}},audio:false});if(token!==generation){s.getTracks().forEach(t=>t.stop());return;}stream=s;video.srcObject=s;lastFrame=null;lastResult=null;updateCorrection();$("saveFrame").disabled=true;ctx.clearRect(0,0,canvas.width,canvas.height);$("players").replaceChildren();$("dora").replaceChildren();$("actualDora").replaceChildren();$("metrics").textContent="";$("matchData").textContent="";$("paused").checked=false;$("boxes").checked=false;updatePreview();await video.play();if(token!==generation)return;s.getVideoTracks()[0].addEventListener("ended",()=>{if(stream===s){stop();say("共有終了");}},{once:true});$("share").disabled=true;$("stop").disabled=false;say("認識中…");loop(token);}catch(e){if(token===generation){stop();say(e.message,true);}}};
 const sampleSelect=$("correctIndex"),sampleTile=$("correctTile");

@@ -109,21 +109,27 @@ function render(packet,{refresh=false,delayed=false}={}){
  });
 }
 function scale(){const s=Math.min(innerWidth/1920,innerHeight/1080);$("stage").style.transform="scale("+s+")"}scale();addEventListener("resize",scale);
-let last="",latest=null,lastOK=0,lastDelay=false;
+let last="",latest=null,lastOK=0,lastDelay=false,lastSeq=-2;
 render(null);
 preloadTiles().then(()=>render(latest,{refresh:true,delayed:lastDelay}));
 async function poll(){
- const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),3500);
+ const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),4500);
+ let retryDelay=0;
  try{
-  const r=await fetch("/api/rehearsal?table="+table+"&session="+encodeURIComponent(session),{cache:"no-store",signal:ctrl.signal});if(!r.ok)throw Error();
+  const r=await fetch("/api/rehearsal?table="+table+"&session="+encodeURIComponent(session)+"&wait=1&since="+lastSeq,{cache:"no-store",signal:ctrl.signal});if(!r.ok)throw Error();
   const p=await r.json();lastOK=Date.now();
+  if(Number.isSafeInteger(p.seq))lastSeq=p.seq;else retryDelay=300;
   const delayed=p.ageMs!==null&&p.ageMs>15000;
   const data=sig(p.data);if(data!==last||delayed!==lastDelay){latest=p.data;render(latest,{delayed});last=data;lastDelay=delayed;}
  }catch{
   const keep=latest&&Date.now()-lastOK<15000;
   if(!keep&&latest){latest=null;last="";}
   if(!lastDelay||!keep)render(latest,{delayed:true});
-  lastDelay=true;
- }finally{clearTimeout(timeout);setTimeout(poll,lastDelay?1000:300);}
+  lastDelay=true;retryDelay=1000;
+ }finally{
+  clearTimeout(timeout);
+  // The server waits for a new sequence; no periodic 300 ms wait needed.
+  if(retryDelay)setTimeout(poll,retryDelay);else poll();
+ }
 }
 poll();
