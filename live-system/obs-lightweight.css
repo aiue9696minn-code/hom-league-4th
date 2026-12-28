@@ -18,3 +18,11 @@
 /* Keep the independent status channels; never replace the furiten background. */
 .wait-line.furiten.no-yaku{background:#842b48!important;border-color:#ff9cb9!important}
 .wait-line.no-yaku .wait-tiles img{filter:grayscale(1) brightness(.64)!important;opacity:1}
+
+/* Remove full-screen paint layers and expensive effects during finite cues. */
+#canvas .hud-grid{animation:none!important;mask-image:none!important;opacity:.15}
+#canvas .hud-panel{box-shadow:none!important;clip-path:none!important}
+#canvas .hud-track i,#scene .accent{box-shadow:none!important}
+#scene .scan{display:none!important}
+#scene .grid-field{mask-image:none!important}
+#canvas .intro-photo,#canvas .intro-feature-media,#canvas .intro-member-media{filter:none!important}

@@ -4,6 +4,7 @@ import {SEASON3_TEAMS,SEASON3_REGULAR_URL,readSeason3Regular} from "./standings-
 import {OFFICIAL_STAGES,STAGE_LABELS,teamRankTier} from "./competition-config.js?v=5";
 import {buildRanking,rowDeltas,rankingSignature,matchSignature,sampleInputs,samplePlayerInputs,rankChanges,rankingPage,rankingContext,seasonLabel} from "./obs-ranking-engine.js?v=6";
 import {stageProgress,progressText} from "./match-progress.js?v=2";
+import {playAligned} from "./obs-cue-playback.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
 let readPublic,readRegularLive;
 
@@ -48,7 +49,7 @@ function playCue(name){
   const blocked=()=>{if(serial!==playSerial)return false;audioBlocked=true;$("sound-button").hidden=false;$("sound-button").textContent=animating?"音を有効にする":"音ありで再生";return false;};
   try{
     cuePlayer?.pause();cuePlayer=cuePlayers.get(name);cuePlayer.volume=name==="count"?.86:name==="lock"?.65:.72;cuePlayer.currentTime=0;
-    return Promise.resolve(cuePlayer.play()).then(()=>{if(serial!==playSerial)return false;audioBlocked=false;$("sound-button").hidden=true;return true;}).catch(blocked);
+    return playAligned(cuePlayer,{isCurrent:()=>serial===playSerial&&onAir}).then(ok=>{if(serial!==playSerial)return false;if(!ok)return blocked();audioBlocked=false;$("sound-button").hidden=true;return true;}).catch(blocked);
   }catch{return Promise.resolve(blocked());}
 
 }
@@ -220,22 +221,24 @@ function showRankingStandby(model){
 }
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function startIntroCue(){
-  if(introPrimed){introPrimed=false;return;}
-  void playCue("intro");
+  if(introPrimed){introPrimed=false;return Promise.resolve(true);}
+  return playCue("intro");
 }
 async function intro(){
-  if(reduced){window.homReleaseRankingStartup?.();startIntroCue();return;}
-  const serial=++introSerial,canvas=$("canvas");canvas.classList.remove("intro");void canvas.offsetWidth;
-  canvas.classList.add("intro");window.homReleaseRankingStartup?.();startIntroCue();
+  const serial=++introSerial,canvas=$("canvas");canvas.classList.remove("intro");
+  await startIntroCue();if(serial!==introSerial||!onAir)return;
+  if(reduced){window.homReleaseRankingStartup?.();return;}
+  canvas.classList.add("intro");window.homReleaseRankingStartup?.();
   await sleep(1800+[...mapNodes.values()].filter(item=>!item.node.hidden).length*75);
   if(serial===introSerial)canvas.classList.remove("intro");
 }
-function countPoints(after,duration,serial){
+async function countPoints(after,duration,serial){
   const moving=after.filter(t=>{const item=mapNodes.get(t.id);return item&&!t.eliminated&&item.start!==t.total10;});
   if(!duration){for(const t of moving)setNumber(mapNodes.get(t.id).total,t.total10);return Promise.resolve();}
   if(!moving.length)return Promise.resolve();
+  if(moving.some(t=>!mapNodes.get(t.id).node.hidden))await playCue("count");
+  if(serial!==animationSerial||!onAir)return;
   for(const t of moving)mapNodes.get(t.id).node.classList.add("counting");
-  if(moving.some(t=>!mapNodes.get(t.id).node.hidden))playCue("count");
   return new Promise(resolve=>{
     const start=performance.now();let lastPaint=-Infinity;const interval=lightweight?100:33;
     function tick(now){
@@ -300,7 +303,7 @@ async function animate(before,model,label,enter=false,doneBefore=null){
   if(!valid())return;
   await sleep(reduced?100:2200);
   if(!valid())return;
-  setPhase("獲得ポイント");playCue("click");
+  await playCue("click");if(!valid())return;setPhase("獲得ポイント");
   for(const [id,item] of mapNodes){
     const raw=deltas.get(id),d=kind==="player"&&raw===0&&beforeMap.get(id)?.games===afterMap.get(id)?.games?null:raw;
     setNumber(item.delta,d);
@@ -316,7 +319,7 @@ async function animate(before,model,label,enter=false,doneBefore=null){
   for(const item of mapNodes.values())item.node.classList.remove("no-move");
   await sleep(reduced?0:70);
   if(!valid())return;
-  playCue("lock");updateProgress(model);pageStatus(model.after);
+  await playCue("lock");if(!valid())return;updateProgress(model);pageStatus(model.after);
   for(const [id,item] of mapNodes){
     if(!targetIds.has(id))item.node.classList.add("rank-leaving");
   }

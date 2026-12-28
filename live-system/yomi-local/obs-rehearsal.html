@@ -42,7 +42,7 @@
 .score{display:grid;place-items:center;padding:0 4px;background:#101e36;font:900 70px/1 var(--number);white-space:nowrap;letter-spacing:-1px;color:#fff}
 .score.long{font-size:60px}
 .score.negative{color:#ffb3c2}
-.melds{display:flex;gap:5px;align-items:end;justify-content:center;border-top:1px solid #46576d;background:#0b1724;padding:4px 7px 8px;min-width:0;overflow:hidden}
+.melds{display:flex;flex-direction:row-reverse;gap:5px;align-items:end;justify-content:flex-start;border-top:1px solid #46576d;background:#0b1724;padding:4px 7px 8px;min-width:0;overflow:hidden}
 .meld{min-width:0;flex:0 0 auto}.meld .row{gap:1px;align-items:end;min-height:0}.meld .tile{width:calc(var(--mh,39px)*.75);height:var(--mh,39px);font-size:calc(var(--mh,39px)*.34)}
 .meld .tile.turned{width:var(--mh,39px);height:calc(var(--mh,39px)*.75);position:relative;overflow:visible;flex-shrink:0}
 .meld .tile.turned img{position:absolute;width:calc(var(--mh,39px)*.75);height:var(--mh,39px);transform:rotate(-90deg);left:calc(var(--mh,39px)*.125);top:calc(var(--mh,39px)*-.125)}

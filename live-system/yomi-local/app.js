@@ -99,9 +99,16 @@ function replayWindContext(data,linked){
 }
 for(const id of ["replayRoundWind","replayBottomWind"])$(id).addEventListener("change",()=>{if(rehearsal&&rehearsalData)sendRehearsal(rehearsalData);});
 function presentation(data){
+ const linked=metaSession?mapMetadata(meta,$("metadataBottom").value):null;
+ // Finished match scores are authoritative even if recognition is paused,
+ // absent, or looking at a different replay frame. No old waits/melds.
+ if(linked?.round==="試合終了"){
+  return {epoch:data?.epoch??0,countsReady:false,countsHeld:false,doraHeld:false,dora:data?.dora??[],stale:false,roundPending:false,
+   metadata:{key:linked.key,round:linked.round,honba:linked.honba,sticks:linked.sticks,event:linked.event},metadataPending:false,
+   players:linked.players.map(m=>({id:m.id,team:m.team,teamColor:m.teamColor,name:m.name,score:m.score,seat:m.seat,state:"hold",held:false,waitHeld:false,waits:[],melds:[],riichi:false,open:false,furiten:"unknown",yakuStatus:"unknown"}))};
+ }
  if(!data){settings.forEach(f=>{f.roleStatus.textContent="役判定待ち";f.noYaku.checked=false;f.noYaku.disabled=true;f.roleKey=null;});return null;}
  const stale=recognitionFailed||!!(stream&&!$("paused").checked&&Date.now()-lastRecognitionAt>15000);
- const linked=metaSession?mapMetadata(meta,$("metadataBottom").value):null;
  const windKey=!data.doraHeld&&!data.roundPending?verifiedWindKey(linked,data.dora):null;
  const manualWinds=replayWindContext(data,linked);
  const operatorWinds=!data.roundPending?replayWindSelection(linked,null,0):null;
@@ -144,7 +151,7 @@ async function sendRehearsal(data,session=rehearsal,action="update"){
    if(rehearsal===session&&seq===rehearsalSeq)$("rehearsalStatus").textContent=result.code==="busy"?"同じ卓は別の認識画面で使用中":"模擬連携・再接続中…";
    return false;
   }
-  if(rehearsal===session&&seq===rehearsalSeq&&action!=="release")$("rehearsalStatus").textContent=data?session.table+"卓・"+(payload.stale?"認識更新待ち":"自動反映中"):session.table+"卓・認識結果待ち";
+  if(rehearsal===session&&seq===rehearsalSeq&&action!=="release")$("rehearsalStatus").textContent=payload?session.table+"卓・"+(payload.metadata?.round==="試合終了"?"最終持ち点表示中":payload.stale?"認識更新待ち":"自動反映中"):session.table+"卓・認識結果待ち";
   return true;
  }catch{if(rehearsal===session&&seq===rehearsalSeq)$("rehearsalStatus").textContent="模擬連携・再接続中…";return false;}
  finally{clearTimeout(timeout);}

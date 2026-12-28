@@ -710,3 +710,6 @@ html,body{font-family:var(--league-text,system-ui,sans-serif)}
 .wait-line.no-yaku.furiten{background:#842b48;border-color:#ff9cb9}
 .wait-line.no-yaku .observed-label{color:#f5f6fa}
 .wait-line.no-yaku .wait-tiles img{filter:grayscale(1) brightness(.64);opacity:1}
+
+/* Calls are added from the right edge towards the left; preserve tiles inside each group. */
+#players .meld-pack{flex-direction:row-reverse;justify-content:flex-start}

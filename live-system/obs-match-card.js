@@ -4,10 +4,12 @@ import {sortObsPlayers,matchCardPosition} from "./match-card-format.js?v=3";
 import {startPublicFeed} from "./public-stats-feed.js?v=4";
 import {SEASON3_TEAMS} from "./standings-engine.js?v=2";
 import {introStats,teamMembers} from "./obs-intro-data.js?v=2";
+import {playAligned} from "./obs-cue-playback.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
 const $=id=>document.getElementById(id),canvas=$("canvas"),q=new URLSearchParams(location.search);
 const demo=!REHEARSAL&&q.get("demo")==="1",lifecycle=window.homObsLifecycle,sceneMode=!!window.obsstudio&&q.get("trigger")!=="load"&&!!lifecycle;
-let onAir=!sceneMode||lifecycle.isOnAir(),current=null,played=false,timer,stepTimer,serial=0,sequenceActive=false;
+let onAir=!sceneMode||lifecycle.isOnAir(),current=null,played=false,timer,stepTimer,serial=0,sequenceActive=false,sequence=null;
+const automatic=q.get("advance")==="auto";
 const browserDemo=demo&&!window.obsstudio;
 const cue=new Audio(CUES.intro);cue.preload="auto";cue.muted=false;cue.volume=.72;
 const fmt=v=>Number.isFinite(v)?Math.round(v).toLocaleString("ja-JP"):"—";
@@ -19,41 +21,49 @@ const color=(p,i)=>/^#[0-9a-f]{6}$/i.test(p.teamColor||"")?p.teamColor:SEASON3_T
 function logo(p){if(p.teamLogo){try{const u=new URL(p.teamLogo,location.href);if(["http:","https:"].includes(u.protocol))return u.href}catch{}}const key=SEASON3_TEAMS[p.teamName]?.logo;return key?"https://homleague-3rd-season.kind-rook-9169.chatgpt.site/team-logos/"+key+".webp":null}
 function scale(){canvas.style.setProperty("--scale",Math.min(innerWidth/1920,innerHeight/1080))}
 addEventListener("resize",scale);scale();
-function stop(){++serial;clearTimeout(timer);clearTimeout(stepTimer);sequenceActive=false;canvas.classList.remove("intro");cue.pause();cue.currentTime=0;played=false}
+function stop(){++serial;clearTimeout(timer);clearTimeout(stepTimer);sequenceActive=false;sequence=null;canvas.classList.remove("intro");cue.pause();cue.currentTime=0;played=false}
+function showStep(step){
+ const seq=sequence;if(!seq||!onAir)return;
+ clearTimeout(stepTimer);
+ seq.step=Math.max(0,Math.min(seq.list.length*2,step));
+ if(seq.step===seq.list.length*2){sequenceActive=false;show(seq.match);return;}
+ sequenceActive=true;
+ const i=Math.floor(seq.step/2),featured=seq.step%2===1,p=seq.list[i];
+ if(featured)showFeatured(p,seq.stats.get(p.id));else showRoster(p,seq.roster[i]);
+ if(automatic)stepTimer=setTimeout(()=>{if(sequence===seq&&onAir)showStep(seq.step+1)},seq.step===0?4350:featured?4400:2600);
+}
 function visual(){
  if(!current)return;
- const m=current,token=serial,list=sortObsPlayers(m.players),stats=introStats(m,results||[]);
- const roster=list.map(p=>teamMembers(m,p,schedule||[],results||[]));
- sequenceActive=true;let index=0;
- showRoster(list[0],roster[0]);
- void canvas.offsetWidth;canvas.classList.add("intro");window.homReleaseRankingStartup?.();
- timer=setTimeout(()=>canvas.classList.remove("intro"),2800);
- const next=(fn,ms)=>{stepTimer=setTimeout(()=>{if(token===serial&&onAir)fn()},ms)};
- function featured(){showFeatured(list[index],stats.get(list[index].id));next(advance,4400)}
- function advance(){index++;if(index===list.length){sequenceActive=false;show(m);return;}showRoster(list[index],roster[index]);next(featured,2600)}
- next(featured,4350);
+ const m=current,list=sortObsPlayers(m.players);
+ sequence={match:m,list,stats:introStats(m,results||[]),roster:list.map(p=>teamMembers(m,p,schedule||[],results||[])),step:0};
+ showStep(0);
+ canvas.classList.add("intro");window.homReleaseRankingStartup?.();
+ timer=setTimeout(()=>canvas.classList.remove("intro"),1900);
 }
+function moveStep(delta){if(sequence&&onAir){showStep(sequence.step+delta);}}
+$("match-board").addEventListener("click",e=>{if(!automatic&&sequence)moveStep(e.shiftKey?-1:1)});
+addEventListener("keydown",e=>{
+ if(automatic||!sequence||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target?.closest?.("button,input,a"))return;
+ if(["ArrowRight","ArrowLeft"," ","Enter","Home","End"].includes(e.key)){
+  e.preventDefault();if(e.key==="Home")showStep(0);else if(e.key==="End")showStep(sequence.list.length*2);else moveStep(e.key==="ArrowLeft"?-1:1);
+ }
+});
 function intro(){
   if(!onAir||!current)return;
-  stop();played=true;const token=serial;
+  stop();played=true;window.homHoldRankingStartup?.();const token=serial;
   cue.muted=false;cue.volume=.72;
   const gate=$("audio-start-overlay"),button=$("audio-start-button"),recovery=$("sound-button");
   if(button)button.disabled=true;
-  const blocked=()=>{
+  const start=async()=>{
+    const ok=await playAligned(cue,{isCurrent:()=>token===serial&&onAir});
     if(token!==serial||!onAir)return;
     if(button)button.disabled=false;
-    if(browserDemo&&gate){window.homReleaseRankingStartup?.();gate.hidden=false;recovery.hidden=true;button?.focus?.();}
-    else if(!window.obsstudio)recovery.hidden=false;
+    if(!ok&&browserDemo&&gate){window.homReleaseRankingStartup?.();gate.hidden=false;recovery.hidden=true;button?.focus?.();return;}
+    if(gate)gate.hidden=true;
+    recovery.hidden=ok||!!window.obsstudio;
+    visual();
   };
-  const allowed=()=>{
-    if(token!==serial||!onAir)return;
-    if(gate)gate.hidden=true;if(button)button.disabled=false;
-    recovery.hidden=true;
-    if(browserDemo)visual();
-  };
-  // In OBS start the visual immediately; in browser test mode synchronize it with valid audio playback.
-  if(!browserDemo)visual();
-  try{Promise.resolve(cue.play()).then(allowed,blocked)}catch{blocked()}
+  void start();
 }
 if(sceneMode)lifecycle.subscribe(active=>{onAir=active;if(active){if(current)intro();else if(schedule!==null&&results!==null)window.homReleaseRankingStartup?.();}else{window.homHoldRankingStartup?.();stop()}});
 $("sound-button").hidden=true;
@@ -132,7 +142,7 @@ let schedule=null,results=null,portraits=new Map();
 function update(live){if(schedule===null||results===null)return;
  const m=select(schedule,results),changed=JSON.stringify(m)!==JSON.stringify(current);current=m;
  if((changed||!played)&&!sequenceActive)show(m);
- $("status").textContent=demo?"テストデータ":live?"対戦カード ・ リアルタイム同期":"公式対戦カード";
+ $("status").textContent=demo?(automatic?"テストデータ・自動":"テストデータ・クリック / → 次へ・← 戻る"):live?"対戦カード ・ リアルタイム同期":"公式対戦カード";
  if(m&&onAir&&(changed||!played))intro();else if(!m){stop();show(null);if(onAir)window.homReleaseRankingStartup?.();}
 }
 if(demo){

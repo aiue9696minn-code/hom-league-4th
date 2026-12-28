@@ -41,6 +41,7 @@ let swapTimer, returnTimer;
 
 let online = null;
 let currentData = null;
+let finishedData = null;
 let errorMessage = "";
 
 // ====================
@@ -312,7 +313,7 @@ function renderObserved(card,p,playing){
 function renderPlayers(
   data,
   sameMatch,
-  showFinal = true,
+  showFinal = false,
   instant = false
 ) {
 
@@ -711,7 +712,7 @@ function presentationStart(event,data){
 function presentationFinish(data,event){
  clearPresentation();showViewNow("score");
  // New round/seat and the final placement are revealed only at this point.
- renderPlayers(data,true,true,true);
+ renderPlayers(data,true,false,true);
  if(dealerChanged(event.hand,data)){
    const dealer=cards.find(c=>c.classList.contains("dealer"));
    if(dealer){void dealer.offsetWidth;dealer.classList.add("dealer-enter");}
@@ -722,12 +723,13 @@ const gate=createHandGate({now,onStart:presentationStart,onFinish:presentationFi
  onCancel:()=>{clearPresentation();resetAfterCancel=true;},
  onIdle:(data,{same,newHand,rewound})=>{
    if(!same||newHand||rewound||resetAfterCancel){
-     clearPresentation();showViewNow("score");renderPlayers(data,false,true,true);
+     clearPresentation();showViewNow("score");renderPlayers(data,false,false,true);
    }else renderPlayers(data,same);
    resetAfterCancel=false;
  }});
 function receive(data){
- currentData=data;errorMessage="";gate.receive(data);updateStatus();
+ if(data?.status==="finished")finishedData=data;else if(data?.matchId)finishedData=null;
+ currentData=data||finishedData;errorMessage="";gate.receive(currentData);updateStatus();
 }
 
 // ====================

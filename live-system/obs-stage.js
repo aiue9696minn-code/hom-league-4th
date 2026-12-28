@@ -1,5 +1,6 @@
 import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
+import {playAligned} from "./obs-cue-playback.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
 const $=id=>document.getElementById(id),q=new URLSearchParams(location.search),scene=$("scene");
 const stageKey=["regular","semifinal","final"].includes(q.get("stage"))?q.get("stage"):"regular";
@@ -15,7 +16,13 @@ const scale=()=>scene.style.setProperty("--scale",Math.min(innerWidth/1920,inner
 const audio=new Audio(CUES.intro);audio.preload="auto";audio.volume=.72;audio.muted=false;
 const life=window.homObsLifecycle,sceneMode=!!window.obsstudio&&!!life&&q.get("trigger")!=="load";
 let serial=0;function stop(){++serial;if(sceneMode){scene.classList.add("stage-standby");if(type!=="waiting")document.documentElement.classList.add("stage-pending");}scene.classList.remove("intro");audio.pause();audio.currentTime=0;$("sound").hidden=true}
-function enter(){stop();const n=serial;void scene.offsetWidth;scene.classList.add("intro");scene.classList.remove("stage-standby");document.documentElement.classList.remove("stage-pending");audio.muted=false;audio.volume=.72;try{Promise.resolve(audio.play()).then(()=>{if(n===serial)$("sound").hidden=true},()=>{if(n===serial&&!window.obsstudio)$("sound").hidden=false})}catch{if(n===serial&&!window.obsstudio)$("sound").hidden=false}}
+async function enter(){
+ stop();const n=serial;audio.muted=false;audio.volume=.72;
+ const ok=await playAligned(audio,{isCurrent:()=>n===serial&&(!sceneMode||life.isOnAir())});
+ if(n!==serial||(sceneMode&&!life.isOnAir()))return;
+ scene.classList.add("intro");scene.classList.remove("stage-standby");document.documentElement.classList.remove("stage-pending");
+ $("sound").hidden=ok||!!window.obsstudio;
+}
 $("sound").onclick=enter;
 if(sceneMode){stop();life.subscribe(active=>active?enter():stop());if(life.isOnAir())enter()}else enter();
 
