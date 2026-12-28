@@ -1,5 +1,5 @@
 // Four-player replay-only display. Counts are *unseen* copies, not live wall tiles.
-import {inferSeat,SEATS} from "./analysis.js";
+import {inferSeat,splitMelds,SEATS} from "./analysis.js";
 import {TILE_TYPES,baseTile} from "./observed-tiles.js";
 const valid=r=>TILE_TYPES.includes(baseTile(r.tile))&&Number(r.p)>=.8;
 const strong=r=>valid(r)&&Number(r.p)>=.9;
@@ -17,7 +17,10 @@ export function buildRehearsal(result,width=0,seatData=null){
   // backs. It is independent of the concealed hand's wait calculation.
   const confirmedAnkan=width>=900&&fourSeats?visibleAnkan(d.rawMeld):[];
   const verifiedLayout=fourSeats&&width>=900&&state!=="hold"&&[...d.hand,...d.rawMeld].every(valid);
-  return {confirmedAnkan,verifiedLayout,concealedIds:verifiedLayout?d.hand.map(r=>baseTile(r.tile)):[],
+  const confirmedOpen=width>=900&&fourSeats?visibleOpenMelds(d.rawMeld,d.hand.length):[];
+  const strongMelds=verifiedLayout&&d.rawMeld.every(strong);
+  return {confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,concealedIds:verifiedLayout?d.hand.map(r=>baseTile(r.tile)):[],
+   openPending:width>=900&&fourSeats&&state==="hold"&&d.rawMeld.length>confirmedAnkan.length*4+confirmedOpen.length*3,
    ankanPending:width>=900&&fourSeats&&d.rawMeld.some(r=>r.concealedBack)&&confirmedAnkan.length*2<d.rawMeld.filter(r=>r.concealedBack).length,
    name:result.meta?.players[SEATS[i]]?.name??["下側選手","右側選手","上側選手","左側選手"][i],
    score:result.meta?.players[SEATS[i]]?.score??null,state,strongHand:fourSeats&&width>=900&&state!=="hold"&&[...d.hand,...d.rawMeld].every(strong),
@@ -50,11 +53,69 @@ function visibleAnkan(rows){
  }
  return out;
 }
+// A high-confidence open group with all three matching/sequence faces and
+// a confirmed sideways tile (or consistent physical hand size) can be displayed independently of another
+// unrecognized concealed tile. Do not guess group boundaries or direction.
+function visibleOpenMelds(rows,handLength){
+ if(rows.length<3||rows.length>16||!rows.every(valid))return [];
+ const choices=[];
+ for(let n=1;n<=4;n++){
+  const groups=splitMelds(rows.map(r=>r.tile),n,rows);
+  if(groups)choices.push(groups);
+ }
+ if(choices.length!==1)return [];
+ const expected=13-3*choices[0].length,layoutCount=handLength===expected||handLength===expected+1;
+ return choices[0].filter(g=>{
+  const sideways=g.observedRows.filter(r=>r.calledSideways).length;
+  return ["pon","chi"].includes(g.type)&&g.observedRows.every(r=>strong(r)&&!r.concealedBack&&!r.stackedCalled)&&(sideways===1||(sideways===0&&layoutCount));
+ }).map(g=>displayMeld(g,true));
+}
 const sig=JSON.stringify;
 const groupKey=g=>g.tiles.map(t=>baseTile(t.id)).sort().join(",");
-const isUpgrade=(a,b)=>a.type==="pon"&&b.tiles.length===4&&a.tiles.every(t=>baseTile(t.id)===baseTile(b.tiles[0].id))&&b.tiles.every(t=>baseTile(t.id)===baseTile(b.tiles[0].id));
+const isUpgrade=(a,b)=>a.type==="pon"&&b.type!=="ankan"&&b.tiles.length===4&&a.tiles.every(t=>baseTile(t.id)===baseTile(b.tiles[0].id))&&b.tiles.every(t=>baseTile(t.id)===baseTile(b.tiles[0].id));
 const hasTurn=g=>g.tiles.some(t=>t.turned);
 const sameWait=(a,b)=>sig(a.map(w=>w.id))===sig(b.map(w=>w.id));
+// Match as a multiset, so two identical chi groups cannot hide a rewind.
+function missingGroups(old,fresh,upgrades=false){
+ const left=[...fresh],missing=[];
+ for(const g of old){
+  const j=left.findIndex(m=>groupKey(m)===groupKey(g)||(upgrades&&isUpgrade(g,m)));
+  if(j<0)missing.push(g);else left.splice(j,1);
+ }
+ return missing;
+}
+// Verify the tiles that would have returned to a legal concealed hand.
+// For an unknown called orientation, accept any two of the three for
+// chi/pon, but consume tiles once across groups.
+function returnedToHand(missing,fresh,ids){
+ const available=new Map();
+ for(const id of ids)available.set(id,(available.get(id)||0)+1);
+ function choices(g){
+  const tiles=g.tiles.map(t=>baseTile(t.id));
+  if(fresh.some(m=>isUpgrade(m,g)))return [[tiles[0]]];
+  if(g.type==="ankan")return [tiles];
+  if(g.type==="pon"||g.type==="chi"){
+   const upright=g.tiles.filter(t=>!t.turned).map(t=>baseTile(t.id));
+   return upright.length===2?[upright]:tiles.map((_,i)=>tiles.filter((_,j)=>j!==i));
+  }
+  if(g.type==="daiminkan"&&!g.uncertain)return tiles.map((_,i)=>tiles.filter((_,j)=>j!==i));
+  return []; // uncertain/added kan uses the two-frame confirmation below
+ }
+ function rec(i){
+  if(i===missing.length)return true;
+  for(const need of choices(missing[i])){
+   const counts=new Map();for(const id of need)counts.set(id,(counts.get(id)||0)+1);
+   if([...counts].some(([id,n])=>(available.get(id)||0)<n))continue;
+   for(const [id,n] of counts)available.set(id,available.get(id)-n);
+   const ok=rec(i+1);
+   for(const [id,n] of counts)available.set(id,available.get(id)+n);
+   if(ok)return true;
+  }
+  return false;
+ }
+ return rec(0);
+}
+
 
 // Each replay tab owns this state. Reset for a new round, a rewind, or a
 // manual sample correction. Never infer a new meld from incomplete frames.
@@ -81,17 +142,18 @@ export function createRehearsalStabilizer(){
  function push(raw,{allowIncrease=true}={}){
   if(!raw)return null;
   // A legal full hand that no longer contains a previously displayed
-  // concealed kan is positive rewind evidence, not simply a missed meld.
-  // Four matching tiles visibly back in the hand allow an immediate reset.
+  // meld is positive rewind evidence, not simply a missed detection.
+  // The corresponding tiles visibly back in the hand allow an immediate reset.
   // Other complete, consistent layouts must agree on two observations.
   let rewindCheck=false,rewind=false;
   if(previous)raw.players.forEach((p,i)=>{
    const prior=previous.players[i];
-   const missing=prior.melds.filter(g=>g.type==="ankan"&&!p.melds.some(m=>groupKey(m)===groupKey(g))&&!(p.confirmedAnkan??[]).some(m=>groupKey(m)===groupKey(g)));
+   const missing=missingGroups(prior.melds,p.melds,true);
    if(!missing.length){rewindPending[i]=null;return;}
-   if(!p.verifiedLayout||p.melds.length>=prior.melds.length){rewindPending[i]=null;return;}
+   const downgrade=p.melds.length===prior.melds.length&&missing.every(g=>p.melds.some(m=>isUpgrade(m,g)));
+   if(!p.verifiedLayout||(!downgrade&&p.melds.length>=prior.melds.length)){rewindPending[i]=null;return;}
    const ids=p.concealedIds??[];
-   const decisive=p.strongHand&&missing.every(g=>ids.filter(id=>id===baseTile(g.tiles[0].id)).length===4);
+   const decisive=p.strongHand&&returnedToHand(missing,p.melds,ids);
    const key=[p.melds.map(groupKey),ids.length,missing.map(groupKey)];
    if(decisive||confirm(rewindPending,i,key))rewind=true;else rewindCheck=true;
   });
@@ -132,7 +194,7 @@ export function createRehearsalStabilizer(){
   if(previous&&(seekDoraPending||resetCandidate)&&(!raw.active||!raw.doraComplete))return pendingRound();
   if(raw.active)rivers=rivers?raw.riverSizes.map((n,i)=>Math.max(n,rivers[i]-1)):raw.riverSizes.slice();
   const old=previous;
-  let heldCounts=!raw.countsReady,updatePending=rewindCheck||raw.players.some(p=>p.ankanPending);
+  let heldCounts=!raw.countsReady,updatePending=rewindCheck||raw.players.some(p=>p.ankanPending||p.openPending);
   // Apply one common count per tile per round, so repeated waits agree.
   const candidates=new Map();
   if(raw.countsReady)for(const p of raw.players)for(const w of p.waits)if(w.count!==null)candidates.set(w.id,w.count);
@@ -159,22 +221,27 @@ export function createRehearsalStabilizer(){
     else{
      const merged=merge(prior.melds,p.melds);
      if(!merged){melds=prior.melds;held=true;meldPending[i]=null;}
-     else if(sig(merged)!==sig(prior.melds)&&!p.strongHand&&!confirm(meldPending,i,merged)){melds=prior.melds;held=true;updatePending=true;}
+     else if(sig(merged)!==sig(prior.melds)&&!p.strongHand&&!p.strongMelds&&!confirm(meldPending,i,merged)){melds=prior.melds;held=true;updatePending=true;}
      else{melds=merged;meldPending[i]=null;}
     }
    }
-   // Add a directly confirmed concealed kan even when a transition or
-   // uncertain drawn tile prevents the full hand calculation.
-   const newDirectAnkan=(p.confirmedAnkan??[]).some(g=>!prior?.melds.some(m=>groupKey(m)===groupKey(g)));
-   for(const g of p.confirmedAnkan??[]){
-    const j=melds.findIndex(m=>groupKey(m)===groupKey(g));
-    if(j<0){if(melds.length<4)melds=[...melds,g];else updatePending=true;}
-    else if(melds[j].type!=="ankan"){melds=melds.map((m,k)=>k===j?g:m);}
+   // Show directly confirmed groups even while the full hand is incomplete.
+   // Match occurrences individually (two identical sequences are possible).
+   const direct=[...(p.confirmedAnkan??[]),...(p.confirmedOpen??[])];
+   const newDirect=missingGroups(direct,prior?.melds??[]).length>0;
+   const matched=new Set();
+   for(const g of direct){
+    const j=melds.findIndex((m,k)=>!matched.has(k)&&groupKey(m)===groupKey(g));
+    if(j<0){if(melds.length<4){matched.add(melds.length);melds=[...melds,g];}else updatePending=true;}
+    else{
+     matched.add(j);
+     if((g.type==="ankan"&&melds[j].type!=="ankan")||(!hasTurn(melds[j])&&hasTurn(g)))melds=melds.map((m,k)=>k===j?g:m);
+    }
    }
-   if(newDirectAnkan&&(p.state!=="ready"||waitHeld)){waits=[];waitHeld=false;held=true;}
+   if(newDirect&&(p.state!=="ready"||waitHeld)){waits=[];waitHeld=false;held=true;}
    waits=waits.map(w=>({id:w.id,count:confirmedCounts.get(w.id)??null}));
    if(held&&waits.length)heldCounts=true;
-   const {strongHand,confirmedAnkan,verifiedLayout,concealedIds,ankanPending,...display}=p;return {...display,waits,melds,held,waitHeld};
+   const {strongHand,confirmedAnkan,confirmedOpen,strongMelds,verifiedLayout,concealedIds,ankanPending,openPending,...display}=p;return {...display,waits,melds,held,waitHeld};
   });
   let dora=old?.dora??[],doraHeld=false;
   if((raw.doraComplete||raw.doraTailClosed)&&raw.dora.length){
