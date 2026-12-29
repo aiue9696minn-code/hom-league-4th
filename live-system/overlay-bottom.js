@@ -347,13 +347,11 @@ function renderPlayers(
 
     const wasRiichi =
       card.classList.contains("riichi");
-    const wasOpen=card.classList.contains("open");
-    const oldMelds=Number(card.dataset.melds||0),oldKinds=card.dataset.meldKinds||"";
     renderObserved(card,p,playing);const melds=playing?Object.values(p.melds||{}).length:0;card.dataset.melds=String(melds);const kinds=Object.values(p.melds||{}).filter(g=>g.type!=="ankan").map(g=>g.type).join(",");card.dataset.meldKinds=kinds;
     const open=playing&&p.open===true;
     card.classList.toggle("open",open);
     if(!sameMatch||!open){card.classList.remove("open-enter");if(!sameMatch)clearDeclaration(card);}
-    if(sameMatch&&open&&(!wasOpen||kinds.split(",").filter(Boolean).length>oldKinds.split(",").filter(Boolean).length||kinds!==oldKinds&&kinds.includes("kakan"))){showDeclaration(card,"open");card.classList.remove("open-enter");void card.offsetWidth;card.classList.add("open-enter");}
+
 
     const dealer =
       playing && p.seat === "東";
