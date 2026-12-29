@@ -120,7 +120,7 @@ async function pollAiOpen(){
   const data=(await r.json()).data;
   if(scope!==aiHandScope(getMatch())||!aiOpenEnabled())return;
   aiOpenConnected=true;
-  if(data&&data.key===JSON.stringify([currentTable,m.matchId,m.startedAt])&&data.round===getRoundName(m)&&data.honba===m.honba&&data.mode===aiMode&&data.handNumber===m.handNumber&&Array.isArray(data.openIds)){
+  if(data&&data.key===JSON.stringify([currentTable,m.matchId,m.startedAt])&&data.round===getRoundWind(m)+(m.kyoku%4+1)+"局"&&data.honba===m.honba&&data.mode===aiMode&&data.handNumber===m.handNumber&&Array.isArray(data.openIds)){
    for(const id of data.openIds)if(m.players.some(p=>String(p.id)===id&&!p.riichi))aiOpenIds.add(id);
   }
  }catch{aiOpenConnected=false;}finally{
