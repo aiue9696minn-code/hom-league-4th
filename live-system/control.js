@@ -25,11 +25,11 @@ import {openObservedTiles} from "./control-observed-tiles.js?v=4";
 import {
   resetCompetitionSetup,
   readCompetitionSetup
-} from "./competition-setup.js?v=5";
+} from "./competition-setup.js?v=6";
 
 import {
   createRosterFields
-} from "./control-roster.js?v=3";
+} from "./control-roster.js?v=4";
 
 import {
   buildScheduledMatch,
@@ -431,7 +431,7 @@ $("table-b").onclick = () => switchTable("B");
 
 let rosterFields = null;
 const todayJST=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-function refreshRosterKey(){if(rosterFields?.keyChanged()){$("schedule-date").value=todayJST();$("schedule-time").value="";$("schedule-status").textContent="試合設定を変更しました。出場選手を選び直すか、登録済みカードを読み込んでください";$("schedule-panel").open=true;}}
+function refreshRosterKey(){if(rosterFields?.keyChanged()){$("schedule-status").textContent="試合設定を変更しました。選手は保持されています。新しい試合として公開確定してください";$("schedule-panel").open=true;}}
 let rosterListeners=false;
 
 function createSetupFields() {
@@ -444,7 +444,7 @@ function createSetupFields() {
       onUpdate:state=>{$("schedule-save").disabled=state.selected!==4||state.fetching;$("schedule-load").disabled=state.fetching;$("start-btn").hidden=!state.canStart;const link=$("schedule-preview");link.hidden=!state.published;if(state.published){const url=new URL("./obs-match-card.html",location.href);url.searchParams.set("table",currentTable);url.searchParams.set("match",$("match-id").value);if(REHEARSAL)url.searchParams.set("rehearsal","1");link.href=url.href;}}
     }
   );
-  if(!rosterListeners){rosterListeners=true;for(const id of ["competition-season","competition-stage","competition-section","competition-game","schedule-section","schedule-game"]){for(const event of ["input","change"])$(id).addEventListener(event,refreshRosterKey);}}
+  if(!rosterListeners){rosterListeners=true;for(const id of ["competition-season","competition-stage","competition-section","competition-game"]){for(const event of ["input","change"])$(id).addEventListener(event,refreshRosterKey);}}
 
   $("schedule-date").value = todayJST();
   $("schedule-panel").open=true;
@@ -2402,6 +2402,7 @@ createSetupFields();
 
 render();
 
+if(REHEARSAL){const master=$("team-master-link");master.setAttribute("data-production","");master.target="_blank";master.rel="noopener";master.textContent="チーム編成（共通）";master.title="本番・模擬共通のチーム・選手マスターを別タブで開きます";}
 markRehearsal();
 if(REHEARSAL){document.getElementById("rehearsal-link").hidden=true;document.getElementById("production-link").hidden=false;}
 

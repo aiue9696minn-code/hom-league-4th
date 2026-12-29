@@ -57,7 +57,7 @@ export function readCompetitionSetup(table = currentTable) {
 
   const number = stage==="test" ? 1 : matchNumberFor({season,stage,section:$("competition-section").value,game:$("competition-game").value,table});
   $("competition-number").value=number;
-  $("schedule-match-label").textContent=`第${$("competition-section").value}節 第${$("competition-game").value}試合`;
+  $("schedule-match-label").textContent=`${table}卓・第${$("competition-section").value}節 第${$("competition-game").value}試合`;
   const competition = buildCompetition({
     season,
     stage,
@@ -131,8 +131,6 @@ function refreshSettingsForm(force = false) {
 }
 
 function updatePreview() {
-  $("schedule-section").value=$("competition-section").value;
-  $("schedule-game").value=$("competition-game").value;
   const config = refreshSettingsForm();
   const stage = $("competition-stage").value;
   const number = $("competition-number");
@@ -140,7 +138,6 @@ function updatePreview() {
 
   $("competition-number-field").hidden = test;
   number.disabled = test;
-  $("schedule-section").disabled=test;$("schedule-game").disabled=test;
   $("competition-section").disabled=test;$("competition-game").disabled=test;
   number.max = config?.stages[stage]?.maxMatches ?? 999;
 
@@ -154,6 +151,7 @@ function updatePreview() {
     $("start-btn").disabled = saving;
   } catch (error) {
     $("match-id").value = "";
+    $("schedule-match-label").textContent = "上の試合設定を確認してください";
     $("competition-error").textContent = error.message;
     $("start-btn").disabled = true;
   }
@@ -268,7 +266,7 @@ export function resetCompetitionSetup(table) {
   currentTable = table;
 
   if (!initialized) {
-    if(REHEARSAL){$("competition-season").value=4;$("competition-season").readOnly=true;$("competition-stage").value="regular";$("competition-section").max=500000;$("schedule-section").max=500000;$("competition-settings-panel").hidden=true;}
+    if(REHEARSAL){$("competition-season").value=4;$("competition-season").readOnly=true;$("competition-stage").value="regular";$("competition-section").max=500000;$("competition-settings-panel").hidden=true;}
     for (const id of [
       "competition-season", "competition-stage", "competition-section", "competition-game"
     ]) {
@@ -276,9 +274,6 @@ export function resetCompetitionSetup(table) {
       $(id).addEventListener("change", updatePreview);
     }
 
-    for(const [source,dest] of [["schedule-section","competition-section"],["schedule-game","competition-game"]]){
-      for(const event of ["input","change"])$(source).addEventListener(event,()=>{$(dest).value=$(source).value;updatePreview();});
-    }
     $("config-semifinal-enabled").addEventListener("change", () => {
       $("config-semifinal-limit").disabled =
         !$("config-semifinal-enabled").checked;

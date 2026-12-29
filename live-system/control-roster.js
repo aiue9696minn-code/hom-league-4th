@@ -31,7 +31,7 @@ export function createRosterFields(container,winds,seatPanel,{getMatchId=()=>"",
   function keyChanged(){
     const next=getMatchId();
     if(next===key)return false;
-    key=next;selected=[];invalidate();render();return true;
+    key=next;selected=selected.filter(id=>!!lookup(id));invalidate();render();return true;
   }
   function locked(){return !!published&&published.matchId===getMatchId()&&published.matchId===key;}
   function render(){
@@ -104,7 +104,7 @@ export function createRosterFields(container,winds,seatPanel,{getMatchId=()=>"",
   async function readPlayers({seatOrder=false,matchId=getMatchId()}={}){
     const uid=auth.currentUser?.uid;
     if(!uid)throw Error("ログインしてください");
-    if(keyChanged()||matchId!==key)throw Error("試合設定が変更されました。出場選手を選び直してください");
+    keyChanged();if(matchId!==key)throw Error("試合設定が変更されました。現在の試合設定を確認してください");
     if(selected.length!==4||new Set(selected).size!==4)throw Error("出場選手を4人選択してください");
     if(seatOrder&&(!locked()||seats.some(x=>!x)||new Set(seats).size!==4))throw Error("出場選手を公開確定し、東南西北の席順を設定してください");
     const list=(seatOrder?seats:selected).slice();
