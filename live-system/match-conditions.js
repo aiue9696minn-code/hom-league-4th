@@ -34,38 +34,54 @@ export function baselineTeams({season,stage,matchId,players,records,schedule,set
 const teamRank=(t,id)=>t?1+Object.values(t).filter(v=>v>t[id]).length:null;
 const possible=(dealer,method,honba,kyotaku)=>{
  const moves=new Map();
- for(let han=1;han<=13;han++)for(const fu of [20,25,30,40,50,60,70,80,90,100,110]){
+ for(let han=1;han<=13;han++)for(const fu of [20,25,30,40,50,60,70]){
   if(fu===20&&(method==="ron"||han<2)||fu===25&&han<(method==="ron"?2:3))continue;
   const p=calculateWin({han,fu,dealer,method,honba,kyotaku});moves.set(JSON.stringify(p),p);
  }
  const y=calculateWin({han:1,fu:30,yakuman:1,dealer,method,honba,kyotaku});moves.set(JSON.stringify(y),y);
  return [...moves.values()].sort((a,b)=>a.total-b.total);
 };
+// Rank conditions are shown to spectators, not as a recommendation to players.
 export function allLastConditions({players,honba=0,kyotaku=0,teamTotals=null}){
  if(!Array.isArray(players)||players.length!==4||players.some(p=>!Number.isInteger(p.score)))return [];
  const scores=players.map(p=>p.score),base=projectedTeamTotals(players,scores,teamTotals,kyotaku*1000),dealer=players.findIndex(p=>p.seat==="東");if(dealer<0)return [];
  return players.map((p,i)=>{
-  const r=rank(scores,i),tr=teamRank(base,teamId(p)),best={match:[],team:[]};
+  const r=rank(scores,i),tr=teamRank(base,teamId(p)),targets={match:[],top:[],team:[]};
+  const others=players.map((_,j)=>j).filter(j=>j!==i);
+  const test=(move,payer)=>{
+   const next=[...scores];next[i]+=move.total;
+   if(move.method==="ron")next[payer]-=move.ron+move.honba;
+   else for(const j of others)next[j]-=(move.each??(j===dealer?move.parent:move.child))+move.eachHonba;
+   const nr=1+others.filter(j=>next[j]>=next[i]).length,nt=teamRank(projectedTeamTotals(players,next,teamTotals),teamId(p));
+   return {match:nr<r,top:next[i]>Math.max(...others.map(j=>next[j])),team:tr!=null&&nt<tr};
+  };
   for(const method of ["ron","tsumo"]){
-   const payers=method==="ron"?players.map((_,j)=>j).filter(j=>j!==i):[-1];
-   let match=null,team=null;
+   const found={};
    for(const move of possible(i===dealer,method,honba,kyotaku)){
-    for(const payer of payers){
-     const next=[...scores];next[i]+=move.total;
-     if(method==="ron")next[payer]-=move.ron+move.honba;
-     else for(let j=0;j<4;j++)if(j!==i)next[j]-=(move.each??(j===dealer?move.parent:move.child))+move.eachHonba;
-     const label=method==="ron"?players[payer].name+"から "+fmt(move.ron)+"ロン":move.each!=null?fmt(move.each)+"オール":fmt(move.child)+"/"+fmt(move.parent)+"ツモ";
-     const nr=rank(next,i),t=projectedTeamTotals(players,next,teamTotals),nt=teamRank(t,teamId(p));
-     if(nr<r&&!match)match=label+" → "+nr+"位";
-     if(tr!=null&&nt<tr&&!team)team=label+" → "+nt+"位";
+    const payers=method==="ron"?others:[-1],tests=payers.map(j=>test(move,j));
+    for(const kind of Object.keys(targets)){
+     if(found[kind]||kind==="match"&&r===1||kind==="top"&&r===1&&scores.filter(s=>s===scores[i]).length===1||kind==="team"&&(tr==null||tr===1))continue;
+     const allowed=payers.filter((_,k)=>tests[k][kind]);if(!allowed.length)continue;
+     let label,who="",whoNames=[];
+     if(method==="tsumo"){
+      label=move.limit?move.limit+"ツモ":move.each!=null?fmt(move.each)+"オール":fmt(move.child)+"/"+fmt(move.parent)+"ツモ";
+     }else {
+      const any=allowed.length===others.length;
+      label=(move.limit||fmt(move.ron))+(any?"出アガリ":"直撃");
+      if(!any){whoNames=allowed.map(j=>String(players[j].name||players[j].seat+"家"));who=whoNames.join("・");}
+     }
+     found[kind]={label,who,whoNames};
     }
-    if((match||r===1)&&(team||tr==null||tr===1))break;
    }
-   if(match)best.match.push(match);if(team)best.team.push(team);
+   for(const kind of Object.keys(targets))if(found[kind])targets[kind].push(found[kind]);
   }
+  const optionText=(arr,fallback)=>arr.map(o=>o.label+(o.who?"（"+o.who+"）":"")).join(" / ")||fallback;
+  const soleTop=r===1&&scores.filter(s=>s===scores[i]).length===1;
   return {id:String(p.id),name:p.name,team:p.team||p.teamName||"",rank:r,teamRank:tr,
-   matchText:r===1?"現状1位":best.match.join(" / ")||"単独役満以内では条件なし",
-   teamText:tr==null?"確定成績待ち":tr===1?"現状1位":best.team.join(" / ")||"単独役満以内では条件なし"};
+   matchOptions:targets.match,topOptions:targets.top,teamOptions:targets.team,soleTop,
+   matchText:r===1?"現状1位":optionText(targets.match,"単独役満以内では条件なし"),
+   topText:soleTop?"現状トップ":optionText(targets.top,"単独役満以内では条件なし"),
+   teamText:tr==null?"確定成績待ち":tr===1?"現状1位":optionText(targets.team,"単独役満以内では条件なし")};
  });
 }
 export function pregameConditions(rows,stage,semi=false){

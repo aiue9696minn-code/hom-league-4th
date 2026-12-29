@@ -1,3 +1,5 @@
+import {createConditionsPanel,showDeclaration,clearDeclaration} from "./conditions-panel.js?v=141";
+import {allLastConditions,readConditionBaseline} from "./match-conditions.js?v=141";
 import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {formatObsRound,renderObsRound} from "./obs-round-format.js?v=2";
 import {createTile} from "./mahjong-tiles.js?v=5";
@@ -334,6 +336,7 @@ function renderPlayers(
   cards.forEach((card, i) => {
 
     const p = data?.players?.[i] || {};
+    card.dataset.playerId=String(p.id??"");
 
     const playing =
       !!data &&
@@ -345,12 +348,12 @@ function renderPlayers(
     const wasRiichi =
       card.classList.contains("riichi");
     const wasOpen=card.classList.contains("open");
-    const oldMelds=Number(card.dataset.melds||0);
-    renderObserved(card,p,playing);const melds=playing?Object.values(p.melds||{}).length:0;card.dataset.melds=String(melds);
+    const oldMelds=Number(card.dataset.melds||0),oldKinds=card.dataset.meldKinds||"";
+    renderObserved(card,p,playing);const melds=playing?Object.values(p.melds||{}).length:0;card.dataset.melds=String(melds);const kinds=Object.values(p.melds||{}).filter(g=>g.type!=="ankan").map(g=>g.type).join(",");card.dataset.meldKinds=kinds;
     const open=playing&&p.open===true;
     card.classList.toggle("open",open);
-    if(!sameMatch||!open)card.classList.remove("open-enter");
-    if(sameMatch&&open&&(!wasOpen||melds>oldMelds)){card.classList.remove("open-enter");void card.offsetWidth;card.classList.add("open-enter");}
+    if(!sameMatch||!open){card.classList.remove("open-enter");if(!sameMatch)clearDeclaration(card);}
+    if(sameMatch&&open&&(!wasOpen||kinds.split(",").filter(Boolean).length>oldKinds.split(",").filter(Boolean).length||kinds!==oldKinds&&kinds.includes("kakan"))){showDeclaration(card,"open");card.classList.remove("open-enter");void card.offsetWidth;card.classList.add("open-enter");}
 
     const dealer =
       playing && p.seat === "東";
@@ -384,6 +387,7 @@ function renderPlayers(
       card.classList.add(
         "riichi-enter"
       );
+      showDeclaration(card,"riichi");
 
     }
 
@@ -657,21 +661,39 @@ function updateStatus() {
 
 // Both sources use the same server-clock timeline. Normal score updates
 // (riichi/corrections) retain the existing shorter score-count animation.
+const showConditions=createConditionsPanel($("players"),()=>cards.map(card=>({card,id:card.dataset.playerId})));
+const teamConditions=new URLSearchParams(location.search).get("teamConditions")==="1";
+let conditionsKey=null,conditionsBaseline=null,conditionsData=null,conditionsCalc=null;
+function renderConditions(data){
+ if(!data||data.status!=="playing"||Number(data.kyoku)!==7){conditionsKey=null;conditionsData=null;conditionsCalc=null;showConditions(null);return;}
+ const key=JSON.stringify([data.matchId,data.startedAt,data.kyoku,data.honba]);conditionsData=data;
+ function calc(){
+  const d=conditionsData;if(!d)return;
+  const players=Object.values(d.players||{}),sig=JSON.stringify([key,players.map(p=>[p.id,p.name,p.seat,p.score]),d.kyotaku,conditionsBaseline]);
+  if(conditionsCalc?.sig!==sig)conditionsCalc={sig,rows:allLastConditions({players,honba:d.honba,kyotaku:d.kyotaku,teamTotals:conditionsBaseline})};
+  showConditions(key,conditionsCalc.rows,teamConditions);
+ }
+ if(conditionsKey!==key){conditionsKey=key;conditionsBaseline=null;conditionsCalc=null;
+  if(teamConditions)readConditionBaseline(data,REHEARSAL).then(v=>{if(conditionsKey===key&&conditionsData){conditionsBaseline=v;calc();}});
+ }
+ calc();
+}
 let presentationFrame=0,resetAfterCancel=false;
 function clearPresentation(){
  if(presentationFrame)clearTimeout(presentationFrame);
  presentationFrame=0;
- for(const card of cards){card.classList.remove("hand-transfer","transfer-gain","transfer-loss","dealer-enter");card.querySelector(".score-delta").hidden=true;}
+ for(const card of cards){clearDeclaration(card);card.classList.remove("hand-transfer","transfer-gain","transfer-loss","dealer-enter");card.querySelector(".score-delta").hidden=true;}
 }
 function showViewNow(next){
  clearTimeout(swapTimer);clearTimeout(returnTimer);target=next;
  for(const name of ["score","win"]){const view=$(name+"-view");view.classList.toggle("instant-out",name!==next);view.classList.toggle("active",name===next);}
 }
 function presentationStart(event,data){
+ renderConditions(null);
  clearPresentation();showViewNow("score");
  const source=Object.values(data.players||{});
  const frozen={...data,status:"playing",players:Object.values(event.hand.players||{}).map(p=>({
-   ...source.find(x=>String(x.id)===String(p.id)),...p,waits:[],melds:[]
+   ...source.find(x=>String(x.id)===String(p.id)),...p,waits:[],melds:[],open:false,riichi:false
  }))};
  renderPlayers(frozen,false,false,true);
  const byId=new Map(event.rows.map(r=>[r.id,r]));
@@ -724,6 +746,7 @@ function presentationFinish(data,event){
    const dealer=cards.find(c=>c.classList.contains("dealer"));
    if(dealer){void dealer.offsetWidth;dealer.classList.add("dealer-enter");}
  }
+ renderConditions(data);
  resetAfterCancel=false;
 }
 const gate=createHandGate({now,onStart:presentationStart,onFinish:presentationFinish,
@@ -732,6 +755,7 @@ const gate=createHandGate({now,onStart:presentationStart,onFinish:presentationFi
    if(!same||newHand||rewound||resetAfterCancel){
      clearPresentation();showViewNow("score");renderPlayers(data,false,false,true);
    }else renderPlayers(data,same);
+   renderConditions(data);
    resetAfterCancel=false;
  }});
 function receive(data){

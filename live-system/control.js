@@ -78,18 +78,20 @@ const $ = id => document.getElementById(id);
 // Only rehearsal hides display-only inputs by default. The official
 // workflow is unaffected until the new observer source is validated.
 const aiHideManual=()=>REHEARSAL&&$("obs-ai-hide-manual")?.checked===true;
-$("obs-ai-input-mode").hidden=!REHEARSAL;
+$("obs-ai-input-mode").hidden=false;
+if(!REHEARSAL){$("obs-ai-hide-manual").closest("label").hidden=true;$("obs-ai-open").checked=false;}
 $("obs-ai-hide-manual").addEventListener("change",()=>{if(REHEARSAL)render();});
 
 let currentTable = new URLSearchParams(location.search).get("table")==="B"?"B":"A";
 // Read only confirmed open-meld flags from the local spectator service.
-// Never write recognition results automatically; commit at operator confirmation.
-let aiOpenScope=null,aiOpenIds=new Set(),aiOpenConnected=false;
-const aiOpenEnabled=()=>REHEARSAL&&$("obs-ai-open")?.checked===true;
-const aiHandScope=m=>m?.status==="playing"?JSON.stringify([currentTable,m.matchId,m.startedAt,getRoundName(m),m.honba]):null;
-function clearAiOpen(){aiOpenScope=null;aiOpenIds.clear();aiOpenConnected=false;}
+// Show the confirmed candidate as an active operator button; commit at operator confirmation.
+let aiOpenScope=null,aiOpenIds=new Set(),aiOpenOverrides=new Set(),aiOpenConnected=false,aiOpenPolling=false;
+const aiMode=REHEARSAL?"rehearsal":"official";
+const aiOpenEnabled=()=>$("obs-ai-open")?.checked===true;
+const aiHandScope=m=>m?.status==="playing"&&!m.correctionMode?JSON.stringify([aiMode,currentTable,m.matchId,m.startedAt,getRoundName(m),m.honba,m.handNumber]):null;
+function clearAiOpen(){aiOpenScope=null;aiOpenIds.clear();aiOpenOverrides.clear();aiOpenConnected=false;}
 function aiOpenFor(m){
- return aiOpenEnabled()&&aiOpenScope===aiHandScope(m)&&aiOpenScope!==null?new Set(aiOpenIds):new Set();
+ return aiOpenEnabled()&&aiOpenScope===aiHandScope(m)&&aiOpenScope!==null?new Set([...aiOpenIds].filter(id=>!aiOpenOverrides.has(id))):new Set();
 }
 function applyAiOpen(m,ids,scope){
  if(scope!==aiHandScope(m)){if(ids.size)throw Error("局が変更されました。もう一度確認してください");return m;}
@@ -104,30 +106,35 @@ function updateAiOpenStatus(){
  win.textContent=win.hidden?"":"AI副露確認済み：喰い下がりを反映";
 }
 async function pollAiOpen(){
+ if(aiOpenPolling)return;
  if(!aiOpenEnabled()){clearAiOpen();updateAiOpenStatus();return;}
  const m=getMatch(),scope=aiHandScope(m);
  if(aiOpenScope!==scope){clearAiOpen();aiOpenScope=scope;}
  if(!scope){updateAiOpenStatus();return;}
+ aiOpenPolling=true;
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),1200);
- const before=JSON.stringify([...aiOpenIds]);
+ const before=JSON.stringify([...aiOpenFor(m)]);
  try{
-  const r=await fetch("http://127.0.0.1:8796/api/control-open?table="+currentTable,{cache:"no-store",signal:ctrl.signal});
+  const r=await fetch("http://127.0.0.1:8796/api/control-open?table="+currentTable+"&mode="+aiMode,{cache:"no-store",signal:ctrl.signal});
   if(!r.ok)throw Error();
   const data=(await r.json()).data;
   if(scope!==aiHandScope(getMatch())||!aiOpenEnabled())return;
   aiOpenConnected=true;
-  if(data&&data.key===JSON.stringify([currentTable,m.matchId,m.startedAt])&&data.round===getRoundName(m)&&data.honba===m.honba&&Array.isArray(data.openIds)){
+  if(data&&data.key===JSON.stringify([currentTable,m.matchId,m.startedAt])&&data.round===getRoundName(m)&&data.honba===m.honba&&data.mode===aiMode&&data.handNumber===m.handNumber&&Array.isArray(data.openIds)){
    for(const id of data.openIds)if(m.players.some(p=>String(p.id)===id&&!p.riichi))aiOpenIds.add(id);
   }
  }catch{aiOpenConnected=false;}finally{
-  clearTimeout(timer);updateAiOpenStatus();
-  if(before!==JSON.stringify([...aiOpenIds])&&$("win-dialog").open)renderYakuButtons();
+  clearTimeout(timer);aiOpenPolling=false;updateAiOpenStatus();
+  if(scope===aiHandScope(getMatch())&&before!==JSON.stringify([...aiOpenFor(getMatch())]))refreshAiOpenCards();
  }
 }
-if(REHEARSAL){
- $("obs-ai-open").addEventListener("change",()=>{clearAiOpen();updateAiOpenStatus();if($("win-dialog").open)renderYakuButtons();});
- setInterval(pollAiOpen,1400);
+function refreshAiOpenCards(){
+ const m=getMatch();if(m){renderPlayers(m);refreshLock();}
+ updateAiOpenStatus();
+ if($("win-dialog").open){renderYakuButtons();updateWinPreview();}
 }
+$("obs-ai-open").addEventListener("change",()=>{clearAiOpen();refreshAiOpenCards();if(aiOpenEnabled())void pollAiOpen();});
+setInterval(pollAiOpen,1000);
 
 let busy = false;
 let ready = false;
@@ -787,13 +794,14 @@ function renderPlayers(match) {
       player.riichi
     );
 
-    openBtn.classList.toggle(
-      "active",
-      player.open
-    );
+    const aiCandidate=!player.riichi&&aiOpenFor(match).has(String(player.id)),effectiveOpen=player.open||aiCandidate;
+    openBtn.classList.toggle("active",effectiveOpen);
+    openBtn.classList.toggle("ai-open",aiCandidate&&!player.open);
+    openBtn.setAttribute("aria-pressed",String(effectiveOpen));
+    openBtn.title=aiCandidate&&!player.open?"AI副露認識済み（クリックで手動解除）":"副露を手動で切り替える";
 
     riichiBtn.disabled =
-      player.open ||
+      effectiveOpen ||
       match.status !== "playing";
 
     openBtn.disabled =
@@ -808,6 +816,11 @@ function renderPlayers(match) {
 
     openBtn.onclick = () => {
 
+      const id=String(player.id);
+      if(aiCandidate){
+       aiOpenOverrides.add(id);
+       if(!player.open){refreshAiOpenCards();return;}
+      }
       execute(match => toggleOpen(match, i),{kind:"player",index:i});
 
     };
@@ -2297,6 +2310,7 @@ $("new-match-btn").onclick = async () => {
 function render() {
 
   const match = getMatch();
+  updateAiOpenStatus();
   updateObsCueContext();
 
   $("archive-correction-note").hidden=!match?.correctionMode||match.status==="finished";

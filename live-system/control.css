@@ -729,3 +729,5 @@ dialog h2 {
 #obs-ai-input-mode[hidden],#dora-control-panel[hidden],.observed-btn[hidden],.observed-card-status[hidden]{display:none!important}
 #obs-ai-input-mode{margin:10px 0;padding:10px 14px}
 #obs-ai-input-mode input{width:auto;margin-right:5px}
+
+.open-btn.ai-open{outline:2px solid #63d9bd;outline-offset:-3px}

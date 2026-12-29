@@ -7,7 +7,7 @@
 
   <title>運営画面 | HOM.LEAGUE</title>
 
-  <link rel="stylesheet" href="./control.css?v=6">
+  <link rel="stylesheet" href="./control.css?v=141">
 
   <style>
     :root {
@@ -410,7 +410,7 @@
 
       </div>
 
-      <div id="obs-ai-input-mode" hidden class="panel"><label><input type="checkbox" id="obs-ai-hide-manual" checked> AI観戦表示を使用（ドラ表示牌・待ち・副露牌の手動入力を隠す）</label><label><input type="checkbox" id="obs-ai-open" checked> AI副露を和了・流局入力に反映</label><small id="obs-ai-open-status" role="status"></small><p class="help-text">模擬OBSは別途AI牌認識ブラウザを接続してください。認識停止時はチェックを外すと手動入力を戻せます。立直・和了役・ドラ枚数・点数は運営が入力します。AI副露は接続時のみ自動候補として採用します。</p></div>
+      <div id="obs-ai-input-mode" hidden class="panel"><label><input type="checkbox" id="obs-ai-hide-manual" checked> AI観戦表示を使用（ドラ表示牌・待ち・副露牌の手動入力を隠す）</label><label><input type="checkbox" id="obs-ai-open" checked> AI副露を自動反映（点数入力）</label><small id="obs-ai-open-status" role="status"></small><p class="help-text">AI牌認識ブラウザで同じ卓・同じ運営モードを連携してください。認識済みの副露ボタンは自動でONになり、和了役の喰い下がりを反映します。誤認識時は副露ボタンを押して解除できます。暗槓のみの場合は門前のままです。結果確定時に保存します。</p></div>
       <div id="player-cards"></div>
 
       <section class="panel">
@@ -758,7 +758,7 @@
   <div id="status" role="status"></div>
 
   <script type="module"
-          src="./control.js?v=24"></script>
+          src="./control.js?v=141"></script>
 
 </body>
 </html>
