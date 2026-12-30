@@ -2,6 +2,8 @@ import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {REHEARSAL,markRehearsal} from "./data-scope.js?v=1";
 import {playAligned} from "./obs-cue-playback.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
+import {applyBroadcastDisplaySettings} from "./obs-display-settings.js?v=1";
+await applyBroadcastDisplaySettings();
 const $=id=>document.getElementById(id),q=new URLSearchParams(location.search),scene=$("scene");
 const stageKey=["regular","semifinal","final"].includes(q.get("stage"))?q.get("stage"):"regular";
 const season=REHEARSAL?4:Number(q.get("season"))||3,stage=({regular:"REGULAR",semifinal:"SEMI FINAL",final:"FINAL"})[q.get("stage")]||"REGULAR";

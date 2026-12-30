@@ -16,6 +16,8 @@ import {sortPublicPlayers,sortObsPlayers,matchCardPosition} from './match-card-f
 import {startPublicFeed} from './public-stats-feed.js?v=4';
 import {SEASON3_TEAMS} from './standings-engine.js?v=2';
 import {matchProgress} from './obs-intro-data.js?v=2';
+import {applyBroadcastDisplaySettings} from "./obs-display-settings.js?v=1";
+await applyBroadcastDisplaySettings();
 const $=id=>document.getElementById(id), q=new URLSearchParams(location.search), demo=!REHEARSAL&&q.get('demo')==='1', logoOnly=q.get('view')==='logo', studio=$('studio');
 const stages={regular:'REGULAR',semifinal:'SEMI FINAL',final:'FINAL'}, int=(k,min,max)=>{const n=Number(q.get(k));return Number.isInteger(n)&&n>=min&&n<=max?n:null};
 const season=REHEARSAL?4:int('season',1,99), stage=Object.hasOwn(stages,q.get('stage'))?q.get('stage'):null, section=int('section',1,999), game=int('game',1,2),table=['A','B'].includes(q.get('table'))?q.get('table'):null;

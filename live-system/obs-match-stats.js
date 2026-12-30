@@ -5,6 +5,8 @@ import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from 
 import {startPublicFeed} from "./public-stats-feed.js?v=4";
 import {SEASON3_TEAMS} from "./standings-engine.js?v=2";
 import {isMatchSummary,readDetail} from "./match-detail-engine.js?v=1";
+import {applyBroadcastDisplaySettings} from "./obs-display-settings.js?v=1";
+await applyBroadcastDisplaySettings();
 const $=id=>document.getElementById(id),canvas=$("canvas"),q=new URLSearchParams(location.search);
 const demo=!REHEARSAL&&q.get("demo")==="1",trend=q.get("view")==="trend",resultOnly=q.get("view")==="result",lifecycle=window.homObsLifecycle,sceneMode=!!window.obsstudio&&q.get("trigger")!=="load"&&!!lifecycle;
 let onAir=!sceneMode||lifecycle.isOnAir(),current=null,played=false;

@@ -6,6 +6,8 @@ import {SEASON3_TEAMS} from "./standings-engine.js?v=2";
 import {introStats,teamMembers} from "./obs-intro-data.js?v=2";
 import {playAligned} from "./obs-cue-playback.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
+import {applyBroadcastDisplaySettings} from "./obs-display-settings.js?v=1";
+await applyBroadcastDisplaySettings();
 const $=id=>document.getElementById(id),canvas=$("canvas"),q=new URLSearchParams(location.search);
 const demo=!REHEARSAL&&q.get("demo")==="1",lifecycle=window.homObsLifecycle,sceneMode=!!window.obsstudio&&q.get("trigger")!=="load"&&!!lifecycle;
 let onAir=!sceneMode||lifecycle.isOnAir(),current=null,played=false,timer,stepTimer,serial=0,sequenceActive=false,sequence=null;

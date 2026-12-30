@@ -7,6 +7,8 @@ import {buildRanking,rowDeltas,rankingSignature,matchSignature,sampleInputs,samp
 import {stageProgress,progressText} from "./match-progress.js?v=2";
 import {playAligned} from "./obs-cue-playback.js?v=1";
 import {CUES} from "./obs-ranking-cues.js?v=2";
+import {applyBroadcastDisplaySettings} from "./obs-display-settings.js?v=1";
+await applyBroadcastDisplaySettings();
 let readPublic,readRegularLive;
 
 const $=id=>document.getElementById(id);
