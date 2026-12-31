@@ -1,5 +1,5 @@
 import {formatObsRound,renderObsRound} from "./obs-round-format.js?v=2";
-import {createTile} from "./mahjong-tiles.js";
+import {createTile} from "./mahjong-tiles.js?v=147";
 import {matchCardPosition} from "./match-card-format.js?v=3";
 import {REHEARSAL,statsPath,activePath,archivePath,livePath,markRehearsal} from "./data-scope.js?v=1";
 import {

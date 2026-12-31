@@ -419,7 +419,7 @@
 
       </div>
 
-      <div id="obs-ai-input-mode" hidden class="panel"><label><input type="checkbox" id="obs-ai-hide-manual" checked> AI観戦表示を使用（ドラ表示牌・待ち・副露牌の手動入力を隠す）</label><label><input type="checkbox" id="obs-ai-open" checked> AI副露を自動反映（点数入力）</label><small id="obs-ai-open-status" role="status"></small><p class="help-text">AI牌認識ブラウザで同じ卓・同じ運営モードを連携してください。認識済みの副露ボタンは自動でONになり、和了役の喰い下がりを反映します。誤認識時は副露ボタンを押して解除できます。暗槓のみの場合は門前のままです。結果確定時に保存します。</p></div>
+      <div id="obs-ai-input-mode" hidden class="panel"><label><input type="checkbox" id="obs-ai-hide-manual" checked> AI観戦表示を使用（ドラ表示牌・待ち・副露牌の手動入力を隠す）</label><label><input type="checkbox" id="obs-ai-open" checked> AI副露を自動反映（別PCと共有）</label><small id="obs-ai-open-status" role="status"></small><p class="help-text">AIを動かすPCでもこの運営画面にログインし、AI牌認識と同じ卓・同じ運営モードを選んでください。別PCの運営画面にも確定副露を共有し、自動でONになります。誤認識時は副露ボタンを押して解除できます。暗槓のみは門前のまま。結果確定時に保存します。</p></div>
       <div id="player-cards"></div>
 
       <section class="panel">
@@ -767,7 +767,7 @@
   <div id="status" role="status"></div>
 
   <script type="module"
-          src="./control.js?v=144"></script>
+          src="./control.js?v=147"></script>
 
 <script type="module" src="./control-obs-display-settings.js?v=1"></script>
 </body>

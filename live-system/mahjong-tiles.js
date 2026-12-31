@@ -1,3 +1,4 @@
+import {vectorTileURL} from "./tile-art-vector.js?v=1";
 // HOM.LEAGUE 4th Season
 // Mahjong Tiles v4.1
 
@@ -90,6 +91,9 @@ export function indicatorToDora(id) {
 // 画像URL
 
 export function tileImageURL(id) {
+  if ((typeof location==="undefined"||new URLSearchParams(location.search).get("tileart")!=="classic")) {
+    const vector=vectorTileURL(id);if(vector)return vector;
+  }
 
   const { suit, number } = getTile(id);
 

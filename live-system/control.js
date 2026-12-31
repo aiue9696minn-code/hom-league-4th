@@ -1,3 +1,4 @@
+import {watchAiOpen,publishAiOpen,publishAiOverride,mergeSharedOpen} from "./ai-open-sync.js?v=1";
 import {sameHand} from "./concurrent-operations.js";
 import {winBlockReason} from "./observed-tiles.js?v=3";
 import {getDisplayYakuNames} from "./yaku-display.js?v=2";
@@ -19,8 +20,8 @@ import {
 } from "./firebase-sync.js?v=18";
 
 import { auth } from "./firebase-config.js";
-import { renderDoraPanel } from "./control-dora.js?v=4";
-import {openObservedTiles} from "./control-observed-tiles.js?v=4";
+import { renderDoraPanel } from "./control-dora.js?v=147";
+import {openObservedTiles} from "./control-observed-tiles.js?v=147";
 
 import {
   resetCompetitionSetup,
@@ -79,19 +80,21 @@ const $ = id => document.getElementById(id);
 // workflow is unaffected until the new observer source is validated.
 const aiHideManual=()=>REHEARSAL&&$("obs-ai-hide-manual")?.checked===true;
 $("obs-ai-input-mode").hidden=false;
-if(!REHEARSAL){$("obs-ai-hide-manual").closest("label").hidden=true;$("obs-ai-open").checked=false;}
+if(!REHEARSAL){$("obs-ai-hide-manual").closest("label").hidden=true;}
+// AI candidates remain optional and are only committed with the hand result.
+try{$("obs-ai-open").checked=localStorage.getItem("hom-ai-open-"+(REHEARSAL?"rehearsal":"official"))!=="off";}catch{}
 $("obs-ai-hide-manual").addEventListener("change",()=>{if(REHEARSAL)render();});
 
 let currentTable = new URLSearchParams(location.search).get("table")==="B"?"B":"A";
 // Read only confirmed open-meld flags from the local spectator service.
 // Show the confirmed candidate as an active operator button; commit at operator confirmation.
-let aiOpenScope=null,aiOpenIds=new Set(),aiOpenOverrides=new Set(),aiOpenConnected=false,aiOpenPolling=false,aiOpenPacket="waiting",aiOpenLastCheck=0,aiOpenTimer=0;
+let aiOpenScope=null,aiOpenIds=new Set(),aiOpenOverrides=new Set(),sharedOpenIds=new Set(),sharedOverrides=new Set(),sharedStop=null,sharedScope=null,sharedStatus="waiting",sharedPublishing=false,sharedError=false,sharedRetryAt=0,aiOpenConnected=false,aiOpenPolling=false,aiOpenPacket="waiting",aiOpenLastCheck=0,aiOpenTimer=0;
 const aiMode=REHEARSAL?"rehearsal":"official";
 const aiOpenEnabled=()=>$("obs-ai-open")?.checked===true;
 const aiHandScope=m=>m?.status==="playing"&&!m.correctionMode?JSON.stringify([aiMode,currentTable,m.matchId,m.startedAt,getRoundName(m),m.honba,m.handNumber]):null;
-function clearAiOpen(){aiOpenScope=null;aiOpenIds.clear();aiOpenOverrides.clear();aiOpenConnected=false;aiOpenPacket="waiting";aiOpenLastCheck=0;}
+function clearAiOpen(){sharedStop?.();sharedStop=null;sharedScope=null;sharedStatus="waiting";sharedOpenIds.clear();sharedOverrides.clear();sharedError=false;sharedRetryAt=0;aiOpenScope=null;aiOpenIds.clear();aiOpenOverrides.clear();aiOpenConnected=false;aiOpenPacket="waiting";aiOpenLastCheck=0;}
 function aiOpenFor(m){
- return aiOpenEnabled()&&aiOpenScope===aiHandScope(m)&&aiOpenScope!==null?new Set([...aiOpenIds].filter(id=>!aiOpenOverrides.has(id))):new Set();
+ return aiOpenEnabled()&&aiOpenScope===aiHandScope(m)&&aiOpenScope!==null?new Set([...aiOpenIds,...sharedOpenIds].filter(id=>!aiOpenOverrides.has(id)&&!sharedOverrides.has(id))):new Set();
 }
 function applyAiOpen(m,ids,scope){
  if(scope!==aiHandScope(m)){if(ids.size)throw Error("局が変更されました。もう一度確認してください");return m;}
@@ -100,8 +103,8 @@ function applyAiOpen(m,ids,scope){
 }
 function updateAiOpenStatus(){
  const m=getMatch(),ids=aiOpenFor(m),names=m?.players?.filter(p=>ids.has(String(p.id))&&!p.riichi).map(p=>p.name)||[];
- const connectionNote=!aiOpenEnabled()?"手動入力":!aiOpenConnected?"AI未接続（手動入力可）":aiOpenPacket==="mismatch"?"AI接続中・卓／局情報の一致待ち":aiOpenPacket==="waiting"?"AI接続中・認識結果待ち":names.length?"AI副露："+names.join("・"):"AI接続中・確定副露なし";
- $("obs-ai-open-status").textContent=connectionNote+(aiOpenEnabled()&&aiOpenLastCheck?" ／ 最終確認 "+new Date(aiOpenLastCheck).toLocaleTimeString("ja-JP",{hour12:false}):"");
+ const connectionNote=!aiOpenEnabled()?"手動入力":names.length?"AI副露："+names.join("・"):aiOpenConnected&&aiOpenPacket==="matched"?"AI接続中・確定副露なし":aiOpenConnected?"AI接続中・卓／局情報の一致待ち":"別PCのAI認識結果待ち";
+ $("obs-ai-open-status").textContent=connectionNote+(aiOpenEnabled()?(sharedError||sharedStatus==="error"?" ／ 共有エラー（手動入力可）":sharedStatus==="ready"?" ／ PC間同期中":" ／ 共有接続待ち"):"")+(aiOpenEnabled()&&aiOpenLastCheck?" ／ 最終確認 "+new Date(aiOpenLastCheck).toLocaleTimeString("ja-JP",{hour12:false}):"");
  const win=$("win-ai-open-status"),p=m?.players?.[selectedWinner];
  win.hidden=!p||!ids.has(String(p.id))||p.riichi;
  win.textContent=win.hidden?"":"AI副露確認済み：喰い下がりを反映";
@@ -117,6 +120,30 @@ function aiOpenCardsNeedRefresh(m){
   return buttons[i].classList.contains("active")!==Boolean(p.open||candidate)||buttons[i].classList.contains("ai-open")!==Boolean(candidate&&!p.open);
  });
 }
+// Only authenticated controls subscribe. The recognizing PC publishes
+// positive flags; another operator never needs a localhost AI service.
+function ensureSharedOpen(m,scope){
+ if(!scope||!auth.currentUser||!connected||!ready||!aiOpenEnabled())return;
+ if(sharedScope===scope)return;
+ sharedStop?.();sharedScope=scope;sharedStatus="waiting";
+ try{
+  sharedStop=watchAiOpen(currentTable,scope,packet=>{
+   if(scope!==aiHandScope(getMatch())||scope!==sharedScope||!aiOpenEnabled())return;
+   const {flags,overrides}=mergeSharedOpen(packet,getMatch().players);
+   sharedOpenIds=flags;sharedOverrides=overrides;sharedStatus="ready";
+   if(!busy&&aiOpenCardsNeedRefresh(getMatch()))refreshAiOpenCards();else updateAiOpenStatus();
+  },()=>{if(sharedScope===scope){sharedStatus="error";updateAiOpenStatus();}});
+ }catch{sharedStatus="error";}
+}
+async function shareLocalOpen(m,scope){
+ if(sharedPublishing||Date.now()<sharedRetryAt||!aiOpenEnabled()||!connected||!ready||!auth.currentUser||scope!==sharedScope||scope!==aiHandScope(getMatch()))return;
+ const missing=m.players.flatMap((p,i)=>aiOpenIds.has(String(p.id))&&!sharedOpenIds.has(String(p.id))&&!p.riichi?[i]:[]);
+ if(!missing.length)return;
+ sharedPublishing=true;
+ try{await publishAiOpen(currentTable,scope,missing);if(sharedScope===scope)sharedError=false;}
+ catch{if(sharedScope===scope){sharedError=true;sharedRetryAt=Date.now()+5000;}}
+ finally{sharedPublishing=false;updateAiOpenStatus();}
+}
 async function pollAiOpen(){
  if(aiOpenPolling)return;
  clearTimeout(aiOpenTimer);
@@ -124,6 +151,7 @@ async function pollAiOpen(){
  const m=getMatch(),scope=aiHandScope(m);
  if(aiOpenScope!==scope){clearAiOpen();aiOpenScope=scope;}
  if(!scope){updateAiOpenStatus();scheduleAiOpen();return;}
+ ensureSharedOpen(m,scope);
  aiOpenPolling=true;
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),2500);
  const before=JSON.stringify([...aiOpenFor(m)]);
@@ -137,13 +165,14 @@ async function pollAiOpen(){
   aiOpenPacket=matched?"matched":data?"mismatch":"waiting";
   if(matched){
    for(const id of data.openIds)if(m.players.some(p=>String(p.id)===id&&!p.riichi))aiOpenIds.add(id);
+   void shareLocalOpen(m,scope);
   }
- }catch{if(scope===aiHandScope(getMatch())){aiOpenConnected=false;aiOpenLastCheck=Date.now();}}finally{
+ }catch{if(scope===aiHandScope(getMatch())){aiOpenConnected=false;}}finally{
   clearTimeout(timer);aiOpenPolling=false;
   // Keep polling even if a UI refresh throws; compare actual buttons too.
   scheduleAiOpen(750);
   updateAiOpenStatus();
-  if(scope===aiHandScope(getMatch())&&(before!==JSON.stringify([...aiOpenFor(getMatch())])||aiOpenCardsNeedRefresh(getMatch())))refreshAiOpenCards();
+  if(!busy&&scope===aiHandScope(getMatch())&&(before!==JSON.stringify([...aiOpenFor(getMatch())])||aiOpenCardsNeedRefresh(getMatch())))refreshAiOpenCards();
  }
 }
 function refreshAiOpenCards(){
@@ -151,7 +180,7 @@ function refreshAiOpenCards(){
  updateAiOpenStatus();
  if($("win-dialog").open){renderYakuButtons();updateWinPreview();}
 }
-$("obs-ai-open").addEventListener("change",()=>{clearAiOpen();refreshAiOpenCards();if(aiOpenEnabled())void pollAiOpen();});
+$("obs-ai-open").addEventListener("change",()=>{try{localStorage.setItem("hom-ai-open-"+aiMode,aiOpenEnabled()?"on":"off");}catch{}clearAiOpen();refreshAiOpenCards();if(aiOpenEnabled())void pollAiOpen();});
 window.addEventListener("focus",()=>void pollAiOpen());
 window.addEventListener("pageshow",()=>void pollAiOpen());
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)void pollAiOpen();});
@@ -301,7 +330,7 @@ onAuthStateChanged(auth, async user => {
   const generation = ++authGeneration;
 
   stopConnection?.();
-  stopMatches.forEach(stop=>stop());stopMatches=[];pendingRemote.clear();
+  stopMatches.forEach(stop=>stop());stopMatches=[];pendingRemote.clear();clearAiOpen();
 
   ready = false;
   connected = false;
@@ -395,6 +424,7 @@ function switchTable(table) {
   const changed = currentTable !== table;
 
   currentTable = table;
+  if(changed){clearAiOpen();scheduleAiOpen(0);}
   const u=new URL(location.href);u.searchParams.set("table",table);history.replaceState(null,"",u);
 
   $("table-a").classList.toggle(
@@ -840,6 +870,10 @@ function renderPlayers(match) {
       const id=String(player.id);
       if(aiCandidate){
        aiOpenOverrides.add(id);
+       const scope=aiHandScope(match);
+       if(scope&&scope===sharedScope&&auth.currentUser&&connected){
+        void publishAiOverride(currentTable,scope,i).catch(()=>{if(sharedScope===scope){sharedError=true;updateAiOpenStatus();}});
+       }
        if(!player.open){refreshAiOpenCards();return;}
       }
       execute(match => toggleOpen(match, i),{kind:"player",index:i});
@@ -2331,6 +2365,9 @@ $("new-match-btn").onclick = async () => {
 function render() {
 
   const match = getMatch();
+  const scope=aiHandScope(match);
+  if(aiOpenScope!==scope){clearAiOpen();aiOpenScope=scope;}
+  ensureSharedOpen(match,scope);
   updateAiOpenStatus();
   updateObsCueContext();
 

@@ -1,4 +1,4 @@
-import {TILES,createTile,getTile} from "./mahjong-tiles.js?v=5";
+import {TILES,createTile,getTile} from "./mahjong-tiles.js?v=147";
 import {normalizeObserved,inferMeld,parseObservedNotation,calculateObservedWaits,layoutMeld,SOURCE_NAMES,MELD_LABELS,baseTile,MELD_TILE_TYPES} from "./observed-tiles.js?v=3";
 import {setObservedTiles} from "./match-engine.js?v=5";
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};

@@ -2,7 +2,7 @@ import {createConditionsPanel} from "./conditions-panel.js?v=138";
 import {allLastConditions} from "./match-conditions.js";
 import {RESULT_TIMING,resultFrame,resultDelay} from "./presentation-timing.js";
 import {setWaitPage,advanceWaitPage,visibleWaitIds,PAGE_SIZE} from "./wait-pages.js";
-import {art,preloadTiles} from "./tile-art.js";
+import {art,preloadTiles} from "./tile-art.js?v=1470";
 import {nextDora} from "./analysis.js";
 import {MELD_LABELS,baseTile} from "./observed-tiles.js";
 const $=id=>document.getElementById(id),q=new URLSearchParams(location.search);
@@ -25,7 +25,7 @@ function fitWait(c,n){
  const cols=Math.max(1,Math.min(PAGE_SIZE,n));
  // A pair consists of the face (0.75h) and one digit (~0.62h).
  const available=c.wait.classList.contains("furiten")||c.wait.classList.contains("no-yaku")?373:393;
- const h=Math.min(66,Math.floor((available-4*(cols-1))/(1.55*cols)));
+ const h=Math.min(70,Math.floor((available-6*(cols-1)-2)/(1.45*cols)));
  c.row.style.setProperty("--cols",String(cols));c.row.style.setProperty("--h",h+"px");
 }
 function renderPage(c,animatePage=false){
@@ -47,7 +47,7 @@ setInterval(()=>{
 function fitMelds(c,groups){
  const units=groups.reduce((n,g)=>n+g.tiles.filter(t=>!t.stacked).reduce((sum,t)=>sum+(t.turned?1:.75),0),0);
  const stacked=groups.some(g=>g.tiles.some(t=>t.stacked));
- const h=Math.min(stacked?45:58,Math.floor((433-Math.max(0,groups.length-1)*5-16)/Math.max(1,units)));
+ const h=Math.min(stacked?43:64,Math.floor((433-Math.max(0,groups.length-1)*5-16)/Math.max(1,units)));
  c.melds.style.setProperty("--mh",Math.max(25,h)+"px");
 }
 function tileNode(t){
@@ -244,7 +244,7 @@ function render(packet,{refresh=false,delayed=false}={}){
  receiveEvent(packet,delayed);
  if(!activeEvent||!previousRound)renderRound(packet,refresh);
 }
-function scale(){const s=Math.min(innerWidth/1920,innerHeight/1080);$("stage").style.transform="scale("+s+")"}scale();addEventListener("resize",scale);
+function scale(){const s=Math.min(innerWidth/1920,innerHeight/1080);$("stage").style.transform=s===1?"none":"scale("+s+")"}scale();addEventListener("resize",scale);
 let last="",latest=null,lastOK=0,lastDelay=false,lastSeq=-2,sourceIdentity=null;
 render(null);
 preloadTiles().then(()=>render(latest,{refresh:true,delayed:lastDelay}));

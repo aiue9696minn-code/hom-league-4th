@@ -2,7 +2,7 @@ import {createConditionsPanel,showDeclaration,clearDeclaration} from "./conditio
 import {allLastConditions,readConditionBaseline} from "./match-conditions.js?v=141";
 import {watchObsCue} from "./obs-cue-sync.js?v=1";
 import {formatObsRound,renderObsRound} from "./obs-round-format.js?v=2";
-import {createTile} from "./mahjong-tiles.js?v=5";
+import {createTile} from "./mahjong-tiles.js?v=147";
 import {HAND_TIMING,handFrame,createHandGate,dealerChanged} from "./obs-hand-presentation.js?v=2";
 import {normalizeObserved,layoutMeld,SOURCE_NAMES,MELD_LABELS} from "./observed-tiles.js?v=3";
 // HOM.LEAGUE

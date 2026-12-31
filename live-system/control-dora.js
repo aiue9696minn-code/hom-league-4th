@@ -5,7 +5,7 @@ import {
   TILES,
   createTile,
   indicatorToDora
-} from "./mahjong-tiles.js";
+} from "./mahjong-tiles.js?v=147";
 
 import {
   setDoraIndicators
